@@ -19,8 +19,8 @@ const ceres = process.env.CERES_BINARY ?? path.resolve(consoleDirectory, '../.ve
 export const password = 'abcdefgh'
 
 /** A workspace on `@device` holding a "Procedures" widget open on `hold`, in a row sized to show
-all of it, under it a bar of buttons stored as the "Controls" widget older consoles wrote, and
-under that a "Readings" chart. */
+all of it, under it a bar of buttons stored as the "Controls" widget older consoles wrote, under
+that a row of two separate buttons, "Ping" and "Pong", and under that a "Readings" chart. */
 const proceduresWorkspace = {
   layout: [
     {
@@ -53,6 +53,13 @@ const proceduresWorkspace = {
             },
           ],
         },
+      ],
+    },
+    {
+      height: 'auto',
+      widgets: [
+        { type: 'button', name: 'Ping', address: '@device', action: 'echo', locked: true },
+        { type: 'button', name: 'Pong', address: '@device', action: 'echo', locked: true },
       ],
     },
     {

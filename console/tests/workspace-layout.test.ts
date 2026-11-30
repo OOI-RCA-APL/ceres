@@ -4,6 +4,7 @@ import {
   arrangedPage,
   type CarouselWidget,
   collectLayouts,
+  createButtonBar,
   createWidget,
   flexPlacement,
   getWidgetInfo,
@@ -18,6 +19,7 @@ import {
   rootLayoutId,
   type TabsWidget,
   type Widget,
+  type WidgetGroupSide,
   type WidgetPage,
   type WidgetRow,
   widgetWidthSubdivisions,
@@ -357,6 +359,39 @@ describe('planWidgetsMove', () => {
     const layouts = layoutsOf([row('r1', widget('a')), row('r2', widget('b'))])
 
     expect(shapeOf(planWidgetsMove(layouts, ['a'], null))).toEqual({ root: [['b']] })
+  })
+
+  describe('onto a widget', () => {
+    const group = (side: WidgetGroupSide) => ({
+      layout: rootLayoutId,
+      row: 0,
+      column: null,
+      group: { target: 'b', side, holder: createButtonBar([]) },
+    })
+    const grouped = (side: WidgetGroupSide) => {
+      const layouts = layoutsOf([row('r1', button('a'), button('b')), row('r2', widget('c'))])
+      const plan = planWidgetsMove(layouts, ['a'], group(side))
+      const holder = plan?.created?.[0]
+
+      return {
+        shape: shapeOf(plan),
+        holder: holder?.id,
+        members: pagesOf(holder as Widget)[0]?.layout[0]?.widgets.map((held) => held.id),
+        width: holder == null ? null : plan?.widths[holder.id],
+      }
+    }
+
+    it('puts a section holding both where the widget stood, taking its share of the row', () => {
+      const { shape, holder, width } = grouped('after')
+
+      expect(shape).toEqual({ root: [[holder], ['c']] })
+      expect(width).toBe(widgetWidthSubdivisions)
+    })
+
+    it('puts the carried widget on the side it was dropped', () => {
+      expect(grouped('after').members).toEqual(['b', 'a'])
+      expect(grouped('before').members).toEqual(['a', 'b'])
+    })
   })
 
   it('joins a row it is dropped into', () => {

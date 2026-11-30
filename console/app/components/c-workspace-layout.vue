@@ -93,6 +93,7 @@ const rows = $computed<WidgetRow[]>(() => {
       .flatMap((current) => current.rows)
       .flatMap((row) => row.widgets)
       .concat(workspace.drag?.widgets ?? [])
+      .concat(drop.plan?.created ?? [])
       .map((widget) => [widget.id, widget]),
   )
   const current = new Map(layout.map((row) => [row.id, row]))

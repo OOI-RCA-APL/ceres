@@ -665,6 +665,11 @@ function createWorkspaceContext(workspaceId: MaybeRef<string>) {
       return
     }
 
+    // A group drop builds a section in place of a widget, which takes a share of a row's width.
+    if (placement.group != null && destination.arrange !== 'rows') {
+      return
+    }
+
     if (destination.arrange === 'flex') {
       placement = flexPlacement(
         destination.rows.map((row) => ({
@@ -691,6 +696,10 @@ function createWorkspaceContext(workspaceId: MaybeRef<string>) {
       if (widget != null) {
         widget.width = width
       }
+    }
+
+    for (const created of plan.created ?? []) {
+      widgets.set(created.id, created)
     }
 
     // The selection moves with the widgets so a widget dragged into a slide stays selected.

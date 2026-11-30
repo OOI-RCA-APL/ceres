@@ -39,7 +39,9 @@ written, and the release workflow refuses a version that has no entry here.
 - A button is a widget. It is dragged, picked out, copied, grouped and deleted like any other,
   and pressing it still runs it. A section, tab or carousel slide set to "Arrange: Flex" lays its
   buttons out side by side at their own sizes, wrapping as needed. Creating buttons for several
-  actions makes such a section.
+  actions makes such a section. A dragged button moves under the pointer as itself while the
+  buttons around it make room, and dropping it onto another button groups the two in such a
+  section, on the side it was dropped.
 - Chart and meter settings open with a live preview and share one data picker, with "Manual
   Entry" for fields a component does not declare, now with a connection for both.
 - A meter follows a change of its data at once, rather than only after a reload.

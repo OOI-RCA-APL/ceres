@@ -4,11 +4,13 @@ import { computed, inject, onScopeDispose, provide, reactive } from 'vue'
 import { widgetDropInjectionKey } from '@/symbols'
 import {
   arrangeAccepts,
+  createButtonBar,
   type LayoutArrange,
   layoutsWithin,
   planWidgetsInsert,
   planWidgetsMove,
   resolveWidths,
+  type WidgetGroupSide,
   widgetWidthSubdivisions,
   type WidgetPlacement,
   type WidgetRow,
@@ -308,7 +310,13 @@ function samePlacement(one: WidgetPlacement | null, other: WidgetPlacement | nul
     return one === other
   }
 
-  return one.layout === other.layout && one.row === other.row && one.column === other.column
+  return (
+    one.layout === other.layout &&
+    one.row === other.row &&
+    one.column === other.column &&
+    one.group?.target === other.group?.target &&
+    one.group?.side === other.group?.side
+  )
 }
 
 function resolveTarget(bounds: RowBounds[], width: number, x: number, y: number): Target | null {
@@ -482,6 +490,29 @@ function flexMarkerOf(items: ItemBounds[], placement: WidgetPlacement): DropMark
 type LayoutGeometry =
   { arrange: 'rows'; rows: RowBounds[] } | { arrange: 'flex'; items: ItemBounds[] }
 
+/** How far above and below a widget a group with it still forms, a bar of buttons being short. */
+const groupReach = 8
+
+/** Which side of `bounds` a point at `x` is on. */
+function sideOf(bounds: DOMRect, x: number): WidgetGroupSide {
+  return x < bounds.left + bounds.width / 2 ? 'before' : 'after'
+}
+
+/** Whether the client point `x`, `y` is on `bounds`, or above or below it within `groupReach`. */
+function isOn(bounds: DOMRect, x: number, y: number): boolean {
+  return (
+    x >= bounds.left &&
+    x <= bounds.right &&
+    y >= bounds.top - groupReach &&
+    y <= bounds.bottom + groupReach
+  )
+}
+
+/** What a bare widget card shows, the part a pointer has to be over to group with it. */
+function shownBy(card: Element | null): Element | null {
+  return card?.firstElementChild ?? null
+}
+
 /** Bare widgets in hand, drawn under the pointer as themselves.
 
 `copies` are static copies of what each widget showed, the pressed one first, taken out of the
@@ -594,6 +625,10 @@ function createWidgetDrop(workspace: WorkspaceContext) {
   let marker = $ref<DropMarker | null>(null)
   let dwell: ReturnType<typeof setTimeout> | null = null
 
+  /** The section a drop onto a bare widget would build, made once per drag so the preview keeps
+  one identity while the pointer moves from one side of the widget to the other. */
+  let groupHolder: Widget | null = null
+
   /** Put a layout on screen up as a target, until whatever drew it goes away. */
   function register(registration: LayoutRegistration) {
     registered.set(registration.id, registration)
@@ -616,8 +651,9 @@ function createWidgetDrop(workspace: WorkspaceContext) {
     const layout = chosen == null ? null : measured.find((entry) => entry.id === chosen.layout)
 
     // A flex layout opens at once, its widgets making room the way tabs do, since a bar of
-    // widgets sized by their contents moves little and a line between them reads as a gap.
-    if (layout?.geometry.arrange === 'flex') {
+    // widgets sized by their contents moves little and a line between them reads as a gap. A
+    // group opens at once too, being drawn only while the pointer stays on the widget.
+    if (layout?.geometry.arrange === 'flex' || chosen?.group != null) {
       opened = true
     }
 
@@ -687,7 +723,68 @@ function createWidgetDrop(workspace: WorkspaceContext) {
     opened = false
     marker = null
     lift = null
+    groupHolder = null
     liftedSizes.clear()
+  }
+
+  /** A drop onto a bare widget in the rows layout `layout`, grouping it with the bare widgets in
+  hand, or null when the pointer is on no such widget.
+
+  Read from the page rather than from measurements, since a row closes up behind a widget carried
+  out of it and a group preview moves its widget aside to open room. A group already drawn holds
+  the pointer anywhere on its section, the side following the widget's current place.
+  */
+  function groupAt(layout: MeasuredLayout, x: number, y: number): WidgetPlacement | null {
+    const drag = workspace.drag
+    if (
+      drag == null ||
+      drag.drop != null ||
+      layout.geometry.arrange !== 'rows' ||
+      !arrangeAccepts('flex', drag.widgets)
+    ) {
+      return null
+    }
+
+    const current = placement?.layout === layout.id ? placement : null
+    const currentGroup = current?.group
+    if (current != null && currentGroup != null) {
+      const holder = document.querySelector(`[data-widget-id="${currentGroup.holder.id}"]`)
+      const target = shownBy(
+        holder?.querySelector(`[data-widget-id="${currentGroup.target}"]`) ?? null,
+      )
+      if (holder != null && target != null && isOn(holder.getBoundingClientRect(), x, y)) {
+        return {
+          ...current,
+          group: { ...currentGroup, side: sideOf(target.getBoundingClientRect(), x) },
+        }
+      }
+    }
+
+    const card = document.elementFromPoint(x, y)?.closest('[data-widget-bare][data-widget-id]')
+    const id = card?.getAttribute('data-widget-id') ?? null
+    const shown = shownBy(card ?? null)
+    if (
+      card == null ||
+      id == null ||
+      shown == null ||
+      card.closest('[data-layout]') !== layout.element ||
+      drag.widgets.some((widget) => widget.id === id)
+    ) {
+      return null
+    }
+
+    const bounds = shown.getBoundingClientRect()
+    if (!isOn(bounds, x, y)) {
+      return null
+    }
+
+    groupHolder ??= createButtonBar([])
+    return {
+      layout: layout.id,
+      row: 0,
+      column: null,
+      group: { target: id, side: sideOf(bounds, x), holder: groupHolder },
+    }
   }
 
   /** Lift the widgets in hand when every one is bare, keeping a copy of each and its size. */
@@ -926,6 +1023,17 @@ function createWidgetDrop(workspace: WorkspaceContext) {
       const ending = { layout: inside.id, ...endOf(inside.geometry) }
       if (!samePlacement(ending, placement)) {
         hold(ending)
+      }
+
+      return
+    }
+
+    // A bare widget dropped onto another bare widget groups the two, which takes precedence over
+    // the row placements around it.
+    const grouped = groupAt(inside, event.clientX, event.clientY)
+    if (grouped != null) {
+      if (!samePlacement(grouped, placement)) {
+        hold(grouped)
       }
 
       return

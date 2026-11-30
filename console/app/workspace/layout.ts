@@ -444,6 +444,22 @@ export type WidgetPlacement = {
 
   /** Insertion index within that row, or null to open a row of its own. */
   column: number | null
+
+  /** A drop onto a widget, grouping the two where that widget stands. `row` and `column` are
+  unused, the target naming the place. */
+  group?: WidgetGroupPlacement
+}
+
+/** Which side of the widget dropped onto the carried widgets join. */
+export type WidgetGroupSide = 'before' | 'after'
+
+/** A drop onto the widget `target`, which puts it and the carried widgets on `side` of it in a
+flex section standing where it stood. `holder` is that section, made once per drag so the preview
+keeps one identity as the side changes. */
+export type WidgetGroupPlacement = {
+  target: string
+  side: WidgetGroupSide
+  holder: Widget
 }
 
 /** `placement` as a flex layout reads it. A flex layout holds its widgets in one row so every
@@ -515,6 +531,10 @@ export type WidgetMovePlan = {
 
   /** The widths the move settles on, by widget ID. Widgets left at their own width are absent. */
   widths: Record<string, number>
+
+  /** Widgets the move creates, such as the section a group drop builds, which no layout holds
+  yet. */
+  created?: Widget[]
 }
 
 /** Every widget in `layouts`, by ID. */
@@ -666,6 +686,20 @@ export function planWidgetsMove(
   const planned = () =>
     intoSource ? { [sourceId]: kept } : { [sourceId]: kept, [placement.layout]: target }
 
+  const group = placement.group
+  if (group != null) {
+    const holder = groupedHolder(group, widgetsIn(layouts), carried, widths[group.target])
+    const row = target.find((candidate) => candidate.widgets.includes(group.target))
+    if (holder == null || row == null) {
+      return null
+    }
+
+    row.widgets.splice(row.widgets.indexOf(group.target), 1, holder.id)
+    widths[holder.id] = holder.width
+
+    return { layouts: planned(), widths, created: [holder] }
+  }
+
   if (placement.column == null) {
     const opened = groups.map((group) => {
       const resolved = resolveWidths(group.widgets.map((widget) => widget.width))
@@ -719,6 +753,29 @@ export function planWidgetsMove(
   }
 
   return { layouts: planned(), widths }
+}
+
+/** The section a group drop builds: the target and the carried widgets on its `side`, in the one
+flex row of the group's holder, taking the target's width, or `width` when the move changed it.
+Null when the target is not found. */
+function groupedHolder(
+  group: WidgetGroupPlacement,
+  widgets: Map<string, Widget>,
+  carried: Widget[],
+  width: number | undefined,
+): Widget | null {
+  const standing = widgets.get(group.target)
+  const page = pagesOf(group.holder)[0]
+  if (standing == null || page == null) {
+    return null
+  }
+
+  const members = group.side === 'before' ? [...carried, standing] : [standing, ...carried]
+  const row = page.layout[0] ?? openedRowFor(members)
+
+  return withPages({ ...group.holder, width: width ?? standing.width }, [
+    { ...page, layout: [{ ...row, height: openedRowHeight(members), widgets: members }] },
+  ])
 }
 
 /** Work out the layouts that inserting `widgets` at `placement` produces, changing nothing.

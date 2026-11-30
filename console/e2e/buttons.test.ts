@@ -148,4 +148,70 @@ test.describe('buttons', () => {
 
     await expect(bar.getByRole('button', { name: 'Button', exact: true })).toBeVisible()
   })
+
+  test('a button dropped onto another groups the two, on the side it was dropped', async ({
+    engine,
+    page,
+  }) => {
+    await openBar(page, engine)
+    await liftPing(page)
+    await overPong(page, 'after')
+
+    await expect(group(page)).toHaveCount(1)
+    await page.mouse.up()
+
+    await expect(group(page)).toHaveCount(1)
+    await expect
+      .poll(async () => (await leftOf(group(page), 'Pong')) < (await leftOf(group(page), 'Ping')))
+      .toBe(true)
+  })
+
+  test('a button carried over another and on leaves no group', async ({ engine, page }) => {
+    await openBar(page, engine)
+    await liftPing(page)
+    await overPong(page, 'before')
+    await expect(group(page)).toHaveCount(1)
+
+    const grouped = await group(page).boundingBox()
+    await page.mouse.move(grouped!.x, grouped!.y + grouped!.height + 150, { steps: 10 })
+    await expect(group(page)).toHaveCount(0)
+    await page.keyboard.press('Escape')
+
+    await expect(group(page)).toHaveCount(0)
+    await expect(page.getByRole('button', { name: 'Ping', exact: true })).toBeVisible()
+  })
 })
+
+/** The widget holding "Pong" and "Ping", or the room open for "Ping" while it is carried, which
+exists only once they are grouped. */
+function group(page: Page): Locator {
+  const button = (name: string) => page.getByRole('button', { name, exact: true })
+  return page
+    .locator('[data-widget-id]')
+    .filter({ has: button('Pong') })
+    .filter({ has: button('Ping').or(page.locator('[data-widget-room]')) })
+}
+
+/** Presses "Ping" and carries it far enough to start dragging it. */
+async function liftPing(page: Page) {
+  const ping = page.getByRole('button', { name: 'Ping', exact: true })
+  await ping.scrollIntoViewIfNeeded()
+  const box = await ping.boundingBox()
+  expect(box).not.toBeNull()
+
+  await page.mouse.move(box!.x + 4, box!.y + 4)
+  await page.mouse.down()
+  await page.mouse.move(box!.x + 4, box!.y + 24, { steps: 5 })
+}
+
+/** Moves the pointer onto one half of "Pong", wherever it stands once "Ping" has left its row. */
+async function overPong(page: Page, side: 'before' | 'after') {
+  const box = await page
+    .locator('[data-widget-bare]')
+    .getByRole('button', { name: 'Pong', exact: true })
+    .boundingBox()
+  expect(box).not.toBeNull()
+
+  const x = side === 'before' ? box!.x + box!.width * 0.25 : box!.x + box!.width * 0.75
+  await page.mouse.move(x, box!.y + box!.height / 2, { steps: 10 })
+}
