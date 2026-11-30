@@ -493,6 +493,9 @@ type LayoutGeometry =
 /** How far above and below a widget a group with it still forms, a bar of buttons being short. */
 const groupReach = 8
 
+/** How far to either side of a widget a group with it still forms, about a button's width. */
+const groupBesideReach = 48
+
 /** Which side of `bounds` a point at `x` is on. */
 function sideOf(bounds: DOMRect, x: number): WidgetGroupSide {
   return x < bounds.left + bounds.width / 2 ? 'before' : 'after'
@@ -508,7 +511,20 @@ function isOn(bounds: DOMRect, x: number, y: number): boolean {
   )
 }
 
-/** What a bare widget card shows, the part a pointer has to be over to group with it. */
+/** Whether a point is beside the widget a cell shows at `bounds`: level with it, or above or below
+it within `groupReach`, and no further to either side than `groupBesideReach`. The rest of the
+cell still places widgets in rows, which keeps a drop back into the room a carried widget left
+from grouping it with a neighbor that slid over. */
+function isBeside(cell: DOMRect, bounds: DOMRect, x: number, y: number): boolean {
+  return (
+    x >= Math.max(cell.left, bounds.left - groupBesideReach) &&
+    x <= Math.min(cell.right, bounds.right + groupBesideReach) &&
+    y >= Math.max(cell.top, bounds.top - groupReach) &&
+    y <= Math.min(cell.bottom, bounds.bottom + groupReach)
+  )
+}
+
+/** What a bare widget card shows, the part a pointer has to be level with to group with it. */
 function shownBy(card: Element | null): Element | null {
   return card?.firstElementChild ?? null
 }
@@ -760,21 +776,26 @@ function createWidgetDrop(workspace: WorkspaceContext) {
       }
     }
 
-    const card = document.elementFromPoint(x, y)?.closest('[data-widget-bare][data-widget-id]')
+    // The cell the pointer is in, so the room beside a bare widget groups with it as well as the
+    // widget itself, the widget standing narrower than its cell.
+    const cell = document.elementFromPoint(x, y)?.closest('[data-widget]') ?? null
+    const card = cell?.querySelector('[data-widget-bare][data-widget-id]') ?? null
     const id = card?.getAttribute('data-widget-id') ?? null
-    const shown = shownBy(card ?? null)
+    const shown = shownBy(card)
     if (
+      cell == null ||
       card == null ||
       id == null ||
       shown == null ||
-      card.closest('[data-layout]') !== layout.element ||
+      card.closest('[data-widget]') !== cell ||
+      cell.closest('[data-layout]') !== layout.element ||
       drag.widgets.some((widget) => widget.id === id)
     ) {
       return null
     }
 
     const bounds = shown.getBoundingClientRect()
-    if (!isOn(bounds, x, y)) {
+    if (!isBeside(cell.getBoundingClientRect(), bounds, x, y)) {
       return null
     }
 

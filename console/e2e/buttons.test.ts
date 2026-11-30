@@ -166,6 +166,19 @@ test.describe('buttons', () => {
       .toBe(true)
   })
 
+  test('a button dropped beside another groups the two, on that side', async ({ engine, page }) => {
+    await openBar(page, engine)
+    await liftPing(page)
+    await besidePong(page, 'before')
+
+    await expect(group(page)).toHaveCount(1)
+    await page.mouse.up()
+
+    await expect
+      .poll(async () => (await leftOf(group(page), 'Ping')) < (await leftOf(group(page), 'Pong')))
+      .toBe(true)
+  })
+
   test('a button carried over another and on leaves no group', async ({ engine, page }) => {
     await openBar(page, engine)
     await liftPing(page)
@@ -204,14 +217,26 @@ async function liftPing(page: Page) {
   await page.mouse.move(box!.x + 4, box!.y + 24, { steps: 5 })
 }
 
-/** Moves the pointer onto one half of "Pong", wherever it stands once "Ping" has left its row. */
-async function overPong(page: Page, side: 'before' | 'after') {
+/** "Pong" as it stands once "Ping" has left its row. */
+async function pongBox(page: Page) {
   const box = await page
     .locator('[data-widget-bare]')
     .getByRole('button', { name: 'Pong', exact: true })
     .boundingBox()
   expect(box).not.toBeNull()
+  return box!
+}
 
-  const x = side === 'before' ? box!.x + box!.width * 0.25 : box!.x + box!.width * 0.75
-  await page.mouse.move(x, box!.y + box!.height / 2, { steps: 10 })
+/** Moves the pointer onto one half of "Pong". */
+async function overPong(page: Page, side: 'before' | 'after') {
+  const box = await pongBox(page)
+  const x = side === 'before' ? box.x + box.width * 0.25 : box.x + box.width * 0.75
+  await page.mouse.move(x, box.y + box.height / 2, { steps: 10 })
+}
+
+/** Moves the pointer level with "Pong", clear of it on one side within its cell. */
+async function besidePong(page: Page, side: 'before' | 'after') {
+  const box = await pongBox(page)
+  const x = side === 'before' ? box.x - 40 : box.x + box.width + 40
+  await page.mouse.move(x, box.y + box.height / 2, { steps: 10 })
 }
