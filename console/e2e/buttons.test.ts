@@ -61,6 +61,23 @@ test.describe('buttons', () => {
     expect((await bar.boundingBox())?.height).toBeLessThan(80)
   })
 
+  test('a held Command or Control shows the default cursor on a button', async ({
+    engine,
+    page,
+  }) => {
+    const bar = await openBar(page, engine)
+    const hold = bar.getByRole('button', { name: 'Hold' })
+    const cursor = () => hold.evaluate((element) => getComputedStyle(element).cursor)
+    await hold.hover()
+    expect(await cursor()).toBe('pointer')
+
+    await page.keyboard.down('ControlOrMeta')
+    await expect.poll(cursor).toBe('default')
+
+    await page.keyboard.up('ControlOrMeta')
+    await expect.poll(cursor).toBe('pointer')
+  })
+
   test('dragging one of two picked-out buttons moves both', async ({ engine, page }) => {
     const bar = await openBar(page, engine)
     await bar.getByRole('button', { name: 'Echo' }).click({ modifiers: ['ControlOrMeta'] })

@@ -157,7 +157,7 @@ const named = $computed(
 
 // A button is renamed on the bar the way a tab is, the field offered under shift and made real by
 // clicking into it. Renaming touches only the label so the action underneath keeps its own name.
-const { shift: shiftHeld } = useModifiers()
+const { shift: shiftHeld, command: commandHeld } = useModifiers()
 let isLabelHovered = $ref(false)
 let isEditingLabel = $ref(false)
 const isLabelOffered = $computed(() => isEditingLabel || (shiftHeld.value && isLabelHovered))
@@ -426,8 +426,10 @@ const tooltip = $computed(() => {
     their own button being pointed at. -->
     <div ref="control" class="group/control relative inline-flex" @contextmenu.stop>
       <c-tooltip :disabled="tooltip == null" :text="tooltip ?? ''">
+        <!-- The default cursor under Command or Control says the click picks the button out
+          rather than running it. -->
         <c-button
-          :class="monochrome"
+          :class="[monochrome, commandHeld && 'cursor-default!']"
           :color="color"
           :disabled="isConfigured && (!canOperate || procedure == null)"
           size="sm"
