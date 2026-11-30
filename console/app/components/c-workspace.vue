@@ -478,8 +478,15 @@ function promptRevert() {
 
 <template>
   <c-full-page no-header>
+    <c-workspace-widget-lift
+      v-if="drop.active && drop.lift != null"
+      key="dragged-widget-lift"
+      :lift="drop.lift"
+      :x="mouse.x"
+      :y="mouse.y"
+    />
     <div
-      v-if="drop.active && workspace.drag != null"
+      v-else-if="drop.active && workspace.drag != null"
       key="dragged-widget-icon"
       class="pointer-events-none fixed z-[5000]"
       :style="draggedWidgetIconStyle"

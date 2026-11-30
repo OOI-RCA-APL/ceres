@@ -280,11 +280,14 @@ defineExpose({ element: $$(element) })
       }"
     />
     <!-- A flex layout wraps its widgets at their own sizes, centered in the room it is given. Its
-    one row carries `data-row` so a drag measures its height as it does any row's. -->
-    <div
+    one row carries `data-row` so a drag measures its height as it does any row's. Its widgets
+    slide aside to make room for one in hand, the way tabs do. -->
+    <transition-group
       v-if="arrange === 'flex' && flexRow != null"
       class="group/flex flex min-h-full flex-wrap items-center justify-center gap-x-1.5 gap-y-3 py-2"
       :data-row="flexRow.id"
+      :move-class="$style.rowMove"
+      tag="div"
     >
       <div
         v-for="(widget, j) in flexRow.widgets"
@@ -292,7 +295,11 @@ defineExpose({ element: $$(element) })
         class="relative inline-flex max-w-full"
         data-widget
       >
-        <c-workspace-widget-placeholder v-if="isHeld(widget)" :widget="widget" />
+        <c-workspace-widget-placeholder
+          v-if="isHeld(widget)"
+          :size="drop.liftedSize(widget.id)"
+          :widget="widget"
+        />
         <c-workspace-widget
           v-else
           :column="j"
@@ -305,7 +312,7 @@ defineExpose({ element: $$(element) })
       <!-- The anchor spends no room in the line, so the button hangs past the last widget rather
       than wrapping alone or skewing the centering. Offered only while the layout is pointed at,
       so a finished layout reads as its widgets alone. -->
-      <div v-if="!drop.active && onlyAddable != null" class="relative w-0 self-stretch">
+      <div v-if="!drop.active && onlyAddable != null" key="add" class="relative w-0 self-stretch">
         <c-tooltip :text="`Add ${onlyAddable.name}`">
           <c-button
             :aria-label="`Add ${onlyAddable.name}`"
@@ -320,7 +327,7 @@ defineExpose({ element: $$(element) })
           />
         </c-tooltip>
       </div>
-    </div>
+    </transition-group>
     <!-- Rows slide to their new positions, which reads as movement rather than a redraw.
     Rendered under a tag of its own since move testing needs an element and a fragment has
     none. -->
@@ -421,7 +428,11 @@ defineExpose({ element: $$(element) })
             >
               <span :class="$style.shareValue">{{ getWidgetShare(widget) }}</span>
             </div>
-            <c-workspace-widget-placeholder v-if="isHeld(widget)" :widget="widget" />
+            <c-workspace-widget-placeholder
+              v-if="isHeld(widget)"
+              :size="drop.liftedSize(widget.id)"
+              :widget="widget"
+            />
             <c-workspace-widget
               v-else
               :column="j"

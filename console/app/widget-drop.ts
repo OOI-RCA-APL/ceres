@@ -12,6 +12,7 @@ import {
   widgetWidthSubdivisions,
   type WidgetPlacement,
   type WidgetRow,
+  type Widget,
   type WorkspaceContext,
 } from '@/workspace'
 
@@ -51,7 +52,8 @@ width drops in beside that widget, and the middle third is the one place with no
 where a widget is let go of to leave the layout as it was.
 
 A target is drawn as a line first and only opens the layout once it has been held so a pointer
-travelling across the workspace says where it is without rearranging everything it passes.
+travelling across the workspace says where it is without rearranging everything it passes. A flex
+layout opens at once instead, and bare widgets in hand are drawn under the pointer as themselves.
 
 A workspace has more than one layout to aim at since every carousel slide on screen is arranged
 the same way the workspace is. Each one on screen registers itself, and the pointer is answered for
@@ -480,6 +482,29 @@ function flexMarkerOf(items: ItemBounds[], placement: WidgetPlacement): DropMark
 type LayoutGeometry =
   { arrange: 'rows'; rows: RowBounds[] } | { arrange: 'flex'; items: ItemBounds[] }
 
+/** Bare widgets in hand, drawn under the pointer as themselves.
+
+`copies` are static copies of what each widget showed, the pressed one first, taken out of the
+accessibility tree and stripped of IDs so the page keeps one of each. `grab` is where the press
+landed on the pressed widget, so the copy stays held at the point it was picked up by.
+*/
+export type WidgetLift = {
+  copies: HTMLElement[]
+  grab: { x: number; y: number }
+}
+
+/** A static copy of `element`, without the IDs and widget markers a drag or a label would find. */
+function liftedCopy(element: Element): HTMLElement {
+  const copy = element.cloneNode(true) as HTMLElement
+  for (const node of [copy, ...copy.querySelectorAll('*')]) {
+    node.removeAttribute('id')
+    node.removeAttribute('for')
+    node.removeAttribute('data-widget-id')
+  }
+
+  return copy
+}
+
 function targetIn(geometry: LayoutGeometry, width: number, x: number, y: number): Target | null {
   return geometry.arrange === 'rows'
     ? resolveTarget(geometry.rows, width, x, y)
@@ -558,6 +583,10 @@ function createWidgetDrop(workspace: WorkspaceContext) {
 
   let active = $ref(false)
   let placement = $ref<WidgetPlacement | null>(null)
+  let lift = $shallowRef<WidgetLift | null>(null)
+
+  /** How large each lifted widget stood, by widget ID, for the room left open where it lands. */
+  const liftedSizes = new Map<string, { width: number; height: number }>()
 
   // Whether the layout has opened for the placement, which every target earns the same way, by
   // being held rather than only passed over.
@@ -585,8 +614,17 @@ function createWidgetDrop(workspace: WorkspaceContext) {
 
     opened = chosen == null
     const layout = chosen == null ? null : measured.find((entry) => entry.id === chosen.layout)
+
+    // A flex layout opens at once, its widgets making room the way tabs do, since a bar of
+    // widgets sized by their contents moves little and a line between them reads as a gap.
+    if (layout?.geometry.arrange === 'flex') {
+      opened = true
+    }
+
     marker =
-      layout == null || chosen == null ? null : markerIn(layout.geometry, layout.width, chosen)
+      opened || layout == null || chosen == null
+        ? null
+        : markerIn(layout.geometry, layout.width, chosen)
 
     if (!opened) {
       dwell = setTimeout(() => {
@@ -648,6 +686,41 @@ function createWidgetDrop(workspace: WorkspaceContext) {
     placement = null
     opened = false
     marker = null
+    lift = null
+    liftedSizes.clear()
+  }
+
+  /** Lift the widgets in hand when every one is bare, keeping a copy of each and its size. */
+  function takeLift() {
+    const drag = workspace.drag
+    if (drag == null || drag.drop != null || origin == null) {
+      return
+    }
+
+    // The pressed widget first, so its copy is the one held under the pointer.
+    const ordered = [drag.widget, ...drag.widgets.filter((widget) => widget !== drag.widget)]
+    const cards = ordered.map((widget) =>
+      document.querySelector(`[data-widget-bare][data-widget-id="${widget.id}"]`),
+    )
+    const shown = cards.map((card) => card?.firstElementChild ?? null)
+    if (shown.some((element) => element == null)) {
+      return
+    }
+
+    const elements = shown as Element[]
+    for (const [index, element] of elements.entries()) {
+      const bounds = element.getBoundingClientRect()
+      liftedSizes.set((ordered[index] as Widget).id, {
+        width: bounds.width,
+        height: bounds.height,
+      })
+    }
+
+    const pressed = (elements[0] as Element).getBoundingClientRect()
+    lift = {
+      copies: elements.map(liftedCopy),
+      grab: { x: origin.x - pressed.left, y: origin.y - pressed.top },
+    }
   }
 
   function begin(): boolean {
@@ -658,6 +731,7 @@ function createWidgetDrop(workspace: WorkspaceContext) {
       return false
     }
 
+    takeLift()
     active = true
 
     return true
@@ -930,6 +1004,12 @@ function createWidgetDrop(workspace: WorkspaceContext) {
 
     /** The line saying where the widget lands, until the layout opens for it. Layout-relative. */
     marker: computed(() => marker),
+
+    /** The bare widgets in hand, drawn under the pointer as themselves, or null for any other. */
+    lift: computed(() => lift),
+
+    /** How large the lifted widget with `widgetId` stood, for the room left where it lands. */
+    liftedSize: (widgetId: string) => liftedSizes.get(widgetId) ?? null,
 
     /** How tall the row with `rowId` stood when the drag began, if it was on screen. A row sized
     to its contents is held there for the drag, or it would shrink as widgets leave it and every

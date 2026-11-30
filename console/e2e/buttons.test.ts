@@ -78,6 +78,43 @@ test.describe('buttons', () => {
     await expect.poll(cursor).toBe('pointer')
   })
 
+  test('a dragged button follows the pointer as itself, the others making room', async ({
+    engine,
+    page,
+  }) => {
+    const bar = await openBar(page, engine)
+    const echo = await bar.getByRole('button', { name: 'Echo' }).boundingBox()
+    const hold = await bar.getByRole('button', { name: 'Hold' }).boundingBox()
+    expect(echo).not.toBeNull()
+    expect(hold).not.toBeNull()
+    const holdLeft = hold!.x
+
+    await page.mouse.move(echo!.x + 4, echo!.y + 4)
+    await page.mouse.down()
+    const end = { x: hold!.x + hold!.width - 2, y: hold!.y + hold!.height / 2 }
+    await page.mouse.move(end.x, end.y, { steps: 10 })
+
+    // The copy is held at the point it was picked up by, to within the pointer's whole pixels.
+    const lift = page.locator('[data-widget-lift]')
+    await expect(lift).toContainText('Echo')
+    const lifted = await lift.boundingBox()
+    expect(Math.abs(lifted!.x - (end.x - 4))).toBeLessThan(2)
+    expect(Math.abs(lifted!.y - (end.y - 4))).toBeLessThan(2)
+
+    // Hold moves into the room Echo left, without waiting, and Echo's room opens after it.
+    const room = bar.locator('[data-widget-room]')
+    await expect.poll(async () => (await leftOf(bar, 'Hold')) < holdLeft).toBe(true)
+    await expect
+      .poll(async () => (await room.boundingBox())!.x > (await leftOf(bar, 'Hold')))
+      .toBe(true)
+
+    await page.mouse.up()
+    await expect(lift).toBeHidden()
+    await expect
+      .poll(async () => (await leftOf(bar, 'Hold')) < (await leftOf(bar, 'Echo')))
+      .toBe(true)
+  })
+
   test('dragging one of two picked-out buttons moves both', async ({ engine, page }) => {
     const bar = await openBar(page, engine)
     await bar.getByRole('button', { name: 'Echo' }).click({ modifiers: ['ControlOrMeta'] })
