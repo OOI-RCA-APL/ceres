@@ -279,7 +279,7 @@ fn run(cli: Cli, arguments: Vec<OsString>, output: &Output) -> Result<()> {
 
         Command::Reload(args) => {
             let project = Project::discover(config)?;
-            commands::reload::reload(&project, &output, &args)
+            commands::reload::reload(&project, output, &args)
         }
 
         Command::Status(args) => {

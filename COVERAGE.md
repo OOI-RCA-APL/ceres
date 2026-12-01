@@ -1,6 +1,6 @@
 # Coverage
 
-<!-- coverage:fingerprint:73c9cfe970ede024 -->
+<!-- coverage:fingerprint:9ff9484dea154834 -->
 
 ## Python
 
@@ -80,7 +80,7 @@
 | `ceres/database/enums.py` | 100% |
 | `ceres/directory.py` | 100% |
 | `ceres/dispatcher.py` | 65% |
-| `ceres/engine.py` | 85% |
+| `ceres/engine.py` | 87% |
 | `ceres/entity.py` | 99% |
 | `ceres/error.py` | 97% |
 | `ceres/event.py` | 96% |
@@ -124,17 +124,18 @@
 | Module | Coverage |
 |---|---|
 | `rust/ceres-cli/src/cli.rs` | 100% |
-| `rust/ceres-cli/src/client.rs` | 58% |
+| `rust/ceres-cli/src/client.rs` | 56% |
 | `rust/ceres-cli/src/commands/console.rs` | 59% |
 | `rust/ceres-cli/src/commands/database.rs` | 0% |
 | `rust/ceres-cli/src/commands/dump.rs` | 82% |
-| `rust/ceres-cli/src/commands/engine.rs` | 47% |
+| `rust/ceres-cli/src/commands/engine.rs` | 49% |
 | `rust/ceres-cli/src/commands/entities.rs` | 97% |
 | `rust/ceres-cli/src/commands/exports.rs` | 52% |
 | `rust/ceres-cli/src/commands/follow.rs` | 0% |
 | `rust/ceres-cli/src/commands/generate.rs` | 88% |
 | `rust/ceres-cli/src/commands/offline.rs` | 88% |
 | `rust/ceres-cli/src/commands/records.rs` | 62% |
+| `rust/ceres-cli/src/commands/reload.rs` | 64% |
 | `rust/ceres-cli/src/commands/run.rs` | 30% |
 | `rust/ceres-cli/src/commands/service.rs` | 0% |
 | `rust/ceres-cli/src/commands/surface.rs` | 100% |
@@ -216,7 +217,7 @@
 | `rust/ceres-rtsp-server/src/main.rs` | 0% |
 | `rust/ceres-server/src/api/auth.rs` | 95% |
 | `rust/ceres-server/src/api/config.rs` | 100% |
-| `rust/ceres-server/src/api/dispatch.rs` | 91% |
+| `rust/ceres-server/src/api/dispatch.rs` | 90% |
 | `rust/ceres-server/src/api/files.rs` | 95% |
 | `rust/ceres-server/src/api/mod.rs` | 100% |
 | `rust/ceres-server/src/api/records.rs` | 78% |
