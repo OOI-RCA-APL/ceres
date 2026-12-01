@@ -27,6 +27,10 @@ const defaultOptions = Object.freeze<Option>({
     },
   },
   useUTC: true,
+  // The container clips its overflow, so a tooltip inside it is cut off at the chart's edge.
+  tooltip: {
+    appendTo: 'body',
+  },
   // Paged rather than wrapped, so the legend keeps to the one row the grid reserves for it below
   // instead of growing down over the plot as series are added.
   legend: {
