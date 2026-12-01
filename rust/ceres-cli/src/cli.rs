@@ -137,6 +137,13 @@ pub struct RangeArgs {
 }
 
 #[derive(Debug, Args)]
+pub struct ReloadArgs {
+    /// List the changes a reload would make, changing nothing.
+    #[arg(long)]
+    pub dry_run: bool,
+}
+
+#[derive(Debug, Args)]
 pub struct ExportArgs {
     /// Address of the component whose exporters run.
     #[arg(value_name = "ADDRESS")]
@@ -257,8 +264,8 @@ pub enum Command {
     /// Validate project configuration (ceres.yaml) for errors.
     Check,
 
-    /// Apply configuration changes.
-    Reload,
+    /// Apply configuration changes to the running engine and list each one.
+    Reload(ReloadArgs),
 
     /// Show engine and component statuses.
     Status(StatusArgs),

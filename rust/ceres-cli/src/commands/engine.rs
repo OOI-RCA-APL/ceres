@@ -27,13 +27,6 @@ pub fn parse_selectors(addresses: &[String]) -> Result<Selector> {
     Ok(Selector::join(&selectors))
 }
 
-/// Apply configuration changes in the running engine.
-pub fn reload(project: &Project) -> Result<()> {
-    let client = Client::connect(project)?;
-    client.post("reload", &[], None)?;
-    Ok(())
-}
-
 /// An engine operation on the components matching a selector.
 #[derive(Debug, Clone, Copy)]
 pub enum Operation {

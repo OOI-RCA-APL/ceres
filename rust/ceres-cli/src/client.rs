@@ -6,6 +6,8 @@
 
 use std::time::Duration;
 
+use serde::de::DeserializeOwned;
+
 use crate::error::{Result, fail, failure};
 use crate::project::{Project, ServerInfo};
 
@@ -201,6 +203,11 @@ fn agent(timeout: Option<Duration>) -> ureq::Agent {
         .proxy(None)
         .build()
         .into()
+}
+
+/// Parse a response body the engine answered with.
+pub(crate) fn parse<T: DeserializeOwned>(body: &str) -> Result<T> {
+    serde_json::from_str(body).map_err(|error| failure!("Received an invalid response. {error}"))
 }
 
 /// Percent-encode a query parameter value or a path segment.
