@@ -4,7 +4,7 @@ import { useEngine } from '@/api/engine'
 import { useDialogs } from '@/dialogs'
 import icons from '@/icons'
 import { duration, utc } from '@/time'
-import { formatByteSize } from '@/utilities'
+import { formatByteSize, formatNumber } from '@/utilities'
 
 definePageMeta({ auth: 'admin' })
 
@@ -103,6 +103,23 @@ function percent(part: number, whole: number) {
       >
         <c-text element="h2" variant="title3">Database</c-text>
         <c-text variant="body2">Size: {{ formatByteSize(metrics?.database_size ?? null) }}</c-text>
+        <table v-if="(metrics?.tables.length ?? 0) > 0" class="w-full">
+          <tbody>
+            <tr v-for="table in metrics?.tables ?? []" :key="table.name">
+              <td>
+                <c-text variant="mono-md">{{ table.name }}</c-text>
+              </td>
+              <td class="text-right">
+                <c-text variant="body2">{{ formatByteSize(table.bytes) }}</c-text>
+              </td>
+              <td class="text-muted text-right">
+                <c-text variant="body2">
+                  {{ table.rows == null ? '' : `~${formatNumber(table.rows, 0)} rows` }}
+                </c-text>
+              </td>
+            </tr>
+          </tbody>
+        </table>
         <template v-if="backlog != null && backlog.records > 0">
           <c-text class="mt-2" element="h3" variant="title3">Write Backlog</c-text>
           <c-text variant="body2">Records: {{ backlog.records }}</c-text>

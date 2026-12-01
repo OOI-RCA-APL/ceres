@@ -8,7 +8,7 @@ use std::collections::VecDeque;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard};
 
-use ceres_database::RecordStore;
+use ceres_database::{RecordStore, TableSize};
 use chrono::{DateTime, TimeDelta, Utc};
 use pyo3::prelude::*;
 use pyo3_stub_gen::derive::{gen_stub_pyclass, gen_stub_pymethods};
@@ -58,6 +58,8 @@ pub struct EngineMetrics {
     /// The PostgreSQL server's processes together, when they run on this machine.
     pub database_server: Option<EngineUsage>,
     pub disks: Vec<EngineDisk>,
+    /// Each table's size and row estimate, largest first, on PostgreSQL only.
+    pub tables: Vec<TableSize>,
 }
 
 /// The average and the maximum of one reading over a period.
@@ -325,6 +327,7 @@ impl Readers {
                     }
                 })
                 .collect(),
+            tables: Vec::new(),
         }
     }
 
@@ -422,9 +425,13 @@ impl EngineMetricsSampler {
                 .await
                 .map_err(to_value_error)?
                 .map(Pid::from_u32);
+            let tables = store.table_sizes().await.map_err(to_value_error)?;
             let (summary, keep) = tokio::task::spawn_blocking(move || {
                 let mut sampler = Self::lock(&sampler);
-                let metrics = sampler.readers.read(size, backend);
+                let metrics = EngineMetrics {
+                    tables,
+                    ..sampler.readers.read(size, backend)
+                };
                 (sampler.history.push(metrics), sampler.keep)
             })
             .await
@@ -493,6 +500,7 @@ mod tests {
             database_size: seconds as u64,
             database_server: server.map(|cpu| EngineUsage { cpu, memory: 5 }),
             disks: Vec::new(),
+            tables: Vec::new(),
         }
     }
 

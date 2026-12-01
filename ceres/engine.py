@@ -69,6 +69,7 @@ __all__ = [
     "EngineMetricsSummary",
     "EngineSnapshot",
     "EngineSpread",
+    "EngineTable",
     "EngineUsage",
     "ReloadChange",
     "ReloadComponentAction",
@@ -274,6 +275,17 @@ class EngineDisk(DataObject):
     """Bytes the disk holds."""
 
 
+class EngineTable(DataObject):
+    """One database table's size and estimated row count."""
+
+    name: str
+    bytes: int
+    """Bytes on disk, indexes included."""
+
+    rows: int | None
+    """The planner's estimate, `None` before the table was first analyzed."""
+
+
 class EngineMetrics(DataObject):
     """One measurement of every resource the engine uses."""
 
@@ -294,6 +306,10 @@ class EngineMetrics(DataObject):
     """The PostgreSQL server's processes together, when they run on this machine."""
 
     disks: list[EngineDisk]
+
+    tables: list[EngineTable] = Field(default_factory=list)
+    """Each table's size and row estimate, largest first, on PostgreSQL only. The SQLite family
+    can only measure tables by reading the whole file."""
 
 
 class EngineSpread(DataObject):

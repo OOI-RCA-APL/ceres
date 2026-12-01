@@ -44,5 +44,5 @@ pub use load::{Conflict, LoadFormat, batches, build, build_entity, entity_batche
 pub use records::RecordTable;
 pub use sea_query::Value as BindValue;
 pub use set::insert_compiled;
-pub use store::{Error, GateUser, Parameter, RecordStore};
+pub use store::{Error, GateUser, Parameter, RecordStore, TableSize};
 pub use writer::RecordWriter;

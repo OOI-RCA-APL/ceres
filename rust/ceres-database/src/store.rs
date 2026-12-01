@@ -90,6 +90,15 @@ pub enum Error {
     Refused(String),
 }
 
+/// One table's size and estimated row count.
+#[derive(Clone, Debug, PartialEq, Eq, serde::Deserialize, Serialize)]
+pub struct TableSize {
+    pub name: String,
+    pub bytes: u64,
+    /// The planner's estimate, `None` before the table was first analyzed.
+    pub rows: Option<u64>,
+}
+
 /// Create the directories leading to a local database file.
 ///
 /// A backend that creates its own missing file creates the directories holding it too, so a
@@ -1072,6 +1081,53 @@ impl RecordStore {
             .collect()
     }
 
+    /// Each table's size in bytes, indexes and TOAST included, with the planner's row estimate,
+    /// largest first. The catalog answers this on PostgreSQL. The SQLite family reports none,
+    /// since its only source, `dbstat`, reads every page of the file.
+    pub async fn table_sizes(&self) -> Result<Vec<TableSize>, Error> {
+        if self.dialect() != SqlDialect::Postgres {
+            return Ok(Vec::new());
+        }
+
+        let rows = self
+            .fetch_dynamic(
+                None,
+                "SELECT c.relname::text AS name, pg_total_relation_size(c.oid) AS bytes, \
+                 c.reltuples::bigint AS rows FROM pg_class c \
+                 JOIN pg_namespace n ON n.oid = c.relnamespace \
+                 WHERE c.relkind = 'r' AND n.nspname = current_schema() ORDER BY 2 DESC",
+                Vec::new(),
+            )
+            .await?;
+        Ok(rows
+            .iter()
+            .filter_map(|row| {
+                let cell = |name: &str| {
+                    row.iter()
+                        .find(|(column, _)| column == name)
+                        .map(|(_, cell)| cell)
+                };
+                let Some(Cell::Text(name)) = cell("name") else {
+                    return None;
+                };
+                let Some(Cell::Integer(bytes)) = cell("bytes") else {
+                    return None;
+                };
+
+                // A table never analyzed estimates -1 rows, which means unknown.
+                let rows = match cell("rows") {
+                    Some(Cell::Integer(rows)) => u64::try_from(*rows).ok(),
+                    _ => None,
+                };
+                Some(TableSize {
+                    name: name.clone(),
+                    bytes: u64::try_from(*bytes).unwrap_or(0),
+                    rows,
+                })
+            })
+            .collect())
+    }
+
     /// Store the engine's metrics for the period starting at `timestamp`, replacing a row
     /// an earlier run of the engine stored for the same period.
     pub async fn put_engine_metrics(
@@ -1390,6 +1446,7 @@ mod tests {
         let file = std::fs::metadata(directory.path().join("records.sqlite")).unwrap();
         assert_eq!(store.size().await.unwrap(), file.len());
         assert_eq!(store.server_process().await.unwrap(), None);
+        assert_eq!(store.table_sizes().await.unwrap(), []);
     }
 
     #[tokio::test]

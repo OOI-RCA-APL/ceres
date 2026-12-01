@@ -48,6 +48,14 @@ struct EngineDisk {
     total: u64,
 }
 
+/// One database table's size and estimated row count.
+#[derive(Debug, Deserialize)]
+struct EngineTable {
+    name: String,
+    bytes: u64,
+    rows: Option<u64>,
+}
+
 /// One measurement of every resource the engine uses.
 #[derive(Debug, Deserialize)]
 struct EngineMetrics {
@@ -58,6 +66,8 @@ struct EngineMetrics {
     database_size: u64,
     database_server: Option<EngineUsage>,
     disks: Vec<EngineDisk>,
+    #[serde(default)]
+    tables: Vec<EngineTable>,
 }
 
 /// The average and maximum of one reading over a stored period.
@@ -372,8 +382,22 @@ pub fn show(output: &Output, client: &Client, format: EngineFormat) -> Result<()
         output.write_table(&metrics.resources_table());
         output.write_table(&metrics.disks_table());
         let mut database = Table::new(Some("Database"));
-        database.column("Size");
-        database.row([memory(metrics.database_size)]);
+        database.column("Table").column("Size").column("Rows");
+        database.row([
+            "(Whole Database)".to_string(),
+            memory(metrics.database_size),
+            String::new(),
+        ]);
+        for table in &metrics.tables {
+            database.row([
+                table.name.clone(),
+                memory(table.bytes),
+                table
+                    .rows
+                    .map_or_else(String::new, |rows| format!("~{rows}")),
+            ]);
+        }
+
         output.write_table(&database);
     }
 

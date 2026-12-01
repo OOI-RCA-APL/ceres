@@ -14,6 +14,14 @@ export const EngineDiskModel = z.object({
   total: z.number(),
 })
 
+export type EngineTable = z.infer<typeof EngineTableModel>
+export const EngineTableModel = z.object({
+  name: z.string(),
+  bytes: z.number(),
+  /** The planner's estimate, `null` before the table was first analyzed. */
+  rows: z.number().nullable(),
+})
+
 /** One measurement of every resource the engine uses. */
 export type EngineMetrics = z.infer<typeof EngineMetricsModel>
 export const EngineMetricsModel = z.object({
@@ -24,6 +32,8 @@ export const EngineMetricsModel = z.object({
   database_size: z.number(),
   database_server: EngineUsageModel.nullable(),
   disks: z.array(EngineDiskModel),
+  /** Each table's size, on PostgreSQL only. */
+  tables: z.array(EngineTableModel).default([]),
 })
 
 export type EngineSpread = z.infer<typeof EngineSpreadModel>
