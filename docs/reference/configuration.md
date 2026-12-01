@@ -179,6 +179,7 @@ Configuration for a SQLite-backed database, the default for local deployments.
 | `engine` | object |  | Extra keyword arguments forwarded to the SQLAlchemy engine factory. Values must be JSON-compatible. Anything richer than that belongs in code rather than in configuration. |
 | `hashing` | object or object |  | Password hashing configuration used for users stored in this database. |
 | `query` | object |  | Optional database-specific connection string query parameters. |
+| `backlog` | [`DatabaseBacklogConfig`](#databasebacklogconfig) |  | How many unwritten records the engine holds while the database refuses writes. |
 
 ### `DatabaseConfigHooks`
 
@@ -189,6 +190,15 @@ SQL statements executed at well-known points in the database lifecycle.
 | `init` | list of string |  | Statements run once when the database is first created. |
 | `connect` | list of string |  | Statements run on every new connection. |
 | `close` | list of string |  | Statements run before a connection is closed. |
+
+### `DatabaseBacklogConfig`
+
+How many unwritten records the engine holds while the database refuses writes.
+
+| Key | Type | Default | Description |
+| --- | --- | --- | --- |
+| `memory` | integer or string |  | Encoded bytes of unwritten records held in memory before the rest spills to files under `.ceres/backlog`, `256MiB` when omitted. |
+| `limit` | integer or string |  | Encoded bytes held in memory when the spill files cannot be written, `2GiB` when omitted. Past it the oldest records drop, debug and info log entries first and alerts last. |
 
 ## `database` with `type: turso`
 
@@ -202,6 +212,7 @@ Configuration for a Turso-backed database, a SQLite-compatible file that allows 
 | `engine` | object |  | Extra keyword arguments forwarded to the SQLAlchemy engine factory. Values must be JSON-compatible. Anything richer than that belongs in code rather than in configuration. |
 | `hashing` | object or object |  | Password hashing configuration used for users stored in this database. |
 | `query` | object |  | Optional database-specific connection string query parameters. |
+| `backlog` | [`DatabaseBacklogConfig`](#databasebacklogconfig) |  | How many unwritten records the engine holds while the database refuses writes. |
 
 ## `database` with `type: postgres`
 
@@ -218,6 +229,7 @@ Configuration for a PostgreSQL-backed database.
 | `engine` | object |  | Extra keyword arguments forwarded to the SQLAlchemy engine factory. Values must be JSON-compatible. Anything richer than that belongs in code rather than in configuration. |
 | `hashing` | object or object |  | Password hashing configuration used for users stored in this database. |
 | `query` | object |  | Optional database-specific connection string query parameters. |
+| `backlog` | [`DatabaseBacklogConfig`](#databasebacklogconfig) |  | How many unwritten records the engine holds while the database refuses writes. |
 
 ## `logging`
 

@@ -24,6 +24,9 @@ written, and the release workflow refuses a version that has no entry here.
   configuration file's current SHA-256 is refused with `reload-config-changed-error` (409).
 - `ceres reload` exits with a nonzero status when a component, the database or the server fails
   to come back after the reload.
+- `Node.flush`, and so `Engine.flush`, no longer raises when the database refuses the write. The
+  engine holds the records in its write backlog and writes them once the database takes writes
+  again.
 
 **Engine**
 
@@ -36,6 +39,10 @@ written, and the release workflow refuses a version that has no entry here.
 - A scheduled job, pruner or exporter run that starts late still runs, once, where it used to be
   skipped when over a second late. `grace` on the item, or `scheduling.grace` on the engine or a
   component and inherited by its children, sets how late a run may start.
+- Records the database refuses wait in a write backlog rather than growing memory without limit.
+  It retries the oldest records first with backoff, spills to `.ceres/backlog` past
+  `database.backlog.memory` (256 MiB), writes what spilled after a restart, and past
+  `database.backlog.limit` (2 GiB) drops log entries before particles, messages and alerts.
 
 **CLI**
 

@@ -1,9 +1,7 @@
 import sqlite3
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
-from pathlib import Path
-
-import pytest
+from typing import TYPE_CHECKING
 
 from ceres import Engine
 from ceres.address import Address
@@ -12,6 +10,11 @@ from ceres.error import DatabaseUnreachableError
 from ceres.level import Level
 from ceres.logs import LogEntry
 from tests.testing import wait_for_condition
+
+if TYPE_CHECKING:
+    from pathlib import Path
+
+    import pytest
 
 CONTENT = "held"
 

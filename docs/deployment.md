@@ -84,10 +84,11 @@ control when it carries credentials.
 ### The `.ceres` Directory
 
 Ceres keeps state that belongs to one machine in a `.ceres` directory next to
-`ceres.yaml`: the address the running engine's CLI server listens on, and the HTTPS
-certificate and key that `ceres generate certificate` writes. The directory carries its
-own `.gitignore`, so nothing in it reaches version control. Leave it out of copies of the
-project to other machines too.
+`ceres.yaml`: the address the running engine's CLI server listens on, the HTTPS
+certificate and key that `ceres generate certificate` writes, and the
+[write backlog](#write-backlog) while the database refuses writes. The directory carries
+its own `.gitignore`, so nothing in it reaches version control. Leave it out of copies of
+the project to other machines too.
 
 ## Validating Configuration
 
@@ -391,6 +392,33 @@ components:
         filter:
           max-age: 7d
 ```
+
+### Write Backlog
+
+While the database refuses writes, through a full disk, a lost connection or a restart, the
+engine holds the records it could not write and keeps collecting new ones. It retries the oldest
+held records first, waiting from 1 s up to 60 s between failed attempts, and writes them in
+chunks once the database takes writes again. The first failure logs one error and the recovery
+logs "The database is writable again".
+
+```yaml
+database:
+  type: postgresql
+  backlog:
+    memory: 256MiB
+    limit: 2GiB
+```
+
+Past `memory`, held records spill to files under `.ceres/backlog`, each deleted once its records
+are written. Records still in memory at shutdown spill too, and the next run writes them first.
+When the spill files cannot be written either, records stay in memory up to `limit`. Past it the
+oldest records are dropped in this order, each kind exhausted before the next: debug and info log
+entries, particles, warning and higher log entries, raw messages, alerts. Every drop logs as
+critical. A spill line or file that cannot be read is skipped and logged, never retried.
+
+Give `.ceres` room for the longest outage you expect to ride out. A record the database itself
+rejects, rather than an outage, is retried like any other, so such a record holds back the
+records behind it until it is fixed.
 
 ### Manual Cleanup
 
