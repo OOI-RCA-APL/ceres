@@ -1,4 +1,3 @@
-import sqlite3
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from typing import TYPE_CHECKING
@@ -48,11 +47,8 @@ def _down(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(Database, "ready", unreachable)
 
 
-def _stored(directory: Path) -> int:
-    with sqlite3.connect(directory / "records.sqlite") as connection:
-        return connection.execute(
-            "SELECT count(*) FROM logs WHERE content = ?", [CONTENT]
-        ).fetchone()[0]
+async def _written(engine: Engine) -> bool:
+    return await engine.logs.where(content=CONTENT).count() == 5
 
 
 def _store(engine: Engine, count: int) -> None:
@@ -71,7 +67,7 @@ async def test_records_stored_while_the_database_is_down_reach_it_later(
         assert backlog is not None and backlog.records >= 5
 
         monkeypatch.undo()
-        await wait_for_condition("the records are written", lambda: _stored(tmp_path) == 5, 10)
+        await wait_for_condition("the records are written", lambda: _written(engine), 10)
 
 
 async def test_spooled_records_are_written_by_the_next_run(
@@ -86,6 +82,6 @@ async def test_spooled_records_are_written_by_the_next_run(
 
     assert any(spool.iterdir())
     monkeypatch.undo()
-    async with _running(path):
-        await wait_for_condition("the records are written", lambda: _stored(tmp_path) == 5, 10)
+    async with _running(path) as engine:
+        await wait_for_condition("the records are written", lambda: _written(engine), 10)
         await wait_for_condition("the spool empties", lambda: not any(spool.iterdir()), 10)
