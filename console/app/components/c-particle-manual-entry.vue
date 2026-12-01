@@ -56,7 +56,7 @@ function choose() {
   <!-- Collapsed by default since manual entry is the fallback for undeclared fields. -->
   <div class="border-default rounded-md border">
     <button
-      class="hover:bg-elevated/50 flex w-full items-center gap-1 px-2 py-0.5 text-left"
+      class="hover:bg-hover flex w-full items-center gap-1 px-2 py-0.5 text-left"
       type="button"
       @click="isOpen = !isOpen"
     >

@@ -16,22 +16,23 @@ workspace page fills the screen below its header and scrolls its canvas and deta
 <template>
   <div>
     <header
-      class="sticky top-0 z-10 flex items-center gap-3 bg-primary px-3 text-white"
+      class="border-default bg-shell text-highlighted sticky top-0 z-10 flex items-center gap-2 border-b px-2"
       :style="{ height: `${appHeaderHeight}px` }"
     >
-      <!-- Sits on the brand fill rather than the page, so it takes the header's own foreground
-      instead of the neutral one a ghost button carries by default. -->
       <c-button
-        class="text-white hover:bg-white/15 hover:text-white"
+        aria-label="Toggle Drawer"
         color="neutral"
         :icon="icons.drawer"
         size="sm"
         variant="ghost"
         @click="drawer.toggle()"
       />
-      <c-text class="cursor-pointer" inline variant="title1" @click="navigation.go('/')">
-        {{ engine.config.console.title ?? constants.defaultTitle }}
-      </c-text>
+      <button class="flex items-center gap-2" type="button" @click="navigation.go('/')">
+        <img alt="" class="size-5" src="/favicon.svg" />
+        <c-text inline variant="title2">
+          {{ engine.config.console.title ?? constants.defaultTitle }}
+        </c-text>
+      </button>
       <div class="flex-1" />
       <c-utc-clock />
     </header>

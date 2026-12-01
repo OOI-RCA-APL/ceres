@@ -1,15 +1,15 @@
-import { adminMenu, expect, login, test } from './fixtures'
+import { expect, login, test } from './fixtures'
 
 test.describe('engine page', () => {
   test('shows the version, the disks and the database', async ({ admin, page }) => {
     await login(page, admin)
 
-    await adminMenu(page).click()
     const counted = page.waitForResponse(
       (response) =>
         response.url().includes('/api/logs/count') && response.url().includes('every=day'),
     )
-    await page.getByRole('menuitem', { name: 'Engine' }).click()
+    // The drawer's entry, ahead of Home's link to the same page.
+    await page.getByRole('link', { name: 'Engine', exact: true }).first().click()
 
     expect((await counted).status()).toBe(200)
     await expect(page).toHaveURL(/\/engine$/)

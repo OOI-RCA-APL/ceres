@@ -54,12 +54,12 @@ const isPressable = $computed(() => element !== 'div' || selectable)
     :is="element"
     class="flex items-center gap-2 px-3 py-1"
     :class="[
-      isPressable && 'hover:bg-elevated w-full text-left disabled:opacity-50',
+      isPressable && 'hover:bg-hover w-full text-left disabled:opacity-50',
       // Held back for a selectable row, whose click picks it out of the list rather than acting.
       isPressable && !selectable && 'cursor-pointer',
       selectable && 'select-none',
       // Neutral rather than a semantic color, so the highlight never fights the text.
-      selected && 'bg-[#80808029]',
+      selected && 'bg-selected',
     ]"
     :disabled="isButton ? disabled : undefined"
     :to="to ?? undefined"

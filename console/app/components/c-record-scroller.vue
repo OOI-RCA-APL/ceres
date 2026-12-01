@@ -244,11 +244,11 @@ where the system hides scroll bars until a scroll. Firefox reads only the standa
 
 .bar::-webkit-scrollbar-thumb {
   border-radius: 4px;
-  background-color: #80808080;
+  background-color: var(--console-handle);
 }
 
 .bar::-webkit-scrollbar-thumb:hover {
-  background-color: #808080bf;
+  background-color: var(--ui-border-accented);
 }
 
 @supports not selector(::-webkit-scrollbar) {

@@ -236,7 +236,7 @@ const rowClass = 'flex min-h-[26px] items-center gap-2 px-2.5 py-0.5'
           :disabled="!canControl"
           :ui="{ content: 'w-auto p-0' }"
         >
-          <div :class="[rowClass, canControl && 'hover:bg-elevated cursor-pointer']">
+          <div :class="[rowClass, canControl && 'hover:bg-hover cursor-pointer']">
             <c-icon
               class="size-3.5"
               :class="status.running ? 'text-success' : 'text-dimmed'"
@@ -252,7 +252,7 @@ const rowClass = 'flex min-h-[26px] items-center gap-2 px-2.5 py-0.5'
             <div class="min-w-32 py-1">
               <button
                 v-if="address != null && !hasDescendants && !status.running"
-                :class="[rowClass, 'hover:bg-elevated w-full cursor-pointer']"
+                :class="[rowClass, 'hover:bg-hover w-full cursor-pointer']"
                 @click="start"
               >
                 <c-icon class="size-3.5 text-success" :name="icons.start" />
@@ -260,7 +260,7 @@ const rowClass = 'flex min-h-[26px] items-center gap-2 px-2.5 py-0.5'
               </button>
               <button
                 v-if="hasDescendants && !states.allRunning"
-                :class="[rowClass, 'hover:bg-elevated w-full cursor-pointer']"
+                :class="[rowClass, 'hover:bg-hover w-full cursor-pointer']"
                 @click="startAll"
               >
                 <c-icon class="size-3.5 text-success" :name="icons.start" />
@@ -269,7 +269,7 @@ const rowClass = 'flex min-h-[26px] items-center gap-2 px-2.5 py-0.5'
               </button>
               <button
                 v-if="states.someRunning"
-                :class="[rowClass, 'hover:bg-elevated w-full cursor-pointer']"
+                :class="[rowClass, 'hover:bg-hover w-full cursor-pointer']"
                 @click="stop"
               >
                 <c-icon class="size-3.5 text-error" :name="icons.stop" />
@@ -290,7 +290,7 @@ const rowClass = 'flex min-h-[26px] items-center gap-2 px-2.5 py-0.5'
           :disabled="!canControl"
           :ui="{ content: 'w-auto p-0' }"
         >
-          <div :class="[rowClass, canControl && 'hover:bg-elevated cursor-pointer']">
+          <div :class="[rowClass, canControl && 'hover:bg-hover cursor-pointer']">
             <c-icon
               class="size-3.5"
               :class="status.enabled ? 'text-primary' : 'text-dimmed'"
@@ -306,7 +306,7 @@ const rowClass = 'flex min-h-[26px] items-center gap-2 px-2.5 py-0.5'
             <div class="min-w-32 py-1">
               <button
                 v-if="address != null && !status.enabled"
-                :class="[rowClass, 'hover:bg-elevated w-full cursor-pointer']"
+                :class="[rowClass, 'hover:bg-hover w-full cursor-pointer']"
                 @click="enable"
               >
                 <c-icon class="size-3.5 text-success" :name="icons.enable" />
@@ -314,7 +314,7 @@ const rowClass = 'flex min-h-[26px] items-center gap-2 px-2.5 py-0.5'
               </button>
               <button
                 v-if="hasDescendants && !states.allEnabled"
-                :class="[rowClass, 'hover:bg-elevated w-full cursor-pointer']"
+                :class="[rowClass, 'hover:bg-hover w-full cursor-pointer']"
                 @click="enableAll"
               >
                 <c-icon class="size-3.5 text-success" :name="icons.enable" />
@@ -323,7 +323,7 @@ const rowClass = 'flex min-h-[26px] items-center gap-2 px-2.5 py-0.5'
               </button>
               <button
                 v-if="address != null && status.enabled"
-                :class="[rowClass, 'hover:bg-elevated w-full cursor-pointer']"
+                :class="[rowClass, 'hover:bg-hover w-full cursor-pointer']"
                 @click="disable"
               >
                 <c-icon class="size-3.5 text-warning" :name="icons.disable" />
@@ -331,7 +331,7 @@ const rowClass = 'flex min-h-[26px] items-center gap-2 px-2.5 py-0.5'
               </button>
               <button
                 v-if="hasDescendants && states.someEnabled"
-                :class="[rowClass, 'hover:bg-elevated w-full cursor-pointer']"
+                :class="[rowClass, 'hover:bg-hover w-full cursor-pointer']"
                 @click="disableAll"
               >
                 <c-icon class="size-3.5 text-warning" :name="icons.disable" />

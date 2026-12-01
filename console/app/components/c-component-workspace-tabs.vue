@@ -562,7 +562,7 @@ grows and the tabs pass beneath it. -->
           <div class="py-1">
             <button
               v-if="bound"
-              class="flex w-full items-center gap-2 px-3 py-1.5 text-left hover:bg-elevated disabled:opacity-50"
+              class="flex w-full items-center gap-2 px-3 py-1.5 text-left hover:bg-hover disabled:opacity-50"
               :disabled="openable.length === 0"
               type="button"
               @click="((picking = false), emit('openAll'))"
@@ -573,7 +573,7 @@ grows and the tabs pass beneath it. -->
               </c-text>
             </button>
             <button
-              class="flex w-full items-center gap-2 px-3 py-1.5 text-left hover:bg-elevated disabled:opacity-50"
+              class="flex w-full items-center gap-2 px-3 py-1.5 text-left hover:bg-hover disabled:opacity-50"
               :disabled="workspaces.length === 0"
               type="button"
               @click="((picking = false), emit('closeAll'))"
@@ -588,7 +588,7 @@ grows and the tabs pass beneath it. -->
             <!-- The whole strip rather than one tab so a link hands over the set of workspaces
             being looked at together and opens all of them where it lands. -->
             <button
-              class="flex w-full items-center gap-2 px-3 py-1.5 text-left hover:bg-elevated disabled:opacity-50"
+              class="flex w-full items-center gap-2 px-3 py-1.5 text-left hover:bg-hover disabled:opacity-50"
               :disabled="workspaces.length === 0"
               type="button"
               @click="
@@ -607,7 +607,7 @@ grows and the tabs pass beneath it. -->
             </button>
             <button
               v-if="managed"
-              class="flex w-full items-center gap-2 px-3 py-1.5 text-left hover:bg-elevated"
+              class="flex w-full items-center gap-2 px-3 py-1.5 text-left hover:bg-hover"
               type="button"
               @click="((picking = false), emit('manage'))"
             >

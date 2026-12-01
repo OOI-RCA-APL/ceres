@@ -321,11 +321,11 @@ function travelled(event: MouseEvent): boolean {
       </div>
       <div v-for="entry in shownTypes" :key="typeRefKey(typeRef(entry))">
         <button
-          class="hover:bg-elevated/50 flex w-full select-none items-center gap-1 px-2 py-0.5 text-left"
+          class="hover:bg-hover flex w-full select-none items-center gap-1 px-2 py-0.5 text-left"
           :class="[
             (typeHasSelection(entry) || isTypeSelected(entry)) && 'text-primary',
             // Neutral rather than a semantic color, so the highlight never fights the text.
-            isTypeSelected(entry) && 'bg-[#80808029]',
+            isTypeSelected(entry) && 'bg-selected',
           ]"
           data-particle-type
           type="button"
@@ -355,13 +355,13 @@ function travelled(event: MouseEvent): boolean {
             v-for="field in entry.fields"
             :key="field.name"
             :class="[
-              'group hover:bg-elevated/50 flex min-h-6 items-center',
+              'group hover:bg-hover flex min-h-6 items-center',
               'gap-2 rounded-sm px-1 select-none',
               // The pointer cursor marks the toggling row, the highlighting one only selecting
               // the field.
               selectionMode === 'toggle' && 'cursor-pointer',
               // Neutral rather than a semantic color, so the highlight never fights the text.
-              selectionMode === 'highlight' && isFieldOn(entry, field.name) && 'bg-[#80808029]',
+              selectionMode === 'highlight' && isFieldOn(entry, field.name) && 'bg-selected',
             ]"
             data-particle-field
             @click="onClick(entry, field, $event as MouseEvent)"
@@ -424,7 +424,7 @@ function travelled(event: MouseEvent): boolean {
   </div>
   <div v-else>
     <button
-      class="hover:bg-elevated/50 flex w-full items-center gap-1 px-2 py-0.5 text-left"
+      class="hover:bg-hover flex w-full items-center gap-1 px-2 py-0.5 text-left"
       :class="addressHasSelection && 'text-primary'"
       type="button"
       @click="expanded = !expanded"

@@ -149,7 +149,7 @@ onUnmounted(() => {
 
 <template>
   <div
-    class="bg-[#0000001f] dark:bg-[#ffffff47]"
+    class="bg-handle"
     :class="[
       isVertical ? 'h-px w-full' : 'h-full w-px',
       visibility === 'hidden' && 'bg-transparent!',
@@ -180,7 +180,7 @@ onUnmounted(() => {
         :class="[
           'pointer-events-none fixed z-[6000] translate-x-3.5 translate-y-3.5 rounded px-1.5',
           'py-px text-[11px] leading-4 whitespace-nowrap tabular-nums',
-          'bg-[#ffffffe6] text-[#00000099] dark:bg-[#000000b3] dark:text-[#ffffffa6]',
+          'bg-overlay text-on-overlay',
         ]"
         :style="{ left: `${pointer.x}px`, top: `${pointer.y}px` }"
       >

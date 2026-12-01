@@ -1,0 +1,310 @@
+/* Every color the console draws with, in light and dark. Components take colors from these roles
+through Tailwind utilities and Nuxt UI's semantic classes, never from a literal or a palette step,
+so a change to the look happens here alone.
+
+Colors are derived, not listed. Each mode sets a neutral hue and tint, and a tone (OKLCH lightness)
+for each surface and text level. The surfaces, text and borders are computed from those, and each
+semantic color's container, on-container and wash are mixed from its one seed (`--ui-primary` and
+the rest, from `app.config.ts`). Retuning the tint or a color is a single value.
+
+Nuxt UI's own roles (`--ui-bg*`, `--ui-text*`, `--ui-border*`) carry the neutral surfaces. The
+console adds the roles below, each a Tailwind color named after its role:
+
+- `page`, `card`: the surface a page sits on and a card raised off it.
+- `shell`: the app header and the drawer around every page.
+- `hover`, `selected`: state layers drawn over any surface, the text color at rising strength.
+- `primary-container`, `on-primary-container`, `primary-wash`, and the same for `success`,
+  `warning`, `error` and `info`: a quiet fill in the color, the text on it, and a faint tint.
+- `overlay`, `on-overlay`: a translucent bar or label floating over content, and its text.
+- `scrim`: a layer dimming the content under it.
+- `shadow`: the color of a floating element's shadow.
+- `handle`: a drag or resize grip at rest.
+- `series-1` to `series-7`: chart series, ordered so neighbors differ most in hue.
+- `code-*`: syntax highlighting. */
+
+/* Static, because the scale is reached only through Nuxt UI's `--ui-color-*` indirection and
+Tailwind would otherwise tree-shake it as unused. */
+@theme static {
+  /* The brand blue, anchored at the 600 step. */
+  --color-brand-50: #f0f9fc;
+  --color-brand-100: #ddf1f8;
+  --color-brand-200: #bce3f1;
+  --color-brand-300: #8bcfe6;
+  --color-brand-400: #4fb3d6;
+  --color-brand-500: #1897c2;
+  --color-brand-600: #007dab;
+  --color-brand-700: #00648a;
+  --color-brand-800: #065371;
+  --color-brand-900: #0b455e;
+  --color-brand-950: #062c3e;
+}
+
+@theme inline {
+  --color-page: var(--console-page);
+  --color-card: var(--console-card);
+  --color-shell: var(--console-shell);
+  --color-hover: var(--console-hover);
+  --color-selected: var(--console-selected);
+  --color-primary-container: var(--console-primary-container);
+  --color-on-primary-container: var(--console-on-primary-container);
+  --color-primary-wash: var(--console-primary-wash);
+  --color-success-container: var(--console-success-container);
+  --color-on-success-container: var(--console-on-success-container);
+  --color-success-wash: var(--console-success-wash);
+  --color-warning-container: var(--console-warning-container);
+  --color-on-warning-container: var(--console-on-warning-container);
+  --color-warning-wash: var(--console-warning-wash);
+  --color-error-container: var(--console-error-container);
+  --color-on-error-container: var(--console-on-error-container);
+  --color-error-wash: var(--console-error-wash);
+  --color-info-container: var(--console-info-container);
+  --color-on-info-container: var(--console-on-info-container);
+  --color-info-wash: var(--console-info-wash);
+  --color-overlay: var(--console-overlay);
+  --color-on-overlay: var(--console-on-overlay);
+  --color-scrim: var(--console-scrim);
+  --color-shadow: var(--console-shadow);
+  --color-handle: var(--console-handle);
+  --color-series-1: var(--console-series-1);
+  --color-series-2: var(--console-series-2);
+  --color-series-3: var(--console-series-3);
+  --color-series-4: var(--console-series-4);
+  --color-series-5: var(--console-series-5);
+  --color-series-6: var(--console-series-6);
+  --color-series-7: var(--console-series-7);
+  --color-code-muted: var(--console-code-muted);
+  --color-code-constant: var(--console-code-constant);
+  --color-code-string: var(--console-code-string);
+  --color-code-keyword: var(--console-code-keyword);
+  --color-code-variable: var(--console-code-variable);
+}
+
+/* Layered with Nuxt UI's defaults and imported after them, so these win without `!important`. */
+@layer theme {
+  :root,
+  .light {
+    --ui-radius: 0.3125rem;
+
+    /* One shade of each semantic color in both modes, the seed every variant is mixed from. Nuxt
+    UI lightens these on dark to pair with the dark text its solid variants switch to, and the
+    app config pins that text to white instead. */
+    --ui-primary: var(--ui-color-primary-600);
+    --ui-success: var(--ui-color-success-600);
+    --ui-warning: var(--ui-color-warning-600);
+    --ui-error: var(--ui-color-error-600);
+    --ui-info: var(--ui-color-info-600);
+
+    /* A cool gray leaning toward the brand, faint enough to read as neutral. */
+    --console-neutral-hue: 250;
+    --console-neutral-chroma: 0.006;
+
+    --console-tone-page: 0.968;
+    --console-tone-shell: 0.982;
+    --console-tone-card: 1;
+    --console-tone-muted: 0.978;
+    --console-tone-elevated: 0.956;
+    --console-tone-accented: 0.92;
+    --console-tone-inverted: 0.2;
+    --console-tone-text-highlighted: 0.2;
+    --console-tone-text: 0.3;
+    --console-tone-text-toned: 0.42;
+    --console-tone-text-muted: 0.54;
+    --console-tone-text-dimmed: 0.7;
+
+    /* How much of the seed each variant takes. */
+    --console-container-strength: 14%;
+    --console-on-container-strength: 70%;
+    --console-wash-strength: 8%;
+
+    --console-overlay: color-mix(in oklab, var(--console-card) 88%, transparent);
+    --console-scrim: color-mix(in oklab, var(--console-card) 45%, transparent);
+    --console-shadow: #00000026;
+
+    /* A thin line has to carry against the card, so series go darker here and lighter on dark.
+    Hex rather than a role, because a color input takes nothing else. */
+    --console-series-1: #007dab;
+    --console-series-2: #d97706;
+    --console-series-3: #16a34a;
+    --console-series-4: #dc2626;
+    --console-series-5: #7c3aed;
+    --console-series-6: #0d9488;
+    --console-series-7: #db2777;
+
+    --console-code-constant: var(--ui-color-primary-700);
+    --console-code-string: var(--ui-color-success-700);
+    --console-code-keyword: var(--ui-color-info-700);
+    --console-code-variable: var(--ui-color-warning-700);
+  }
+
+  .dark {
+    --console-neutral-chroma: 0.008;
+
+    --console-tone-page: 0.18;
+    --console-tone-shell: 0.195;
+    --console-tone-card: 0.215;
+    --console-tone-muted: 0.23;
+    --console-tone-elevated: 0.25;
+    --console-tone-accented: 0.3;
+    --console-tone-inverted: 0.96;
+    --console-tone-text-highlighted: 0.97;
+    --console-tone-text: 0.9;
+    --console-tone-text-toned: 0.8;
+    --console-tone-text-muted: 0.68;
+    --console-tone-text-dimmed: 0.52;
+
+    --console-container-strength: 22%;
+    --console-on-container-strength: 45%;
+    --console-wash-strength: 12%;
+
+    --console-shadow: #00000080;
+
+    --console-series-1: #4fb3d6;
+    --console-series-2: #fbbf24;
+    --console-series-3: #4ade80;
+    --console-series-4: #f87171;
+    --console-series-5: #c4b5fd;
+    --console-series-6: #5eead4;
+    --console-series-7: #f472b6;
+
+    --console-code-constant: var(--ui-color-primary-400);
+    --console-code-string: var(--ui-color-success-400);
+    --console-code-keyword: var(--ui-color-info-400);
+    --console-code-variable: var(--ui-color-warning-400);
+  }
+
+  /* The derivations, written once for both modes. Each mode's selector carries them, so every
+  `var()` resolves against the inputs of the mode where it is used. */
+  :root,
+  .light,
+  .dark {
+    --ui-bg: oklch(var(--console-tone-card) var(--console-neutral-chroma) var(--console-neutral-hue));
+    --ui-bg-muted: oklch(
+      var(--console-tone-muted) var(--console-neutral-chroma) var(--console-neutral-hue)
+    );
+    --ui-bg-elevated: oklch(
+      var(--console-tone-elevated) var(--console-neutral-chroma) var(--console-neutral-hue)
+    );
+    --ui-bg-accented: oklch(
+      var(--console-tone-accented) var(--console-neutral-chroma) var(--console-neutral-hue)
+    );
+    --ui-bg-inverted: oklch(
+      var(--console-tone-inverted) var(--console-neutral-chroma) var(--console-neutral-hue)
+    );
+
+    --ui-text-highlighted: oklch(
+      var(--console-tone-text-highlighted) var(--console-neutral-chroma) var(--console-neutral-hue)
+    );
+    --ui-text: oklch(
+      var(--console-tone-text) var(--console-neutral-chroma) var(--console-neutral-hue)
+    );
+    --ui-text-toned: oklch(
+      var(--console-tone-text-toned) var(--console-neutral-chroma) var(--console-neutral-hue)
+    );
+    --ui-text-muted: oklch(
+      var(--console-tone-text-muted) var(--console-neutral-chroma) var(--console-neutral-hue)
+    );
+    --ui-text-dimmed: oklch(
+      var(--console-tone-text-dimmed) var(--console-neutral-chroma) var(--console-neutral-hue)
+    );
+    --ui-text-inverted: oklch(
+      var(--console-tone-page) var(--console-neutral-chroma) var(--console-neutral-hue)
+    );
+
+    /* Every hairline comes off the text rather than a fixed gray, so it separates whatever
+    surface it is drawn against. */
+    --ui-border: color-mix(in oklab, var(--ui-text) 12%, transparent);
+    --ui-border-muted: color-mix(in oklab, var(--ui-text) 8%, transparent);
+    --ui-border-accented: color-mix(in oklab, var(--ui-text) 20%, transparent);
+    --ui-border-inverted: var(--ui-bg-inverted);
+
+    --console-page: oklch(
+      var(--console-tone-page) var(--console-neutral-chroma) var(--console-neutral-hue)
+    );
+    --console-shell: oklch(
+      var(--console-tone-shell) var(--console-neutral-chroma) var(--console-neutral-hue)
+    );
+    --console-card: var(--ui-bg);
+    --console-hover: color-mix(in oklab, var(--ui-text) 6%, transparent);
+    --console-selected: color-mix(in oklab, var(--ui-text) 11%, transparent);
+    --console-handle: color-mix(in oklab, var(--ui-text) 20%, transparent);
+    --console-on-overlay: var(--ui-text-toned);
+
+    --console-primary-container: color-mix(
+      in oklab,
+      var(--ui-primary) var(--console-container-strength),
+      var(--ui-bg)
+    );
+    --console-on-primary-container: color-mix(
+      in oklab,
+      var(--ui-primary) var(--console-on-container-strength),
+      var(--ui-text-highlighted)
+    );
+    --console-primary-wash: color-mix(
+      in oklab,
+      var(--ui-primary) var(--console-wash-strength),
+      transparent
+    );
+    --console-success-container: color-mix(
+      in oklab,
+      var(--ui-success) var(--console-container-strength),
+      var(--ui-bg)
+    );
+    --console-on-success-container: color-mix(
+      in oklab,
+      var(--ui-success) var(--console-on-container-strength),
+      var(--ui-text-highlighted)
+    );
+    --console-success-wash: color-mix(
+      in oklab,
+      var(--ui-success) var(--console-wash-strength),
+      transparent
+    );
+    --console-warning-container: color-mix(
+      in oklab,
+      var(--ui-warning) var(--console-container-strength),
+      var(--ui-bg)
+    );
+    --console-on-warning-container: color-mix(
+      in oklab,
+      var(--ui-warning) var(--console-on-container-strength),
+      var(--ui-text-highlighted)
+    );
+    --console-warning-wash: color-mix(
+      in oklab,
+      var(--ui-warning) var(--console-wash-strength),
+      transparent
+    );
+    --console-error-container: color-mix(
+      in oklab,
+      var(--ui-error) var(--console-container-strength),
+      var(--ui-bg)
+    );
+    --console-on-error-container: color-mix(
+      in oklab,
+      var(--ui-error) var(--console-on-container-strength),
+      var(--ui-text-highlighted)
+    );
+    --console-error-wash: color-mix(
+      in oklab,
+      var(--ui-error) var(--console-wash-strength),
+      transparent
+    );
+    --console-info-container: color-mix(
+      in oklab,
+      var(--ui-info) var(--console-container-strength),
+      var(--ui-bg)
+    );
+    --console-on-info-container: color-mix(
+      in oklab,
+      var(--ui-info) var(--console-on-container-strength),
+      var(--ui-text-highlighted)
+    );
+    --console-info-wash: color-mix(
+      in oklab,
+      var(--ui-info) var(--console-wash-strength),
+      transparent
+    );
+
+    --console-code-muted: var(--ui-text-muted);
+  }
+}

@@ -57,7 +57,6 @@ void engine.auth.loadFeatures()
 // than standing along the foot of the drawer beside what anyone can reach.
 const adminItems = $computed<DropdownMenuItem[][]>(() => [
   [
-    { label: 'Engine', icon: icons.engine, to: '/engine' },
     { label: 'Users', icon: icons.user, to: '/users' },
     { label: 'Groups', icon: icons.group, to: '/groups' },
   ],
@@ -145,13 +144,13 @@ async function stopImpersonating() {
 }
 
 const footerRowClass =
-  'hover:bg-elevated flex w-full cursor-pointer items-center gap-3 px-3 py-2 text-sm'
+  'hover:bg-hover flex w-full cursor-pointer items-center gap-3 px-3 py-2 text-sm'
 </script>
 
 <template>
   <!-- The drawer does not clip, since the resize handle sits on its right edge. The tree below
   scrolls on its own. -->
-  <aside class="bg-default border-default flex flex-col border-r">
+  <aside class="bg-shell border-default flex flex-col border-r">
     <!-- Drawn by the edge it sits on rather than by the handle, whose own line would stack
     against that border in a color the theme does not decide. It sits on the border, the drawer's
     last px, so its grip centers there. -->
@@ -170,7 +169,7 @@ const footerRowClass =
       <nuxt-link
         :class="footerRowClass"
         data-workspace-drop-placement="~"
-        exact-active-class="text-primary"
+        exact-active-class="bg-selected text-primary"
         to="/"
       >
         <c-icon class="size-5" :name="icons.home" />
@@ -178,12 +177,21 @@ const footerRowClass =
       </nuxt-link>
       <nuxt-link
         v-if="engine.auth.user != null"
-        active-class="text-primary"
+        active-class="bg-selected text-primary"
         :class="footerRowClass"
         to="/files"
       >
         <c-icon class="size-5" :name="icons.files" />
         <span>Files</span>
+      </nuxt-link>
+      <nuxt-link
+        v-if="engine.auth.isAdmin"
+        active-class="bg-selected text-primary"
+        :class="footerRowClass"
+        to="/engine"
+      >
+        <c-icon class="size-5" :name="icons.engine" />
+        <span>Engine</span>
       </nuxt-link>
       <template v-if="engine.auth.isViewer && engine.components.topLevel.length > 0">
         <c-drawer-components-header
@@ -234,7 +242,7 @@ const footerRowClass =
         </template>
       </c-modal>
 
-      <nuxt-link active-class="text-primary" :class="footerRowClass" to="/preferences">
+      <nuxt-link active-class="bg-selected text-primary" :class="footerRowClass" to="/preferences">
         <c-icon class="size-5" :name="icons.preferences" />
         <span class="grow text-left">Preferences</span>
       </nuxt-link>

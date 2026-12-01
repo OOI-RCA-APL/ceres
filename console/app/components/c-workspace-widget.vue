@@ -386,7 +386,7 @@ function onFrameHover(event: PointerEvent) {
           ? 'outline-primary outline-2'
           : [
               'outline-1 transition-[outline-color] duration-150',
-              isFrameHovered ? 'outline-(--console-border-strong)' : 'outline-transparent',
+              isFrameHovered ? 'outline-accented' : 'outline-transparent',
             ],
       ]"
       data-widget-frame

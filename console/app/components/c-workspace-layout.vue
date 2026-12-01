@@ -510,11 +510,7 @@ orientations would depict a change the layout is not making. */
   inset: 0;
   z-index: 3;
   pointer-events: none;
-  background-color: #ffffff73;
-}
-
-:global(.dark) .share {
-  background-color: #00000059;
+  background-color: var(--console-scrim);
 }
 
 /* On a chip of its own so the number stays legible over any widget content. */
@@ -523,13 +519,8 @@ orientations would depict a change the layout is not making. */
   border-radius: 4px;
   font-size: 13px;
   font-variant-numeric: tabular-nums;
-  background-color: #ffffffe6;
-  color: #000000b3;
-}
-
-:global(.dark) .shareValue {
-  background-color: #000000d9;
-  color: #ffffffe6;
+  background-color: var(--console-overlay);
+  color: var(--console-on-overlay);
 }
 
 /* Only the position is animated. Heights arrive at once so the gap a drop opens is visible

@@ -270,7 +270,7 @@ filled backing carried out here where they do not stretch it. */
   reason, since aligning it any other way lifts the name as editing starts. */
   box-shadow: inset 0 -1px 0 currentColor;
   vertical-align: baseline;
-  background: #0000000d;
+  background: var(--console-hover);
 }
 
 .field::after {
@@ -278,10 +278,6 @@ filled backing carried out here where they do not stretch it. */
   visibility: hidden;
   white-space: pre;
   grid-area: 1 / 1;
-}
-
-:global(.dark) .field {
-  background: #ffffff12;
 }
 
 /* Inherits everything it can from where it sits, so the name reads the same being edited as it
