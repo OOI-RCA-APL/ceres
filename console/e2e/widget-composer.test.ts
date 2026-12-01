@@ -1,0 +1,48 @@
+import type { Page } from '@playwright/test'
+
+import type { Engine } from './engine'
+import { expect, login, test } from './fixtures'
+
+/** Logs in as a new administrator, whose drafts no other test touches, and opens `@device` on
+its "Procedures" workspace. */
+async function openDevice(page: Page, engine: Engine): Promise<void> {
+  await login(page, await engine.createUser('composer', { admin: true }))
+  await page.goto('/components/@device')
+  await expect(page.getByRole('tab', { name: /Procedures/ })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Ping', exact: true })).toBeVisible()
+}
+
+function composer(page: Page) {
+  return page.getByRole('dialog', { name: /^Add to/ })
+}
+
+test.describe('the widget composer', () => {
+  test('builds a button from an action picked "From Data"', async ({ engine, page }) => {
+    await openDevice(page, engine)
+    const hold = page.getByRole('button', { name: 'Hold', exact: true })
+    const before = await hold.count()
+
+    const add = page.getByRole('button', { name: 'Add Widget' }).last()
+    await add.scrollIntoViewIfNeeded()
+    await add.click()
+    await composer(page).getByText('hold', { exact: true }).click()
+    await composer(page).getByRole('button', { name: 'Add Selected' }).click()
+    await page.getByRole('menuitem', { name: 'Create Button' }).click()
+
+    await expect(composer(page)).toBeHidden()
+    await expect(hold).toHaveCount(before + 1)
+  })
+
+  test('offers a layout of buttons only the kinds it can hold', async ({ engine, page }) => {
+    await openDevice(page, engine)
+    const bar = page.locator('[data-widget-id]').filter({ hasText: 'Controls' })
+    await bar.scrollIntoViewIfNeeded()
+    await bar.hover()
+
+    await bar.getByRole('button', { name: 'Add Widget' }).click()
+    await composer(page).getByRole('tab', { name: 'By Type' }).click()
+
+    await expect(composer(page).getByRole('button', { name: 'Button', exact: true })).toBeVisible()
+    await expect(composer(page).getByRole('button', { name: 'Chart', exact: true })).toHaveCount(0)
+  })
+})

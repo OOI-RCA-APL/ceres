@@ -15,7 +15,6 @@ import {
   pagesWidgetConversionItems,
   useWorkspace,
   type Widget,
-  widgetInfos,
   type WidgetRow,
   widgetTargetSelector,
   widgetTargetSignature,
@@ -227,13 +226,9 @@ watch(
 
 type MenuItem = DropdownMenuItem
 
-function addWidgetItems(atColumn: number): MenuItem[] {
-  return Object.values(widgetInfos).map((kind) => ({
-    label: kind.name,
-    onSelect: () => {
-      workspace.addWidget(kind.type, row, atColumn, layoutId)
-    },
-  }))
+/** Open the widget composer beside this widget, at `atColumn` of its row. */
+function composeAt(atColumn: number) {
+  workspace.compose({ layout: layoutId, row, column: atColumn })
 }
 
 /** The widget's menu, one definition serving the dots dropdown and the right-click context
@@ -273,8 +268,8 @@ const menuItems = $computed<MenuItem[][]>(() => {
   const arranging: MenuItem[] = []
   if (!actsOnMany) {
     arranging.push(
-      { label: 'Add Widget Before', icon: icons.add, children: addWidgetItems(column) },
-      { label: 'Add Widget After', icon: icons.add, children: addWidgetItems(column + 1) },
+      { label: 'Add Widget Before', icon: icons.add, onSelect: () => composeAt(column) },
+      { label: 'Add Widget After', icon: icons.add, onSelect: () => composeAt(column + 1) },
     )
   }
   arranging.push(...conversions)

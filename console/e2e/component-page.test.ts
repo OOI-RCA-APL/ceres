@@ -9,6 +9,7 @@ async function openDevice(page: Page, engine: Engine): Promise<void> {
   await login(page, await engine.createUser('viewer', { admin: true }))
   await page.goto('/components/@device')
   await expect(page.getByRole('tab', { name: /Procedures/ })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Ping', exact: true })).toBeVisible()
 }
 
 function details(page: Page) {

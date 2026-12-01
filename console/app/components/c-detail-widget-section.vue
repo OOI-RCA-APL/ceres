@@ -1,6 +1,7 @@
 <script lang="ts" setup generic="T">
 import type { ContextMenuItem } from '@nuxt/ui'
 
+import icons from '@/icons'
 import { clearOnOutsidePress, createRowSelection } from '@/row-selection'
 import type { Widget, WidgetPlacement } from '@/workspace'
 
@@ -201,6 +202,19 @@ workspace to build widgets from what they name. -->
         >
           <slot :item="item" name="row" :selected="rows.isSelected(keyOf(item))" />
         </c-list-item>
+        <!-- The visible way to build from a selection, beside the context menu and the drag.
+        Inside the list, so pressing it is no press outside that clears the selection. -->
+        <div v-if="rows.selected().length > 0" class="flex justify-end px-2 py-1">
+          <c-dropdown-menu :items="menuItems">
+            <c-button
+              :icon="icons.add"
+              label="Add Selected"
+              size="xs"
+              :trailing-icon="icons.chevronDown"
+              variant="soft"
+            />
+          </c-dropdown-menu>
+        </div>
       </div>
     </c-context-menu>
 

@@ -5,7 +5,6 @@ import { onMounted } from 'vue'
 import icons from '@/icons'
 import { useWidgetDrop } from '@/widget-drop'
 import {
-  addableWidgetInfos,
   type LayoutArrange,
   type LayoutExpand,
   resolveWidgetWidths,
@@ -13,7 +12,6 @@ import {
   type Widget,
   widgetMinHeight,
   type WidgetRow,
-  type WidgetType,
   widgetWidthSubdivisions,
 } from '@/workspace'
 
@@ -212,23 +210,14 @@ function isFilling(row: WidgetRow, index: number) {
   return expand === 'first' ? index === 0 : index === rows.length - 1
 }
 
-const addable = $computed(() => addableWidgetInfos(arrange))
-
-/** The one kind a layout offers, which its add button adds without asking. */
-const onlyAddable = $computed(() => (addable.length === 1 ? (addable[0] ?? null) : null))
-
-const addWidgetItems = $computed(() =>
-  addable.map((info) => ({
-    label: info.name,
-    onSelect: () => addWidget(info.type),
-  })),
-)
-
-/** Add a widget of `type` at the end of the layout: a row of its own, or the end of a flex
+/** Open the widget composer on the end of the layout: a row of its own, or the end of a flex
 layout's one row. */
-function addWidget(type: WidgetType) {
-  const row = arrange === 'flex' ? 0 : layout.length
-  workspace.addWidget(type, row, layout[0]?.widgets.length ?? 0, layoutId)
+function composeAtEnd() {
+  workspace.compose(
+    arrange === 'flex'
+      ? { layout: layoutId, row: 0, column: layout[0]?.widgets.length ?? 0 }
+      : { layout: layoutId, row: layout.length, column: null },
+  )
 }
 
 /** The widgets of a flex layout, which holds them all in its one row. */
@@ -253,20 +242,15 @@ defineExpose({ element: $$(element) })
       class="flex min-h-[120px] flex-auto flex-col items-center justify-center"
       @pointerdown="workspace.focusLayout(layoutId)"
     >
-      <c-tooltip v-if="onlyAddable != null" :text="`Add ${onlyAddable.name}`">
+      <c-tooltip text="Add Widget">
         <c-button
-          :aria-label="`Add ${onlyAddable.name}`"
+          aria-label="Add Widget"
           class="rounded-full"
           :icon="icons.add"
           size="xs"
-          @click="addWidget(onlyAddable.type)"
+          @click="composeAtEnd"
         />
       </c-tooltip>
-      <c-dropdown-menu v-else :items="addWidgetItems">
-        <c-tooltip text="Add Widget">
-          <c-button aria-label="Add Widget" class="rounded-full" :icon="icons.add" size="xs" />
-        </c-tooltip>
-      </c-dropdown-menu>
     </div>
     <!-- Marks where the widget lands. Drawn only until the target has been held briefly so a
     pointer crossing the workspace does not rearrange everything it passes. -->
@@ -313,10 +297,10 @@ defineExpose({ element: $$(element) })
       <!-- The anchor spends no room in the line, so the button hangs past the last widget rather
       than wrapping alone or skewing the centering. Offered only while the layout is pointed at,
       so a finished layout reads as its widgets alone. -->
-      <div v-if="!drop.active && onlyAddable != null" key="add" class="relative w-0 self-stretch">
-        <c-tooltip :text="`Add ${onlyAddable.name}`">
+      <div v-if="!drop.active" key="add" class="relative w-0 self-stretch">
+        <c-tooltip text="Add Widget">
           <c-button
-            :aria-label="`Add ${onlyAddable.name}`"
+            aria-label="Add Widget"
             :class="[
               'absolute top-1/2 left-0 -translate-y-1/2 opacity-0 transition-opacity duration-150',
               'group-hover/flex:opacity-60 hover:opacity-100 focus:opacity-100',
@@ -324,7 +308,7 @@ defineExpose({ element: $$(element) })
             :icon="icons.add"
             size="xs"
             variant="ghost"
-            @click="addWidget(onlyAddable.type)"
+            @click="composeAtEnd"
           />
         </c-tooltip>
       </div>

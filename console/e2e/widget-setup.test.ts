@@ -4,14 +4,16 @@ import type { Engine } from './engine'
 import { expect, login, test } from './fixtures'
 
 /** Logs in as a new administrator, since the console saves a user's edits as that user's draft,
-and adds `kind` to the end of the workspace through its "Add Widget" button. */
+and adds `kind` to the end of the workspace through the composer its "Add Widget" button opens. */
 async function addWidget(page: Page, engine: Engine, kind: string): Promise<void> {
   await login(page, await engine.createUser('editor', { admin: true }))
   await page.goto('/components/@device')
   const add = page.getByRole('button', { name: 'Add Widget' }).last()
   await add.scrollIntoViewIfNeeded()
   await add.click()
-  await page.getByRole('menuitem', { name: kind, exact: true }).click()
+  const composer = page.getByRole('dialog', { name: /^Add to/ })
+  await composer.getByRole('tab', { name: 'By Type' }).click()
+  await composer.getByRole('button', { name: kind, exact: true }).click()
 }
 
 test.describe('a new chart or meter', () => {

@@ -126,6 +126,21 @@ const menuItems = $computed<ContextMenuItem[][]>(() => {
   ]
 })
 
+/** What the selected fields can become, offered by "Add Selected". */
+const addItems = $computed<ContextMenuItem[][]>(() => [
+  [
+    { label: 'Create Chart', icon: icons.chart, onSelect: createChart },
+    ...(selection.length > 1
+      ? [{ label: 'Create Separate Charts', icon: icons.chart, onSelect: createSeparateCharts }]
+      : []),
+    {
+      label: selection.length > 1 ? 'Create Meters' : 'Create Meter',
+      icon: icons.meter,
+      onSelect: createMeters,
+    },
+  ],
+])
+
 // Every item here acts on a field or a type, so a right click landing elsewhere in the tree is
 // defaulted and the menu's trigger leaves it alone.
 function onTreeContext(event: MouseEvent) {
@@ -258,6 +273,14 @@ function createMeters() {
   }
 }
 
+/** One chart per selected field, each named after the field it plots. */
+function createSeparateCharts() {
+  emit(
+    'create',
+    selection.flatMap((ref) => chartWidgetFor([ref]) ?? []),
+  )
+}
+
 /** A drop waiting on the chart-or-values prompt, with the fields that were dragged. */
 let pendingDrop = $ref<{ placement: WidgetPlacement; refs: ParticleFieldRef[] } | null>(null)
 
@@ -379,6 +402,19 @@ function dropTypeViews(form: 'combined' | 'separate') {
           @type-press="(event, refs) => onTypePress(refs)"
         />
       </c-context-menu>
+      <!-- The visible way to build from the selected fields, beside the context menu and the
+      drag. -->
+      <div v-if="selection.length > 0" class="flex justify-end px-2 py-1">
+        <c-dropdown-menu :items="addItems">
+          <c-button
+            :icon="icons.add"
+            label="Add Selected"
+            size="xs"
+            :trailing-icon="icons.chevronDown"
+            variant="soft"
+          />
+        </c-dropdown-menu>
+      </div>
     </c-detail-section>
     <c-particle-field-details-dialog v-model="detailsField" />
     <!-- What a dragged field becomes is only asked once it lands, since the same drag can build

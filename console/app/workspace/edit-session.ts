@@ -130,6 +130,16 @@ export type Drag = {
 /** How a widget joins what is already picked out when it is chosen. */
 export type SelectMode = 'replace' | 'toggle' | 'extend'
 
+/** Where the widget composer adds what it builds, set by every "Add" entry. */
+export type WidgetComposition = {
+  /** The workspace it was opened on, which an insert must still be showing. */
+  workspace: string
+  placement: WidgetPlacement
+}
+
+/** What became of widgets handed to the composer's destination. */
+export type WidgetCompositionResult = 'added' | 'refused' | 'stale'
+
 function createWorkspaceContext(workspaceId: MaybeRef<string>) {
   const auth = useAuth()
   const access = useAccess()
@@ -502,6 +512,48 @@ function createWorkspaceContext(workspaceId: MaybeRef<string>) {
     }
 
     return widget
+  }
+
+  let composition = $ref<WidgetComposition | null>(null)
+
+  /** Open the widget composer on `placement` in this workspace. */
+  function compose(placement: WidgetPlacement) {
+    composition = { workspace: id, placement }
+  }
+
+  function closeComposer() {
+    composition = null
+  }
+
+  /** Add what the composer built where it was opened.
+
+  Refused, and the composer left open, when the destination layout cannot hold the widgets.
+  Stale, and the composer closed, when the workspace or the layout it was opened on is gone.
+  A widget picked by kind alone asks for its settings, and one built from data arrives
+  configured.
+  */
+  function addComposed(widgets: Widget[], configure: boolean): WidgetCompositionResult {
+    const destination = composition
+    const layout = destination == null ? null : findLayout(destination.placement.layout)
+    if (destination == null || destination.workspace !== id || layout == null) {
+      composition = null
+      return 'stale'
+    }
+
+    if (widgets.length === 0 || !arrangeAccepts(layout.arrange, widgets)) {
+      return 'refused'
+    }
+
+    insertWidgetsAt(widgets, destination.placement)
+    const [only] = widgets
+    if (configure && only != null && widgets.length === 1) {
+      if (widgetInfos[only.type].options.opensSettingsWhenAdded) {
+        settingsRequest = only.id
+      }
+    }
+
+    composition = null
+    return 'added'
   }
 
   /** Whether `id` was just added and asks for its settings, answered once so a later remount or a
@@ -1030,6 +1082,7 @@ function createWorkspaceContext(workspaceId: MaybeRef<string>) {
       loading = true
       data = null
       dataId = null
+      composition = null
       draft.agree(null)
       history.clear()
       await query.promise.value
@@ -1084,6 +1137,13 @@ function createWorkspaceContext(workspaceId: MaybeRef<string>) {
     insertWidgetsAt,
     addWidget,
     takeSettingsRequest,
+    composition: computed(() => composition),
+    compositionArrange: computed(() =>
+      composition == null ? null : (findLayout(composition.placement.layout)?.arrange ?? null),
+    ),
+    compose,
+    closeComposer,
+    addComposed,
     deleteWidget,
     deleteWidgets,
     moveWidgets,

@@ -15,7 +15,6 @@ import {
   provideWorkspace,
   rootLayoutId,
   type Widget,
-  widgetInfos,
   type WidgetPlacement,
   type WorkspaceData,
   type WorkspaceHeaderActions,
@@ -307,14 +306,10 @@ const draggedWidgetIconStyle = $computed(() => ({
   transform: 'translate(-50%, -50%)',
 }))
 
-const addWidgetItems = $computed(() =>
-  Object.values(widgetInfos).map((info) => ({
-    label: info.name,
-    onSelect: () => {
-      workspace.addWidget(info.type, data?.layout.length ?? 0)
-    },
-  })),
-)
+/** Open the widget composer on a new row under everything in the workspace. */
+function composeAtEnd() {
+  workspace.compose({ layout: rootLayoutId, row: data?.layout.length ?? 0, column: null })
+}
 
 function duplicate() {
   dialogs.duplicateWorkspace(id, data as WorkspaceData).onOk((created) => {
@@ -510,12 +505,17 @@ function promptRevert() {
       v-if="!isViewingOriginal && data != null && data.layout.length > 0"
       class="mt-2 flex items-center justify-center py-1"
     >
-      <c-dropdown-menu :items="addWidgetItems">
-        <c-tooltip text="Add Widget">
-          <c-button aria-label="Add Widget" class="rounded-full" :icon="icons.add" size="xs" />
-        </c-tooltip>
-      </c-dropdown-menu>
+      <c-tooltip text="Add Widget">
+        <c-button
+          aria-label="Add Widget"
+          class="rounded-full"
+          :icon="icons.add"
+          size="xs"
+          @click="composeAtEnd"
+        />
+      </c-tooltip>
     </div>
+    <c-widget-composer />
     <!-- Room below the widgets, so the floating action bar never covers the last of them. -->
     <div class="h-12" />
     <!-- A working copy is normally an ongoing personal state rather than a staging area so the
