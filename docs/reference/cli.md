@@ -35,7 +35,11 @@ Validate project configuration (ceres.yaml) for errors.
 
 ### `ceres reload`
 
-Apply configuration changes.
+Apply configuration changes to the running engine and list each one.
+
+| Option | Required | Description |
+| --- | --- | --- |
+| `--dry-run` |  | List the changes a reload would make, changing nothing. |
 
 ### `ceres status`
 

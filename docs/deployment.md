@@ -169,13 +169,21 @@ ceres enable sensor-b        # Auto-start on next engine restart.
 
 ## Applying Configuration Changes
 
-After editing `ceres.yaml`, apply changes without restarting the service.
+After editing `ceres.yaml`, preview what a reload would change, then apply it without restarting the service.
 
 ```sh
-ceres reload
+ceres reload --dry-run  # List the changes a reload would make.
+ceres reload            # Make them and list what changed.
 ```
 
-The engine reconciles the running component tree with the new configuration, creating, updating, or removing components as needed. Running components that were not changed continue without interruption.
+The engine compares the file with the running configuration and changes only what differs:
+
+- Components added, changed or removed in the file are created, recreated or removed, along with any component referencing a recreated one. Unchanged components keep running.
+- A changed `database` section reconnects the database, stopping every component while it does.
+- A changed `server` section restarts the server, dropping every open connection, the console's included.
+- Other settings apply in place.
+
+`ceres reload` prints the changes as a table and exits with a nonzero status when a component fails to start or the database or server fails to come back, naming the failure. In the web console, "Reload Configuration" in the "Admin" menu shows the same preview and applies it. It refuses a reload when `ceres.yaml` changed after the preview and shows the new preview instead.
 
 ## Monitoring
 

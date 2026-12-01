@@ -2146,7 +2146,7 @@
             "bearer": []
           }
         ],
-        "summary": "Reload the engine's configuration, which returns it and so scrubs it.",
+        "summary": "Reload the engine's configuration and answer the changes, or with `dry_run` only plan them.",
         "tags": [
           "engine"
         ]

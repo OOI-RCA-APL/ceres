@@ -19,16 +19,30 @@ written, and the release workflow refuses a version that has no entry here.
   laying its buttons out as flex. A console older than this release drops the widgets of a flex
   page when it saves the workspace, so reload consoles left open across the upgrade before
   editing.
+- `POST /api/reload` takes `{dry_run, fingerprint}` and answers the changes it planned or made,
+  with their failures, rather than the scrubbed configuration. A `fingerprint` other than the
+  configuration file's current SHA-256 is refused with `reload-config-changed-error` (409).
+- `ceres reload` exits with a nonzero status when a component, the database or the server fails
+  to come back after the reload.
 
 **Engine**
 
+- `Engine.reload` takes `dry_run` and `fingerprint` and returns a `ReloadPlan` listing each
+  change to settings, the database, the server and every component, with any failure.
 - `ceres` and `ceres.concurrency` export `CancelledError`, so a component can catch its own
   cancellation without importing `asyncio`.
 - Logging in to a disabled account is refused with `not-permitted-error`, rather than issuing a
   token every later request refuses.
 
+**CLI**
+
+- `ceres reload` prints each change it made as a table and its failures, and `--dry-run` lists
+  the changes a reload would make without making them.
+
 **Web Console**
 
+- "Reload Configuration" previews the changes before applying them, then shows what changed and
+  what failed. A file changed after the preview is refused and previewed again.
 - A console tab left open across an engine upgrade shows "Ceres Updated" and asks to reload, and
   saves no workspace draft from then on. It checks when the page comes back into view and when its
   streams reconnect.
