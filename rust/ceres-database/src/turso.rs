@@ -362,14 +362,9 @@ impl TursoBackend {
             // engine refuses a schema change inside a concurrent transaction.
             self.begin(connection, Writing::Default).await?;
             let ran: Result<(), Error> = async {
-                for statement in sql.split(';') {
-                    if statement.trim().is_empty() {
-                        continue;
-                    }
-
-                    connection.execute(statement, ()).await?;
-                }
-
+                // The engine's own batch parser, since a trigger body holds semicolons of its
+                // own that splitting on them would cut through.
+                connection.execute_batch(sql).await?;
                 Ok(())
             }
             .await;

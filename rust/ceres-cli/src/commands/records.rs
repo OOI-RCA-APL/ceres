@@ -65,9 +65,10 @@ impl Dumpable for RecordTable {
     async fn count_by(
         store: &RecordStore,
         filter: &Filter<Self>,
+        pairs: &[(String, String)],
         bucket: RecordCountBucket,
     ) -> StoreResult<Vec<RecordCount>> {
-        store.count_filter_by(filter, bucket).await
+        store.count_by(filter, pairs, bucket).await
     }
 
     async fn any(store: &RecordStore, filter: &Filter<Self>) -> StoreResult<bool> {

@@ -292,7 +292,7 @@ impl Host for PyHost {
         let store = self.store.as_ref()?;
         let table = RecordTable::parse(table).ok()?;
         let filter = RecordFilter::parse(table, pairs).ok()?;
-        let counts = store.count_filter_by(&filter, bucket).await.ok()?;
+        let counts = store.count_by(&filter, pairs, bucket).await.ok()?;
         serde_json::to_string(&counts).ok()
     }
 

@@ -5,10 +5,11 @@
 //! backend are separate concerns so this file holds the first and knows nothing of the
 //! second beyond which dialect it renders for.
 
+use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use ceres_entities::{Entities, RecordCount, RecordCountBucket, Records};
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, TimeDelta, Utc};
 use sea_query::{Alias, OnConflict, SelectStatement};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
@@ -21,7 +22,7 @@ use crate::dynamic::{Cell, Row};
 use crate::entities::EntityTable;
 use crate::filter::{EntityFilter, Filter, RecordFilter, SqlDialect, Tabled};
 use crate::load::Conflict;
-use crate::records::{RecordTable, bucket_start_sql};
+use crate::records::{CountedTime, HourSpan, RecordTable, RolledRange, bucket_start_sql};
 use crate::selector::Scope;
 use crate::turso::TursoBackend;
 
@@ -1048,37 +1049,100 @@ impl RecordStore {
         let sql = format!(
             "SELECT {start} AS start{split}, COUNT(*) AS count FROM {name}{conditions} \
              GROUP BY 1{grouped} ORDER BY 1{grouped}",
-            start = bucket_start_sql(bucket, dialect),
+            start = bucket_start_sql(bucket, dialect, CountedTime::Timestamp),
             name = table.name(),
             grouped = if level { ", 2" } else { "" },
         );
         let rows = self.fetch_dynamic(None, &sql, Vec::new()).await?;
-        rows.iter()
-            .map(|row| {
-                let text = |name: &str| {
-                    row.iter()
-                        .find(|(column, _)| column == name)
-                        .and_then(|(_, cell)| match cell {
-                            Cell::Text(text) => Some(text.clone()),
-                            _ => None,
-                        })
-                };
-                let count = row.iter().find(|(column, _)| column == "count").and_then(
-                    |(_, cell)| match cell {
-                        Cell::Integer(count) => u64::try_from(*count).ok(),
-                        _ => None,
-                    },
-                );
-                match (text("start"), count) {
-                    (Some(start), Some(count)) => Ok(RecordCount {
-                        start,
-                        level: text("level"),
-                        count,
-                    }),
-                    _ => Err(Error::Decode(format!("a count row reads {row:?}"))),
-                }
+        decode_counts(&rows)
+    }
+
+    /// Count records per `bucket` like [`Self::count_filter_by`], from the hourly
+    /// `record_counts` rollup when `pairs`, the query `filter` was parsed from, hold nothing
+    /// but `after`, `before` and `address`. The rollup answers every whole hour, and the records
+    /// themselves the partial hour at either end, so a count costs a few rows per hour however
+    /// many records the range holds.
+    pub async fn count_by(
+        &self,
+        filter: &RecordFilter,
+        pairs: &[(String, String)],
+        bucket: RecordCountBucket,
+    ) -> Result<Vec<RecordCount>, Error> {
+        let table = filter.table();
+        let Some(range) = RolledRange::parse(pairs) else {
+            return self.count_filter_by(filter, bucket).await;
+        };
+
+        let Some(hours) = range.whole_hours() else {
+            return self.count_filter_by(filter, bucket).await;
+        };
+
+        let mut counts = BTreeMap::<(String, Option<String>), u64>::new();
+        let mut add = |found: Vec<RecordCount>| {
+            for count in found {
+                *counts.entry((count.start, count.level)).or_default() += count.count;
+            }
+        };
+        if let (Some(after), Some(first)) = (range.after, hours.first) {
+            add(self
+                .count_filter_by(&range.edge(table, after, first)?, bucket)
+                .await?);
+        }
+
+        if let (Some(before), Some(last)) = (range.before, hours.last)
+            && last < before
+        {
+            // `after` excludes its own instant, so the edge opens a microsecond before the hour.
+            let opened = last - TimeDelta::microseconds(1);
+            add(self
+                .count_filter_by(&range.edge(table, opened, before)?, bucket)
+                .await?);
+        }
+
+        add(self.count_rolled(table, &range, hours, bucket).await?);
+        Ok(counts
+            .into_iter()
+            .map(|((start, level), count)| RecordCount {
+                start,
+                level,
+                count,
             })
-            .collect()
+            .collect())
+    }
+
+    /// The rollup's counts per `bucket` for the whole `hours` of `range`.
+    async fn count_rolled(
+        &self,
+        table: RecordTable,
+        range: &RolledRange,
+        hours: HourSpan,
+        bucket: RecordCountBucket,
+    ) -> Result<Vec<RecordCount>, Error> {
+        let dialect = self.dialect();
+        let hour = |moment: DateTime<Utc>| match dialect {
+            SqlDialect::SqliteText => moment.format("'%Y-%m-%dT%H:00:00Z'").to_string(),
+            SqlDialect::Postgres => moment.format("'%Y-%m-%d %H:00:00'").to_string(),
+        };
+        let mut conditions = vec![format!("table_name = '{}'", table.name())];
+        conditions.extend(hours.first.map(|first| format!("hour >= {}", hour(first))));
+        conditions.extend(hours.last.map(|last| format!("hour < {}", hour(last))));
+        if let Some(address) = &range.address {
+            let pairs = [("address".to_string(), address.clone())];
+            let filter = RecordFilter::parse(table, &pairs).map_err(|_| Error::Unsupported)?;
+            conditions.extend(filter.where_sql(dialect, None));
+        }
+
+        let level = table == RecordTable::Logs;
+        let sql = format!(
+            "SELECT {start} AS start{split}, CAST(SUM(count) AS BIGINT) AS count \
+             FROM record_counts WHERE {conditions} GROUP BY 1{grouped} ORDER BY 1{grouped}",
+            start = bucket_start_sql(bucket, dialect, CountedTime::Hour),
+            split = if level { ", level" } else { "" },
+            conditions = conditions.join(" AND "),
+            grouped = if level { ", 2" } else { "" },
+        );
+        let rows = self.fetch_dynamic(None, &sql, Vec::new()).await?;
+        decode_counts(&rows)
     }
 
     /// Each table's size in bytes, indexes and TOAST included, with the planner's row estimate,
@@ -1293,6 +1357,37 @@ impl Stored for EntityTable {
     }
 }
 
+/// Decode the `start`, `level` and `count` columns of a count query.
+fn decode_counts(rows: &[Row]) -> Result<Vec<RecordCount>, Error> {
+    rows.iter()
+        .map(|row| {
+            let text = |name: &str| {
+                row.iter()
+                    .find(|(column, _)| column == name)
+                    .and_then(|(_, cell)| match cell {
+                        Cell::Text(text) => Some(text.clone()),
+                        _ => None,
+                    })
+            };
+            let count = row
+                .iter()
+                .find(|(column, _)| column == "count")
+                .and_then(|(_, cell)| match cell {
+                    Cell::Integer(count) => u64::try_from(*count).ok(),
+                    _ => None,
+                });
+            match (text("start"), count) {
+                (Some(start), Some(count)) => Ok(RecordCount {
+                    start,
+                    level: text("level"),
+                    count,
+                }),
+                _ => Err(Error::Decode(format!("a count row reads {row:?}"))),
+            }
+        })
+        .collect()
+}
+
 /// The integer in the first column of the first row, for a query that answers one number.
 fn first_integer(rows: &[Row]) -> Option<i64> {
     match rows.first()?.first()? {
@@ -1353,6 +1448,90 @@ mod tests {
 
     use super::*;
     use crate::load::LoadFormat;
+    use crate::migrations::{SilentReporter, all, migrate};
+
+    #[tokio::test]
+    async fn the_hourly_rollup_counts_what_a_scan_counts_on_sqlite() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("records.sqlite");
+        let path = path.to_str().unwrap();
+        let store = RecordStore::sqlite_writable(path, Vec::new(), Vec::new(), Vec::new()).unwrap();
+        rollup_counts_what_a_scan_counts(store).await;
+    }
+
+    #[tokio::test]
+    async fn the_hourly_rollup_counts_what_a_scan_counts_on_turso() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("records.turso");
+        let path = path.to_str().unwrap();
+        let store = RecordStore::turso(path, false, Vec::new(), Vec::new(), Vec::new());
+        rollup_counts_what_a_scan_counts(store).await;
+    }
+
+    /// Migrate `store`, write, delete and move some log entries, and check the rollup's
+    /// counts against a scan's over ranges with and without partial hours.
+    async fn rollup_counts_what_a_scan_counts(store: RecordStore) {
+        migrate(&store, all(), &mut SilentReporter).await.unwrap();
+        let rows = [
+            ("@a", "2026-11-30 21:59:59.999999", "info"),
+            ("@a", "2026-11-30 22:00:00.000000", "info"),
+            ("@a", "2026-11-30 22:10:00.000000", "error"),
+            ("@a.b", "2026-11-30 23:30:00.000000", "info"),
+            ("@c", "2026-12-01 00:10:00.000000", "info"),
+            ("@a", "2026-12-01 01:45:00.000000", "info"),
+        ];
+        for (index, (address, timestamp, level)) in rows.into_iter().enumerate() {
+            store
+                .execute_script(&format!(
+                    "INSERT INTO logs (id, address, timestamp, level, content) \
+                     VALUES ('{index}', '{address}', '{timestamp}', '{level}', 'x')"
+                ))
+                .await
+                .unwrap();
+        }
+        store
+            .execute_script(
+                "DELETE FROM logs WHERE id = '2';\n\
+                 UPDATE logs SET timestamp = '2026-12-01 00:20:00.000000' WHERE id = '3'",
+            )
+            .await
+            .unwrap();
+
+        let ranges: [&[(&str, &str)]; 5] = [
+            &[],
+            &[("address", "@a:all")],
+            &[
+                ("after", "2026-11-30T21:30:00Z"),
+                ("before", "2026-12-01T01:50:00Z"),
+            ],
+            &[
+                ("after", "2026-11-30T22:00:00Z"),
+                ("before", "2026-12-01T01:00:00Z"),
+            ],
+            &[("after", "2026-11-30T22:05:00Z"), ("address", "@a")],
+        ];
+        for range in ranges {
+            let pairs: Vec<(String, String)> = range
+                .iter()
+                .map(|(key, value)| (key.to_string(), value.to_string()))
+                .collect();
+            let filter = RecordFilter::parse(RecordTable::Logs, &pairs).unwrap();
+            for bucket in [RecordCountBucket::Hour, RecordCountBucket::Day] {
+                assert_eq!(
+                    store.count_by(&filter, &pairs, bucket).await.unwrap(),
+                    store.count_filter_by(&filter, bucket).await.unwrap(),
+                    "{pairs:?} by {bucket:?}",
+                );
+            }
+        }
+
+        store.execute_script("DELETE FROM logs").await.unwrap();
+        let left = store
+            .fetch_dynamic(None, "SELECT COUNT(*) FROM record_counts", Vec::new())
+            .await
+            .unwrap();
+        assert_eq!(first_integer(&left), Some(0));
+    }
 
     /// Open a store over a fresh database holding the log table.
     async fn logs_store(directory: &std::path::Path) -> RecordStore {

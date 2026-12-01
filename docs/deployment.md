@@ -228,6 +228,8 @@ CPU is a share of the machine's whole capacity, every core counted. Each record 
 ceres logs count --every day --after 2026-11-01
 ```
 
+A count per bucket that filters by nothing but `after`, `before` and `address` reads the `record_counts` table, where triggers on every record table keep a count per table, address, log level and UTC hour. It answers in milliseconds however many records the range holds, and any other filter counts the records themselves. The migration that adds the table fills it from every stored record once, taking time in proportion to the stored history.
+
 Each measurement also counts, per component, the bytes, messages and reconnects of each connection with the time of its last message, and the runs, failures and durations of each routine, job and procedure call. A routine counts a run each time its body returns or raises, and a job counts one when its retries end. The stored minutes keep these counts with the engine's own. A component's page totals them in its "Details" under "Metrics" for the last hour or day, and `GET /api/components/{address}/metrics` answers them to anyone with access to the component.
 
 ### Files

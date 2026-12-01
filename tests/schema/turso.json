@@ -334,6 +334,49 @@
     ],
     "statement": "CREATE TABLE particles (id CHAR (32) NOT NULL, address TEXT NOT NULL, timestamp TIMESTAMP DEFAULT CURRENT_TIMESTAMP NOT NULL, connection TEXT DEFAULT NULL, type TEXT NOT NULL, data JSON NOT NULL, CONSTRAINT pk_particles PRIMARY KEY (id))"
   },
+  "record_counts": {
+    "columns": [
+      {
+        "default": null,
+        "name": "table_name",
+        "nullable": false,
+        "type": "TEXT"
+      },
+      {
+        "default": null,
+        "name": "hour",
+        "nullable": false,
+        "type": "TEXT"
+      },
+      {
+        "default": null,
+        "name": "address",
+        "nullable": false,
+        "type": "TEXT"
+      },
+      {
+        "default": null,
+        "name": "level",
+        "nullable": false,
+        "type": "TEXT"
+      },
+      {
+        "default": null,
+        "name": "count",
+        "nullable": false,
+        "type": "INTEGER"
+      }
+    ],
+    "foreign_keys": [],
+    "indexes": [],
+    "primary_key": [
+      "table_name",
+      "hour",
+      "address",
+      "level"
+    ],
+    "statement": "CREATE TABLE record_counts (table_name TEXT NOT NULL, hour TEXT NOT NULL, address TEXT NOT NULL, level TEXT NOT NULL, count INTEGER NOT NULL, CONSTRAINT pk_record_counts PRIMARY KEY (table_name, hour, address, level))"
+  },
   "settings": {
     "columns": [
       {

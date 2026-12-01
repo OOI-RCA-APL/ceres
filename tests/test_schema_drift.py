@@ -24,11 +24,13 @@ from tests import introspection
 pytestmark = pytest.mark.databases()
 """Every backend, since drift between the migrations and the models is backend specific."""
 
-_UNMODELED_TABLES = {"migrations", "engine_metrics"}
-"""Tables owned by the migration runner or the engine's metrics, which no entity describes.
+_UNMODELED_TABLES = {"migrations", "engine_metrics", "record_counts"}
+"""Tables owned by the migration runner, the engine's metrics or the record count triggers,
+which no entity describes.
 
-The engine stores its metrics as one document per row through queries of its own, so the
-recorded schema covers that table's shape where the model comparison cannot.
+The engine stores its metrics as one document per row through queries of its own, and the
+triggers alone write the counts, so the recorded schema covers those tables' shapes where the
+model comparison cannot.
 """
 
 _TYPES: dict[str, dict[str, str]] = {

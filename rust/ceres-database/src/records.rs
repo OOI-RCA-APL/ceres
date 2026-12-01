@@ -4,7 +4,7 @@ use ceres_entities::{
     Address, Alert, Level, LogEntry, Message, MessageDirection, Particle, RecordCountBucket,
     Records, Timestamp,
 };
-use chrono::{DateTime, NaiveDateTime, Utc};
+use chrono::{DateTime, NaiveDateTime, SecondsFormat, TimeDelta, Utc};
 use sea_query::{Alias, Asterisk, Order, Query, SelectStatement};
 use serde_json::{Map, Value};
 use sqlx::Row;
@@ -13,32 +13,140 @@ use sqlx::sqlite::SqliteRow;
 use uuid::Uuid;
 
 use crate::SqlDialect;
+use crate::filter::RecordFilter;
 use crate::store::Error;
+
+/// A count query the hourly `record_counts` rollup answers: a time range and an address
+/// selector, nothing more.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct RolledRange {
+    pub after: Option<DateTime<Utc>>,
+    pub before: Option<DateTime<Utc>>,
+    pub address: Option<String>,
+}
+
+impl RolledRange {
+    /// The range `pairs` ask for, `None` when they hold any other key, a key twice or a time
+    /// that is not RFC 3339.
+    pub fn parse(pairs: &[(String, String)]) -> Option<Self> {
+        let moment = |value: &str| {
+            DateTime::parse_from_rfc3339(value)
+                .ok()
+                .map(|moment| moment.with_timezone(&Utc))
+        };
+        let mut range = Self {
+            after: None,
+            before: None,
+            address: None,
+        };
+        for (key, value) in pairs {
+            let repeated = match key.as_str() {
+                "after" => range.after.replace(moment(value)?).is_some(),
+                "before" => range.before.replace(moment(value)?).is_some(),
+                "address" => range.address.replace(value.clone()).is_some(),
+                _ => return None,
+            };
+            if repeated {
+                return None;
+            }
+        }
+
+        Some(range)
+    }
+
+    /// The whole hours inside the range, from the first hour starting after `after` up to the
+    /// start of the hour `before` falls in, each end open when the range leaves it open. `None`
+    /// when the range covers no whole hour.
+    pub fn whole_hours(&self) -> Option<HourSpan> {
+        let first = self
+            .after
+            .map(|after| hour_start(after) + TimeDelta::hours(1));
+        let last = self.before.map(hour_start);
+        if let (Some(first), Some(last)) = (first, last)
+            && first >= last
+        {
+            return None;
+        }
+
+        Some(HourSpan { first, last })
+    }
+
+    /// A filter of this range's records strictly between `after` and `before`.
+    pub fn edge(
+        &self,
+        table: RecordTable,
+        after: DateTime<Utc>,
+        before: DateTime<Utc>,
+    ) -> Result<RecordFilter, Error> {
+        let moment = |moment: DateTime<Utc>| moment.to_rfc3339_opts(SecondsFormat::Micros, true);
+        let mut pairs = vec![
+            ("after".to_string(), moment(after)),
+            ("before".to_string(), moment(before)),
+        ];
+        pairs.extend(
+            self.address
+                .clone()
+                .map(|address| ("address".to_string(), address)),
+        );
+        // The same keys already parsed in the whole query, so a refusal here is a bug.
+        RecordFilter::parse(table, &pairs).map_err(|_| Error::Unsupported)
+    }
+}
+
+/// A run of whole UTC hours, from the start of `first` up to the start of `last`, either end
+/// open when `None`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct HourSpan {
+    pub first: Option<DateTime<Utc>>,
+    pub last: Option<DateTime<Utc>>,
+}
+
+/// The start of the UTC hour `moment` falls in.
+fn hour_start(moment: DateTime<Utc>) -> DateTime<Utc> {
+    let seconds = moment.timestamp();
+    DateTime::from_timestamp(seconds - seconds.rem_euclid(3600), 0).unwrap_or(moment)
+}
+
+/// The column a count reads its bucket from.
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum CountedTime {
+    /// A record's own `timestamp`.
+    Timestamp,
+    /// A `record_counts` row's `hour`, already in UTC.
+    Hour,
+}
 
 /// The start of each row's `bucket`, as ISO 8601 text in UTC so every backend answers the
 /// same value.
-pub(crate) fn bucket_start_sql(bucket: RecordCountBucket, dialect: SqlDialect) -> &'static str {
-    match (dialect, bucket) {
-        (SqlDialect::SqliteText, RecordCountBucket::Hour) => {
-            "strftime('%Y-%m-%dT%H:00:00Z', timestamp)"
+pub(crate) fn bucket_start_sql(
+    bucket: RecordCountBucket,
+    dialect: SqlDialect,
+    time: CountedTime,
+) -> String {
+    match dialect {
+        SqlDialect::SqliteText => {
+            let format = match bucket {
+                RecordCountBucket::Hour => "%Y-%m-%dT%H:00:00Z",
+                RecordCountBucket::Day => "%Y-%m-%dT00:00:00Z",
+                RecordCountBucket::Month => "%Y-%m-01T00:00:00Z",
+            };
+            let column = match time {
+                CountedTime::Timestamp => "timestamp",
+                CountedTime::Hour => "hour",
+            };
+            format!("strftime('{format}', {column})")
         }
-        (SqlDialect::SqliteText, RecordCountBucket::Day) => {
-            "strftime('%Y-%m-%dT00:00:00Z', timestamp)"
-        }
-        (SqlDialect::SqliteText, RecordCountBucket::Month) => {
-            "strftime('%Y-%m-01T00:00:00Z', timestamp)"
-        }
-        (SqlDialect::Postgres, RecordCountBucket::Hour) => {
-            "to_char(date_trunc('hour', timestamp AT TIME ZONE 'UTC'), \
-             'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"')"
-        }
-        (SqlDialect::Postgres, RecordCountBucket::Day) => {
-            "to_char(date_trunc('day', timestamp AT TIME ZONE 'UTC'), \
-             'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"')"
-        }
-        (SqlDialect::Postgres, RecordCountBucket::Month) => {
-            "to_char(date_trunc('month', timestamp AT TIME ZONE 'UTC'), \
-             'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"')"
+        SqlDialect::Postgres => {
+            let unit = match bucket {
+                RecordCountBucket::Hour => "hour",
+                RecordCountBucket::Day => "day",
+                RecordCountBucket::Month => "month",
+            };
+            let source = match time {
+                CountedTime::Timestamp => "timestamp AT TIME ZONE 'UTC'",
+                CountedTime::Hour => "hour",
+            };
+            format!("to_char(date_trunc('{unit}', {source}), 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"')")
         }
     }
 }

@@ -948,10 +948,13 @@ where
     /// Count what the filter matches.
     async fn count(store: &RecordStore, filter: &Filter<Self>) -> StoreResult<u64>;
 
-    /// Count what the filter matches per calendar `bucket`, which only records offer.
+    /// Count what the filter matches per calendar `bucket`, which only records offer. `pairs`
+    /// are the wire pairs the filter was parsed from, which pick the hourly rollup when they
+    /// allow it.
     async fn count_by(
         _store: &RecordStore,
         _filter: &Filter<Self>,
+        _pairs: &[(String, String)],
         _bucket: RecordCountBucket,
     ) -> StoreResult<Vec<RecordCount>> {
         Err(ceres_database::Error::Unsupported)
@@ -1200,9 +1203,11 @@ where
 
         match invocation.verb {
             Verb::Count => match invocation.every {
-                Some(bucket) => T::count_by(&store, filter(), bucket).await.map(|counts| {
-                    Rendered::Text(format!("{}\n", count_table(&counts).render(colored)))
-                }),
+                Some(bucket) => T::count_by(&store, filter(), &invocation.pairs, bucket)
+                    .await
+                    .map(|counts| {
+                        Rendered::Text(format!("{}\n", count_table(&counts).render(colored)))
+                    }),
                 None => T::count(&store, filter())
                     .await
                     .map(|count| Rendered::Text(format!("{count}\n"))),

@@ -51,7 +51,11 @@ written, and the release workflow refuses a version that has no entry here.
   answers the newest measurement with the version and start time, and `GET /api/engine/metrics`
   the history, both to administrators.
 - Each record table's count route takes `every=hour|day|month` and answers counts per calendar
-  bucket in UTC, log entries per level.
+  bucket in UTC, log entries per level. A count filtered by nothing but `after`, `before` and
+  `address` reads the hourly `record_counts` table, which triggers on every record table keep
+  exact, so a year of counts takes milliseconds rather than a scan of every record. Migration 12
+  fills it from the stored records, about 20 s for 60 million, and the triggers add about a fifth
+  to each SQLite insert.
 - The engine counts per component what each connection received (bytes, messages, reconnects,
   last message) and each routine, job and procedure call it ran (runs, failures, durations), and
   stores the counts with its own metrics. `GET /api/components/{address}/metrics` answers them to
