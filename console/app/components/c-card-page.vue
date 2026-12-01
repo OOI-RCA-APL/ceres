@@ -29,10 +29,11 @@ const navigation = useNavigation()
           <c-text class="mx-4 my-2 grow" element="h1" variant="title1">{{ title }}</c-text>
           <slot name="header-append" />
         </div>
-        <slot name="subtitle" />
       </div>
-      <c-separator />
-      <slot />
+      <template v-if="$slots.default != null">
+        <c-separator />
+        <slot />
+      </template>
     </div>
     <slot name="sections" />
   </div>

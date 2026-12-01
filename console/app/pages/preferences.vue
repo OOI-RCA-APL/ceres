@@ -1,10 +1,17 @@
 <script lang="ts" setup>
 import { computed } from 'vue'
 
+import type { PreferredColorMode } from '@/preferences'
 import { usePreferences } from '@/preferences'
 import { displayDuration, duration } from '@/time'
 
 const preferences = usePreferences()
+
+const colorModeItems: { label: string; value: PreferredColorMode }[] = [
+  { label: 'System', value: 'system' },
+  { label: 'Light', value: 'light' },
+  { label: 'Dark', value: 'dark' },
+]
 const isDevelopment = import.meta.dev
 
 // Carried as seconds because the select matches an item by value, and two `Duration` objects
@@ -22,17 +29,21 @@ const statisticsSeconds = computed({
 
 <template>
   <c-card-page title="Preferences">
-    <template #subtitle>
-      <c-text class="mx-4 mb-2 block" variant="description">
-        Saved in this browser, so each browser keeps its own.
-      </c-text>
-    </template>
-
-    <c-preference-row description="Use the dark theme across the console." label="Dark Mode">
-      <c-switch v-model="preferences.isDarkModeEnabled" aria-label="Dark Mode" />
-    </c-preference-row>
-
     <template #sections>
+      <c-card-page-section title="Theme">
+        <c-preference-row
+          description="System follows the operating system's light or dark setting."
+          label="Color Mode"
+        >
+          <c-select
+            v-model="preferences.colorMode"
+            aria-label="Color Mode"
+            class="w-32"
+            :items="colorModeItems"
+          />
+        </c-preference-row>
+      </c-card-page-section>
+
       <c-card-page-section title="Workspaces">
         <c-preference-row
           description="Ask before committing changes to a private workspace. Shared workspaces always ask, since everyone with access sees the commit."

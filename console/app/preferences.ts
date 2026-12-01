@@ -4,34 +4,40 @@ import { computed, watchEffect } from 'vue'
 import { usePersisted } from '@/persistence'
 import { duration } from '@/time'
 
+/** A color mode a user may choose. */
+export type PreferredColorMode = 'system' | 'light' | 'dark'
+
 export const usePreferences = defineStore('preferences', () => {
   const state = usePersisted({
-    schema: ({ object, number, boolean }) =>
-      object({
-        isDarkModeEnabled: boolean().default(true),
-        isDeveloperModeEnabled: boolean().default(false),
+    schema: (zod) =>
+      zod.object({
+        colorMode: zod.enum(['system', 'light', 'dark']).default('dark'),
+        isDeveloperModeEnabled: zod.boolean().default(false),
         // Whether the last workspace this user created was private, which the create dialog opens
         // on. Someone who works in private workspaces keeps getting private ones without saying so
         // every time.
-        wasLastWorkspacePrivate: boolean().default(false),
+        wasLastWorkspacePrivate: zod.boolean().default(false),
         // Whether committing a private workspace asks first. A shared one always asks, since the
         // commit reaches everyone who can see it.
-        isPrivateCommitConfirmationEnabled: boolean().default(true),
-        statisticsDuration: number().default(60 * 30),
+        isPrivateCommitConfirmationEnabled: zod.boolean().default(true),
+        statisticsDuration: zod.number().default(60 * 30),
       }),
     methods: [{ type: 'local-storage', key: ['store', 'preferences'] }],
   })
 
   const colorMode = useColorMode()
   watchEffect(() => {
-    colorMode.preference = state.isDarkModeEnabled ? 'dark' : 'light'
+    colorMode.preference = state.colorMode
   })
 
   return {
-    isDarkModeEnabled: computed({
-      get: () => state.isDarkModeEnabled,
-      set: (value) => (state.isDarkModeEnabled = value),
+    /** The color mode chosen, `system` following the operating system's. */
+    colorMode: computed({
+      get: (): PreferredColorMode => state.colorMode,
+      set: (value: PreferredColorMode) => (state.colorMode = value),
     }),
+    /** Whether the console shows dark now, the system's choice resolved. */
+    isDark: computed(() => colorMode.value === 'dark'),
     isDeveloperModeEnabled: computed({
       get: () => state.isDeveloperModeEnabled,
       set: (value) => (state.isDeveloperModeEnabled = value),

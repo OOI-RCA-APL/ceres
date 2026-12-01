@@ -157,7 +157,7 @@ watchEffect(
   (cleanup) => {
     let created: ECharts | null = null
     if (element != null) {
-      void preferences.isDarkModeEnabled
+      void preferences.isDark
       const target = init(element, chartTheme(chartPalette()))
       target.on('datazoom', (event) => onDataZoom(target, event as never))
       created = target

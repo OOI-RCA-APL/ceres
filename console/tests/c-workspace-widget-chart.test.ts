@@ -35,7 +35,7 @@ vi.mock('@/api/client', () => ({
 }))
 
 vi.mock('@/workspace', () => ({ useWorkspace: () => ({ resolveAddress: (raw: unknown) => raw }) }))
-vi.mock('@/preferences', () => ({ usePreferences: () => ({ isDarkModeEnabled: false }) }))
+vi.mock('@/preferences', () => ({ usePreferences: () => ({ isDark: false }) }))
 
 /** What each line last held, as the chart handed it to ECharts. */
 const lines = vi.hoisted(() => new Map<string, unknown[]>())

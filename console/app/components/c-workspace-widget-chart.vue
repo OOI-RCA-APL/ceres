@@ -368,7 +368,7 @@ chosen for it, so the rest follow the color mode rather than whichever mode they
 */
 const seriesColors = $computed(() => {
   // The palette is read off the document, so the mode is what says to read it again.
-  void preferences.isDarkModeEnabled
+  void preferences.isDark
   const palette = chartPalette().series
 
   // A chosen color stands for one line, so a split group takes the palette instead rather than

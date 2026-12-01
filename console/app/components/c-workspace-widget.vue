@@ -155,7 +155,7 @@ function onResetRequested() {
 
 const key = $computed(() => {
   if (info.options.reloadOnThemeChange) {
-    return String(preferences.isDarkModeEnabled) + '/' + String(reloads)
+    return String(preferences.isDark) + '/' + String(reloads)
   }
 
   return String(reloads)
