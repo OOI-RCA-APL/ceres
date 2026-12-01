@@ -6,6 +6,7 @@ from enum import Enum
 from os import PathLike
 from pathlib import Path
 from typing import Any, Self, final
+from uuid import UUID
 
 from pydantic import SecretStr
 
@@ -65,7 +66,7 @@ __all__ = [
 class Argon2HashingConfig:
     r"""
     Configuration for the Argon2id password hashing algorithm.
-    
+
     Default parameters mirror `argon2.profiles.RFC_9106_LOW_MEMORY`, callers can tune
     them to trade memory and CPU cost against latency.
     """
@@ -99,17 +100,25 @@ class Argon2HashingConfig:
         r"""
         The algorithm selector for this configuration.
         """
-    def __new__(cls, *, time_cost: int | None = None, memory_cost: int | None = None, parallelism: int | None = None, hash_length: int | None = None, salt_length: int | None = None) -> Self: ...
+    def __new__(
+        cls,
+        *,
+        time_cost: int | None = None,
+        memory_cost: int | None = None,
+        parallelism: int | None = None,
+        hash_length: int | None = None,
+        salt_length: int | None = None,
+    ) -> Self: ...
     def __to_dict__(self) -> dict[str, Any]:
         r"""
         Return the configuration as a plain dictionary of JSON-compatible values.
-        
+
         Called through `ceres.data.to_dict` rather than directly.
         """
     def __replace__(self, **changes: Any) -> Self:
         r"""
         Return a copy of this configuration with the given fields replaced.
-        
+
         Called through `copy.replace` and `ceres.data.replace` rather than
         directly. The replacement is built through the constructor, so a change
         that does not validate is refused here rather than later.
@@ -118,7 +127,7 @@ class Argon2HashingConfig:
     def __json_schema__() -> dict[str, Any]:
         r"""
         Return the JSON Schema describing this configuration section.
-        
+
         Called through `ceres.data.to_json_schema` rather than directly.
         """
     def __eq__(self, other: Any) -> bool: ...
@@ -142,13 +151,13 @@ class BCryptHashingConfig:
     def __to_dict__(self) -> dict[str, Any]:
         r"""
         Return the configuration as a plain dictionary of JSON-compatible values.
-        
+
         Called through `ceres.data.to_dict` rather than directly.
         """
     def __replace__(self, **changes: Any) -> Self:
         r"""
         Return a copy of this configuration with the given fields replaced.
-        
+
         Called through `copy.replace` and `ceres.data.replace` rather than
         directly. The replacement is built through the constructor, so a change
         that does not validate is refused here rather than later.
@@ -157,7 +166,7 @@ class BCryptHashingConfig:
     def __json_schema__() -> dict[str, Any]:
         r"""
         Return the JSON Schema describing this configuration section.
-        
+
         Called through `ceres.data.to_json_schema` rather than directly.
         """
     def __eq__(self, other: Any) -> bool: ...
@@ -167,29 +176,51 @@ class BCryptHashingConfig:
 class Connection:
     r"""
     Where one database lives and the statements its connections run.
-    
+
     The `init` statements belong to the writable store alone because it is the
     connection a database opens for itself, while every pool takes the per-connection
     pair.
     """
     @staticmethod
-    def sqlite(path: str, on_init: Sequence[str] = [], on_connect: Sequence[str] = [], on_close: Sequence[str] = []) -> Connection:
+    def sqlite(
+        path: str,
+        on_init: Sequence[str] = [],
+        on_connect: Sequence[str] = [],
+        on_close: Sequence[str] = [],
+    ) -> Connection:
         r"""
         Describe a SQLite database file.
-        
+
         The statement lists are the configuration's own, for the first connection and
         for the two ends of every connection's life, run after each backend's.
         """
     @staticmethod
-    def turso(path: str, mvcc: bool, on_init: Sequence[str] = [], on_connect: Sequence[str] = [], on_close: Sequence[str] = []) -> Connection:
+    def turso(
+        path: str,
+        mvcc: bool,
+        on_init: Sequence[str] = [],
+        on_connect: Sequence[str] = [],
+        on_close: Sequence[str] = [],
+    ) -> Connection:
         r"""
         Describe a Turso database file, with its journaling mode.
         """
     @staticmethod
-    def postgres(host: str, database: str, user: str, port: int | None = None, password: str | None = None, settings: Sequence[tuple[str, str]] = [], parameters: Sequence[tuple[str, str]] = [], on_init: Sequence[str] = [], on_connect: Sequence[str] = [], on_close: Sequence[str] = []) -> Connection:
+    def postgres(
+        host: str,
+        database: str,
+        user: str,
+        port: int | None = None,
+        password: str | None = None,
+        settings: Sequence[tuple[str, str]] = [],
+        parameters: Sequence[tuple[str, str]] = [],
+        on_init: Sequence[str] = [],
+        on_connect: Sequence[str] = [],
+        on_close: Sequence[str] = [],
+    ) -> Connection:
         r"""
         Describe a PostgreSQL database.
-        
+
         `settings` are per-connection server settings like `search_path`, and
         `parameters` are the connection string's own, applied by name.
         """
@@ -208,17 +239,19 @@ class ConsoleConfig:
         r"""
         Path to a favicon image served by the console.
         """
-    def __new__(cls, *, title: str | None = None, favicon: str | PathLike[str] | Path | None = None) -> Self: ...
+    def __new__(
+        cls, *, title: str | None = None, favicon: str | PathLike[str] | Path | None = None
+    ) -> Self: ...
     def __to_dict__(self) -> dict[str, Any]:
         r"""
         Return the configuration as a plain dictionary of JSON-compatible values.
-        
+
         Called through `ceres.data.to_dict` rather than directly.
         """
     def __replace__(self, **changes: Any) -> Self:
         r"""
         Return a copy of this configuration with the given fields replaced.
-        
+
         Called through `copy.replace` and `ceres.data.replace` rather than
         directly. The replacement is built through the constructor, so a change
         that does not validate is refused here rather than later.
@@ -227,7 +260,7 @@ class ConsoleConfig:
     def __json_schema__() -> dict[str, Any]:
         r"""
         Return the JSON Schema describing this configuration section.
-        
+
         Called through `ceres.data.to_json_schema` rather than directly.
         """
     def __eq__(self, other: Any) -> bool: ...
@@ -249,17 +282,19 @@ class DatabaseBacklogConfig:
         Encoded bytes held in memory when the spill files cannot be written. Past it the
         oldest records drop, debug and info log entries first and alerts last.
         """
-    def __new__(cls, *, memory: int | str | None = None, limit: int | str | None = None) -> Self: ...
+    def __new__(
+        cls, *, memory: int | str | None = None, limit: int | str | None = None
+    ) -> Self: ...
     def __to_dict__(self) -> dict[str, Any]:
         r"""
         Return the configuration as a plain dictionary of JSON-compatible values.
-        
+
         Called through `ceres.data.to_dict` rather than directly.
         """
     def __replace__(self, **changes: Any) -> Self:
         r"""
         Return a copy of this configuration with the given fields replaced.
-        
+
         Called through `copy.replace` and `ceres.data.replace` rather than
         directly. The replacement is built through the constructor, so a change
         that does not validate is refused here rather than later.
@@ -268,7 +303,7 @@ class DatabaseBacklogConfig:
     def __json_schema__() -> dict[str, Any]:
         r"""
         Return the JSON Schema describing this configuration section.
-        
+
         Called through `ceres.data.to_json_schema` rather than directly.
         """
     def __eq__(self, other: Any) -> bool: ...
@@ -293,17 +328,23 @@ class DatabaseConfigHooks:
         r"""
         Statements run before a connection is closed.
         """
-    def __new__(cls, *, init: Sequence[str] | None = None, connect: Sequence[str] | None = None, close: Sequence[str] | None = None) -> Self: ...
+    def __new__(
+        cls,
+        *,
+        init: Sequence[str] | None = None,
+        connect: Sequence[str] | None = None,
+        close: Sequence[str] | None = None,
+    ) -> Self: ...
     def __to_dict__(self) -> dict[str, Any]:
         r"""
         Return the configuration as a plain dictionary of JSON-compatible values.
-        
+
         Called through `ceres.data.to_dict` rather than directly.
         """
     def __replace__(self, **changes: Any) -> Self:
         r"""
         Return a copy of this configuration with the given fields replaced.
-        
+
         Called through `copy.replace` and `ceres.data.replace` rather than
         directly. The replacement is built through the constructor, so a change
         that does not validate is refused here rather than later.
@@ -312,7 +353,7 @@ class DatabaseConfigHooks:
     def __json_schema__() -> dict[str, Any]:
         r"""
         Return the JSON Schema describing this configuration section.
-        
+
         Called through `ceres.data.to_json_schema` rather than directly.
         """
     def __eq__(self, other: Any) -> bool: ...
@@ -321,7 +362,7 @@ class DatabaseConfigHooks:
 class LoggingConfig:
     r"""
     Per-component or per-engine logging configuration.
-    
+
     `output` and `store` set minimum levels for the streamed and persisted log streams, and
     the toggle fields enable optional logging of specific record types, accepting either a
     boolean or a minimum level.
@@ -356,11 +397,20 @@ class LoggingConfig:
         r"""
         Whether to log alerts, or the minimum severity to log them at.
         """
-    def __new__(cls, *, output: str | None = None, store: str | None = None, events: bool | str | None = None, messages: bool | str | None = None, particles: bool | str | None = None, alerts: bool | str | None = None) -> Self: ...
+    def __new__(
+        cls,
+        *,
+        output: str | None = None,
+        store: str | None = None,
+        events: bool | str | None = None,
+        messages: bool | str | None = None,
+        particles: bool | str | None = None,
+        alerts: bool | str | None = None,
+    ) -> Self: ...
     def provided(self) -> dict[str, Any]:
         r"""
         Return the explicitly-set fields as a plain dictionary.
-        
+
         Supports rebuilding an equivalent configuration without turning resolved defaults
         into explicit settings, and overlaying one configuration onto another as a plain
         dictionary union.
@@ -368,14 +418,14 @@ class LoggingConfig:
     def __to_dict__(self) -> dict[str, Any]:
         r"""
         Return the configuration as a plain dictionary of JSON-compatible values.
-        
+
         Called through `ceres.data.to_dict` rather than directly.
         """
     @staticmethod
     def __json_schema__() -> dict[str, Any]:
         r"""
         Return the JSON Schema describing this configuration section.
-        
+
         Called through `ceres.data.to_json_schema` rather than directly.
         """
     def __eq__(self, other: Any) -> bool: ...
@@ -385,7 +435,7 @@ class LoggingConfig:
 class Migration:
     r"""
     A single ordered schema migration backed by one or more SQL scripts.
-    
+
     Scripts are keyed by dialect (`sqlite`/`postgresql`), `None` for one shared across
     dialects. The known migrations come embedded from `migrations()`, and constructing one
     directly serves tests that migrate a database through scripts of their own.
@@ -405,7 +455,7 @@ class Migration:
         r"""
         Return the SQL text for `dialect`, or `None` when this migration has no script
         for it (a recorded no-op).
-        
+
         `dialect` accepts either spelling of a backend's name, and `turso` renders the
         SQLite script since the two take the same schema.
         """
@@ -431,10 +481,12 @@ class NativeFilter:
         r"""
         Parse a filter from its serialized JSON form, the filter model's dump.
         """
-    def compiled(self, dialect: str, *, count: bool = False, now: datetime | None = None) -> tuple[str, list[Any]]:
+    def compiled(
+        self, dialect: str, *, count: bool = False, now: datetime | None = None
+    ) -> tuple[str, list[Any]]:
         r"""
         Compile to SQL and its parameters for a dialect, a listing statement or a count.
-        
+
         The parameters arrive in placeholder order for a driver-level execute, `?` style
         for the SQLite family and `$n` for PostgreSQL. The caller's clock decides
         age-relative conditions, and the whole statement resolves it once so `min_age`
@@ -443,20 +495,24 @@ class NativeFilter:
     def exists_compiled(self, dialect: str, now: datetime | None = None) -> tuple[str, list[Any]]:
         r"""
         Compile the existence check to SQL and its parameters for a dialect.
-        
+
         The shape an `any` command runs, which stops at the first matching row.
         """
-    def delete_compiled(self, dialect: str, returning: bool = False, now: datetime | None = None) -> tuple[str, list[Any]]:
+    def delete_compiled(
+        self, dialect: str, returning: bool = False, now: datetime | None = None
+    ) -> tuple[str, list[Any]]:
         r"""
         Compile the delete to SQL and its parameters for a dialect.
-        
+
         `returning` fetches the deleted rows because a second query could no longer
         find them.
         """
-    def update_compiled(self, dialect: str, set: str, returning: bool = False, now: datetime | None = None) -> tuple[str, list[Any]]:
+    def update_compiled(
+        self, dialect: str, set: str, returning: bool = False, now: datetime | None = None
+    ) -> tuple[str, list[Any]]:
         r"""
         Compile an update to SQL and its parameters for a dialect.
-        
+
         `set` is the serialized JSON object of new values. Each one encodes into the
         form its column stores, and a refusal names the offending key and the form it
         expected.
@@ -464,7 +520,7 @@ class NativeFilter:
     def matches(self, record_json: str, now: datetime | None = None) -> bool:
         r"""
         Whether one serialized row matches this filter.
-        
+
         Query controls and subsampling do not apply because this reads a single row the
         way live stream filtering does.
         """
@@ -473,7 +529,7 @@ class NativeFilter:
 class NativeServer:
     r"""
     A natively-served HTTP application.
-    
+
     Binds at construction so the real port is known immediately, and serves as an
     awaitable until stopped. The web form carries the console on either listener and
     terminates TLS on the HTTPS one, the CLI form binds loopback on an ephemeral port and
@@ -486,16 +542,28 @@ class NativeServer:
         The port the server actually bound.
         """
     @staticmethod
-    def web(host: Any, config: ServerConfig, console_directory: str | PathLike[str] | Path, favicon_ico: str | PathLike[str] | Path, favicon_png: str | PathLike[str] | Path, favicon_svg: str | PathLike[str] | Path, *, tls: bool, records: Store | None = None, log: Any = None, log_level: str | None = None) -> NativeServer:
+    def web(
+        host: Any,
+        config: ServerConfig,
+        console_directory: str | PathLike[str] | Path,
+        favicon_ico: str | PathLike[str] | Path,
+        favicon_png: str | PathLike[str] | Path,
+        favicon_svg: str | PathLike[str] | Path,
+        *,
+        tls: bool,
+        records: Store | None = None,
+        log: Any = None,
+        log_level: str | None = None,
+    ) -> NativeServer:
         r"""
         Bind the web application, serving the console and API on the HTTPS listener when
         `tls` is true and on the plain HTTP listener otherwise.
-        
+
         The HTTPS listener issues a managed certificate first when it is due and renews it
         while serving, telling `log` what it issued and when renewal fails. Either listener
         offers the managed certificate's authority at `/ca.crt`, and both share one WebRTC
         media port when `webrtc` is set.
-        
+
         While the listener serves, the native crates' log records at `log_level` and above go
         to `log` too, until `stop`.
         """
@@ -506,12 +574,14 @@ class NativeServer:
         bound on `https_port`, except `/ca.crt`, which it serves in place.
         """
     @staticmethod
-    def certificate_status(config: ServerConfig) -> tuple[int | None, str | None, str | None] | None:
+    def certificate_status(
+        config: ServerConfig,
+    ) -> tuple[int | None, str | None, str | None] | None:
         r"""
         Read the HTTPS certificate the way the listener does, without writing anything, and
         answer when it expires, in seconds since the Unix epoch, what startup does to a
         managed one, and the warning a managed one's authority draws close to expiry.
-        
+
         The expiry is `None` when startup issues the first managed certificate, the plan is
         `None` when startup keeps the current one, and the warning is `None` while the
         authority has more than 30 days left. Answers `None` when no HTTPS listener is
@@ -519,7 +589,9 @@ class NativeServer:
         cannot be read or the authority cannot sign.
         """
     @staticmethod
-    def cli(host: Any, config: ServerConfig, token: str, records: Store | None = None) -> NativeServer:
+    def cli(
+        host: Any, config: ServerConfig, token: str, records: Store | None = None
+    ) -> NativeServer:
         r"""
         Bind the CLI control application on an ephemeral loopback port.
         """
@@ -530,7 +602,7 @@ class NativeServer:
     def stop(self, grace: float = 5.0) -> None:
         r"""
         Stop the server, letting in-flight requests finish within the grace period.
-        
+
         The native crates' records stop reaching the engine's log here, while its event loop
         still runs, once no other listener carries them.
         """
@@ -539,7 +611,7 @@ class NativeServer:
 class PackingProgram:
     r"""
     A compiled binary packing program.
-    
+
     Built by `ceres.data.binary` from a packing schema tree and executed natively, packing a
     whole value into one buffer and unpacking a whole buffer into one value tree per call.
     Models unpack to plain dictionaries, validation and model construction stay with the
@@ -619,17 +691,30 @@ class PostgresDatabaseConfig:
         r"""
         The backend selector for this configuration.
         """
-    def __new__(cls, *, host: str | None = None, port: int | None = None, database: str | None = None, user: str | None = None, password: str  |  SecretStr | None = None, hooks: DatabaseConfigHooks | dict[str, Any] | None = None, engine: dict[str, Any] | None = None, hashing: BCryptHashingConfig | Argon2HashingConfig | dict[str, Any] | None = None, query: dict[str, str | list[str]] | None = None, backlog: DatabaseBacklogConfig | dict[str, Any] | None = None) -> Self: ...
+    def __new__(
+        cls,
+        *,
+        host: str | None = None,
+        port: int | None = None,
+        database: str | None = None,
+        user: str | None = None,
+        password: str | SecretStr | None = None,
+        hooks: DatabaseConfigHooks | dict[str, Any] | None = None,
+        engine: dict[str, Any] | None = None,
+        hashing: BCryptHashingConfig | Argon2HashingConfig | dict[str, Any] | None = None,
+        query: dict[str, str | list[str]] | None = None,
+        backlog: DatabaseBacklogConfig | dict[str, Any] | None = None,
+    ) -> Self: ...
     def __to_dict__(self) -> dict[str, Any]:
         r"""
         Return the configuration as a plain dictionary of JSON-compatible values.
-        
+
         Called through `ceres.data.to_dict` rather than directly.
         """
     def __replace__(self, **changes: Any) -> Self:
         r"""
         Return a copy of this configuration with the given fields replaced.
-        
+
         Called through `copy.replace` and `ceres.data.replace` rather than
         directly. The replacement is built through the constructor, so a change
         that does not validate is refused here rather than later.
@@ -638,7 +723,7 @@ class PostgresDatabaseConfig:
     def __json_schema__() -> dict[str, Any]:
         r"""
         Return the JSON Schema describing this configuration section.
-        
+
         Called through `ceres.data.to_json_schema` rather than directly.
         """
     def __eq__(self, other: Any) -> bool: ...
@@ -659,7 +744,9 @@ class RecordBacklog:
         r"""
         The backlog's size.
         """
-    def __new__(cls, memory: int, limit: int, directory: str | PathLike[str] | Path | None = None) -> Self:
+    def __new__(
+        cls, memory: int, limit: int, directory: str | PathLike[str] | Path | None = None
+    ) -> Self:
         r"""
         Open a backlog bounded by `memory` and `limit` bytes, spooling into `directory`, which
         may hold files an earlier process left. Without a directory it holds everything in
@@ -672,14 +759,16 @@ class RecordBacklog:
     def push(self, groups: list[tuple[RecordTable, list[Any]]]) -> RecordBacklogPush:
         r"""
         Hold groups of record entities behind everything already held.
-        
+
         Each group pairs a record table with the entities for it. Raises `ValueError` when an
         entity cannot extract natively, before anything is held.
         """
-    def drain(self, writer: RecordWriter) -> Awaitable[list[tuple[RecordTable, str, datetime, uuid.UUID]] | None]:
+    def drain(
+        self, writer: RecordWriter
+    ) -> Awaitable[list[tuple[RecordTable, str, datetime, UUID]] | None]:
         r"""
         Write the oldest held records through `writer`, as an awaitable.
-        
+
         Answers the table, address, timestamp and ID of each record written, or `None` when the
         backlog held nothing. Raises `ValueError` when the database refuses the write, keeping
         the records, and `OSError` when the spool cannot be read.
@@ -687,7 +776,7 @@ class RecordBacklog:
     def persist(self) -> None:
         r"""
         Move the records held in memory to the spool so a later process writes them.
-        
+
         Raises `OSError` when the spool cannot be written, keeping what did not move.
         """
     def take_skipped(self) -> list[tuple[Path, str]]:
@@ -751,7 +840,7 @@ class RecordBacklogStatus:
 class RecordBatch:
     r"""
     A batch of records held natively, parsed from database rows.
-    
+
     Built through `parse` from the raw row mappings a query produces, and serialized with
     `to_json` as the API's wire format for a record listing.
     """
@@ -759,7 +848,7 @@ class RecordBatch:
     def parse(table: RecordTable, rows: Sequence[Any]) -> RecordBatch:
         r"""
         Parse database row mappings into a native batch.
-        
+
         Row values arrive through the database layer's column mappers so they are trusted
         rather than revalidated here.
         """
@@ -767,7 +856,7 @@ class RecordBatch:
     def record_to_json(table: RecordTable, record: Any) -> bytes:
         r"""
         Serialize one live record entity as JSON in the API's wire format.
-        
+
         Reads the entity object's attributes rather than row values so streamed records
         serialize natively too. Raises `ValueError` for payload values richer than JSON,
         which the caller serializes through Pydantic instead.
@@ -781,7 +870,7 @@ class RecordBatch:
 class RecordWriter:
     r"""
     A natively-connected writer for record entities.
-    
+
     Entities extract into native records synchronously, then a whole flush upserts in one
     transaction on the writer's own pool. Built from the same resolved connection the
     stores open from so it cannot connect differently than the query layer.
@@ -794,7 +883,7 @@ class RecordWriter:
     def write(self, groups: list[tuple[RecordTable, list[Any]]]) -> Any:
         r"""
         Upsert groups of record entities atomically, as an awaitable.
-        
+
         Each group pairs a record table with the entities to write there. Raises
         `ValueError` when an entity cannot extract natively, before anything writes.
         """
@@ -807,7 +896,7 @@ class RowChunks:
     def next(self) -> Any:
         r"""
         The next chunk of column mappings, `None` once the query is spent.
-        
+
         Waiting for a chunk blocks a thread of its own rather than the event loop so a
         slow query leaves the caller's asyncio loop free.
         """
@@ -847,14 +936,24 @@ class RtspNotice:
 class RtspStream:
     r"""
     An RTSP source remuxed into a fragmented MP4 stream.
-    
+
     Streams of one source with the same `transport`, `copy`, and `stall_timeout` share its
     connection, so a source allowing few sessions serves any number of them.
     """
-    def __new__(cls, url: str, *, copy: bool, transport: str, fragment_duration: float, dash: bool, reconnect: bool, stall_timeout: float | None) -> Self:
+    def __new__(
+        cls,
+        url: str,
+        *,
+        copy: bool,
+        transport: str,
+        fragment_duration: float,
+        dash: bool,
+        reconnect: bool,
+        stall_timeout: float | None,
+    ) -> Self:
         r"""
         Connects to `url` and starts remuxing, reconnecting a lost source when `reconnect`.
-        
+
         Without `copy` the video is re-encoded as H.264. `transport` is `"tcp"` or `"udp"`.
         Durations are in seconds, and a `stall_timeout` of `None` waits on a silent source
         forever.
@@ -863,7 +962,7 @@ class RtspStream:
         r"""
         The next chunk of the MP4 stream as `bytes`, or an `RtspNotice`, `None` once the stream
         ends.
-        
+
         Waiting blocks a thread of its own so a quiet source leaves the event loop free.
         """
     def close(self) -> None:
@@ -910,17 +1009,26 @@ class SQLiteDatabaseConfig:
         r"""
         The backend selector for this configuration.
         """
-    def __new__(cls, *, path: str | PathLike[str] | Path | None = None, hooks: DatabaseConfigHooks | dict[str, Any] | None = None, engine: dict[str, Any] | None = None, hashing: BCryptHashingConfig | Argon2HashingConfig | dict[str, Any] | None = None, query: dict[str, str | list[str]] | None = None, backlog: DatabaseBacklogConfig | dict[str, Any] | None = None) -> Self: ...
+    def __new__(
+        cls,
+        *,
+        path: str | PathLike[str] | Path | None = None,
+        hooks: DatabaseConfigHooks | dict[str, Any] | None = None,
+        engine: dict[str, Any] | None = None,
+        hashing: BCryptHashingConfig | Argon2HashingConfig | dict[str, Any] | None = None,
+        query: dict[str, str | list[str]] | None = None,
+        backlog: DatabaseBacklogConfig | dict[str, Any] | None = None,
+    ) -> Self: ...
     def __to_dict__(self) -> dict[str, Any]:
         r"""
         Return the configuration as a plain dictionary of JSON-compatible values.
-        
+
         Called through `ceres.data.to_dict` rather than directly.
         """
     def __replace__(self, **changes: Any) -> Self:
         r"""
         Return a copy of this configuration with the given fields replaced.
-        
+
         Called through `copy.replace` and `ceres.data.replace` rather than
         directly. The replacement is built through the constructor, so a change
         that does not validate is refused here rather than later.
@@ -929,7 +1037,7 @@ class SQLiteDatabaseConfig:
     def __json_schema__() -> dict[str, Any]:
         r"""
         Return the JSON Schema describing this configuration section.
-        
+
         Called through `ceres.data.to_json_schema` rather than directly.
         """
     def __eq__(self, other: Any) -> bool: ...
@@ -945,17 +1053,17 @@ class SchedulingConfig:
         How late a scheduled run may start, unset for however late. A later run is skipped,
         and runs missed together start once.
         """
-    def __new__(cls, *, grace: timedelta  |  int  |  float  |  str | None = None) -> Self: ...
+    def __new__(cls, *, grace: timedelta | int | float | str | None = None) -> Self: ...
     def __to_dict__(self) -> dict[str, Any]:
         r"""
         Return the configuration as a plain dictionary of JSON-compatible values.
-        
+
         Called through `ceres.data.to_dict` rather than directly.
         """
     def __replace__(self, **changes: Any) -> Self:
         r"""
         Return a copy of this configuration with the given fields replaced.
-        
+
         Called through `copy.replace` and `ceres.data.replace` rather than
         directly. The replacement is built through the constructor, so a change
         that does not validate is refused here rather than later.
@@ -964,7 +1072,7 @@ class SchedulingConfig:
     def __json_schema__() -> dict[str, Any]:
         r"""
         Return the JSON Schema describing this configuration section.
-        
+
         Called through `ceres.data.to_json_schema` rather than directly.
         """
     def __eq__(self, other: Any) -> bool: ...
@@ -989,17 +1097,23 @@ class ServerAuthenticationConfig:
         r"""
         Whether an administrator may take on another user's identity without their password.
         """
-    def __new__(cls, *, secret: str | None = None, duration: timedelta  |  int  |  float  |  str | None = None, allow_impersonate: bool | None = None) -> Self: ...
+    def __new__(
+        cls,
+        *,
+        secret: str | None = None,
+        duration: timedelta | int | float | str | None = None,
+        allow_impersonate: bool | None = None,
+    ) -> Self: ...
     def __to_dict__(self) -> dict[str, Any]:
         r"""
         Return the configuration as a plain dictionary of JSON-compatible values.
-        
+
         Called through `ceres.data.to_dict` rather than directly.
         """
     def __replace__(self, **changes: Any) -> Self:
         r"""
         Return a copy of this configuration with the given fields replaced.
-        
+
         Called through `copy.replace` and `ceres.data.replace` rather than
         directly. The replacement is built through the constructor, so a change
         that does not validate is refused here rather than later.
@@ -1008,7 +1122,7 @@ class ServerAuthenticationConfig:
     def __json_schema__() -> dict[str, Any]:
         r"""
         Return the JSON Schema describing this configuration section.
-        
+
         Called through `ceres.data.to_json_schema` rather than directly.
         """
     def __eq__(self, other: Any) -> bool: ...
@@ -1058,17 +1172,28 @@ class ServerCORSConfig:
         r"""
         How long preflight responses may be cached, in seconds.
         """
-    def __new__(cls, *, enabled: bool | None = None, allow_origins: str | list[str] | None = None, allow_origin_regex: str | None = None, allow_methods: str | list[str] | None = None, allow_headers: str | list[str] | None = None, allow_credentials: bool | None = None, expose_headers: str | list[str] | None = None, max_age: int | None = None) -> Self: ...
+    def __new__(
+        cls,
+        *,
+        enabled: bool | None = None,
+        allow_origins: str | list[str] | None = None,
+        allow_origin_regex: str | None = None,
+        allow_methods: str | list[str] | None = None,
+        allow_headers: str | list[str] | None = None,
+        allow_credentials: bool | None = None,
+        expose_headers: str | list[str] | None = None,
+        max_age: int | None = None,
+    ) -> Self: ...
     def __to_dict__(self) -> dict[str, Any]:
         r"""
         Return the configuration as a plain dictionary of JSON-compatible values.
-        
+
         Called through `ceres.data.to_dict` rather than directly.
         """
     def __replace__(self, **changes: Any) -> Self:
         r"""
         Return a copy of this configuration with the given fields replaced.
-        
+
         Called through `copy.replace` and `ceres.data.replace` rather than
         directly. The replacement is built through the constructor, so a change
         that does not validate is refused here rather than later.
@@ -1077,7 +1202,7 @@ class ServerCORSConfig:
     def __json_schema__() -> dict[str, Any]:
         r"""
         Return the JSON Schema describing this configuration section.
-        
+
         Called through `ceres.data.to_json_schema` rather than directly.
         """
     def __eq__(self, other: Any) -> bool: ...
@@ -1127,17 +1252,28 @@ class ServerCompressionConfig:
         r"""
         Gzip compression level.
         """
-    def __new__(cls, *, enabled: bool | None = None, min_size: int | str | None = None, zstd: bool | None = None, zstd_level: int | None = None, brotli: bool | None = None, brotli_quality: int | None = None, gzip: bool | None = None, gzip_level: int | None = None) -> Self: ...
+    def __new__(
+        cls,
+        *,
+        enabled: bool | None = None,
+        min_size: int | str | None = None,
+        zstd: bool | None = None,
+        zstd_level: int | None = None,
+        brotli: bool | None = None,
+        brotli_quality: int | None = None,
+        gzip: bool | None = None,
+        gzip_level: int | None = None,
+    ) -> Self: ...
     def __to_dict__(self) -> dict[str, Any]:
         r"""
         Return the configuration as a plain dictionary of JSON-compatible values.
-        
+
         Called through `ceres.data.to_dict` rather than directly.
         """
     def __replace__(self, **changes: Any) -> Self:
         r"""
         Return a copy of this configuration with the given fields replaced.
-        
+
         Called through `copy.replace` and `ceres.data.replace` rather than
         directly. The replacement is built through the constructor, so a change
         that does not validate is refused here rather than later.
@@ -1146,7 +1282,7 @@ class ServerCompressionConfig:
     def __json_schema__() -> dict[str, Any]:
         r"""
         Return the JSON Schema describing this configuration section.
-        
+
         Called through `ceres.data.to_json_schema` rather than directly.
         """
     def __eq__(self, other: Any) -> bool: ...
@@ -1197,17 +1333,28 @@ class ServerConfig:
         r"""
         What the console's file browser serves.
         """
-    def __new__(cls, *, bind: str | None = None, https: ServerHTTPSConfig | dict[str, Any] | None = None, http: ServerHTTPConfig | dict[str, Any] | None = None, authentication: ServerAuthenticationConfig | dict[str, Any] | None = None, cors: ServerCORSConfig | dict[str, Any] | None = None, compression: ServerCompressionConfig | dict[str, Any] | None = None, webrtc: ServerWebRTCConfig | dict[str, Any] | None = None, files: ServerFilesConfig | dict[str, Any] | None = None) -> Self: ...
+    def __new__(
+        cls,
+        *,
+        bind: str | None = None,
+        https: ServerHTTPSConfig | dict[str, Any] | None = None,
+        http: ServerHTTPConfig | dict[str, Any] | None = None,
+        authentication: ServerAuthenticationConfig | dict[str, Any] | None = None,
+        cors: ServerCORSConfig | dict[str, Any] | None = None,
+        compression: ServerCompressionConfig | dict[str, Any] | None = None,
+        webrtc: ServerWebRTCConfig | dict[str, Any] | None = None,
+        files: ServerFilesConfig | dict[str, Any] | None = None,
+    ) -> Self: ...
     def __to_dict__(self) -> dict[str, Any]:
         r"""
         Return the configuration as a plain dictionary of JSON-compatible values.
-        
+
         Called through `ceres.data.to_dict` rather than directly.
         """
     def __replace__(self, **changes: Any) -> Self:
         r"""
         Return a copy of this configuration with the given fields replaced.
-        
+
         Called through `copy.replace` and `ceres.data.replace` rather than
         directly. The replacement is built through the constructor, so a change
         that does not validate is refused here rather than later.
@@ -1216,7 +1363,7 @@ class ServerConfig:
     def __json_schema__() -> dict[str, Any]:
         r"""
         Return the JSON Schema describing this configuration section.
-        
+
         Called through `ceres.data.to_json_schema` rather than directly.
         """
     def __eq__(self, other: Any) -> bool: ...
@@ -1253,17 +1400,25 @@ class ServerFilesConfig:
         r"""
         Whether the console may show where an entry lives on the server.
         """
-    def __new__(cls, *, mounts: dict[str, Any] | None = None, exclude: Sequence[str] | None = None, max_upload: int | str | None = None, access: str | None = None, reveal_paths: bool | None = None) -> Self: ...
+    def __new__(
+        cls,
+        *,
+        mounts: dict[str, Any] | None = None,
+        exclude: Sequence[str] | None = None,
+        max_upload: int | str | None = None,
+        access: str | None = None,
+        reveal_paths: bool | None = None,
+    ) -> Self: ...
     def __to_dict__(self) -> dict[str, Any]:
         r"""
         Return the configuration as a plain dictionary of JSON-compatible values.
-        
+
         Called through `ceres.data.to_dict` rather than directly.
         """
     def __replace__(self, **changes: Any) -> Self:
         r"""
         Return a copy of this configuration with the given fields replaced.
-        
+
         Called through `copy.replace` and `ceres.data.replace` rather than
         directly. The replacement is built through the constructor, so a change
         that does not validate is refused here rather than later.
@@ -1272,7 +1427,7 @@ class ServerFilesConfig:
     def __json_schema__() -> dict[str, Any]:
         r"""
         Return the JSON Schema describing this configuration section.
-        
+
         Called through `ceres.data.to_json_schema` rather than directly.
         """
     def __eq__(self, other: Any) -> bool: ...
@@ -1297,13 +1452,13 @@ class ServerHTTPConfig:
     def __to_dict__(self) -> dict[str, Any]:
         r"""
         Return the configuration as a plain dictionary of JSON-compatible values.
-        
+
         Called through `ceres.data.to_dict` rather than directly.
         """
     def __replace__(self, **changes: Any) -> Self:
         r"""
         Return a copy of this configuration with the given fields replaced.
-        
+
         Called through `copy.replace` and `ceres.data.replace` rather than
         directly. The replacement is built through the constructor, so a change
         that does not validate is refused here rather than later.
@@ -1312,7 +1467,7 @@ class ServerHTTPConfig:
     def __json_schema__() -> dict[str, Any]:
         r"""
         Return the JSON Schema describing this configuration section.
-        
+
         Called through `ceres.data.to_json_schema` rather than directly.
         """
     def __eq__(self, other: Any) -> bool: ...
@@ -1338,17 +1493,23 @@ class ServerHTTPSConfig:
         r"""
         Lowest TLS version offered, `"1.2"` or `"1.3"`.
         """
-    def __new__(cls, *, port: int | None = None, certificate: str | dict[str, Any] | None = None, min_version: str | None = None) -> Self: ...
+    def __new__(
+        cls,
+        *,
+        port: int | None = None,
+        certificate: str | dict[str, Any] | None = None,
+        min_version: str | None = None,
+    ) -> Self: ...
     def __to_dict__(self) -> dict[str, Any]:
         r"""
         Return the configuration as a plain dictionary of JSON-compatible values.
-        
+
         Called through `ceres.data.to_dict` rather than directly.
         """
     def __replace__(self, **changes: Any) -> Self:
         r"""
         Return a copy of this configuration with the given fields replaced.
-        
+
         Called through `copy.replace` and `ceres.data.replace` rather than
         directly. The replacement is built through the constructor, so a change
         that does not validate is refused here rather than later.
@@ -1357,7 +1518,7 @@ class ServerHTTPSConfig:
     def __json_schema__() -> dict[str, Any]:
         r"""
         Return the JSON Schema describing this configuration section.
-        
+
         Called through `ceres.data.to_json_schema` rather than directly.
         """
     def __eq__(self, other: Any) -> bool: ...
@@ -1390,17 +1551,24 @@ class ServerWebRTCConfig:
         r"""
         How long a session waits for its browser to connect before giving up its slot.
         """
-    def __new__(cls, *, port: int | None = None, hosts: list[str] | None = None, max_sessions: int | None = None, no_ice_timeout: timedelta  |  int  |  float  |  str | None = None) -> Self: ...
+    def __new__(
+        cls,
+        *,
+        port: int | None = None,
+        hosts: list[str] | None = None,
+        max_sessions: int | None = None,
+        no_ice_timeout: timedelta | int | float | str | None = None,
+    ) -> Self: ...
     def __to_dict__(self) -> dict[str, Any]:
         r"""
         Return the configuration as a plain dictionary of JSON-compatible values.
-        
+
         Called through `ceres.data.to_dict` rather than directly.
         """
     def __replace__(self, **changes: Any) -> Self:
         r"""
         Return a copy of this configuration with the given fields replaced.
-        
+
         Called through `copy.replace` and `ceres.data.replace` rather than
         directly. The replacement is built through the constructor, so a change
         that does not validate is refused here rather than later.
@@ -1409,7 +1577,7 @@ class ServerWebRTCConfig:
     def __json_schema__() -> dict[str, Any]:
         r"""
         Return the JSON Schema describing this configuration section.
-        
+
         Called through `ceres.data.to_json_schema` rather than directly.
         """
     def __eq__(self, other: Any) -> bool: ...
@@ -1439,17 +1607,24 @@ class ServiceConfig:
         r"""
         Optional path to redirect standard error to.
         """
-    def __new__(cls, *, name: str | None = None, user: str | None = None, stdout: str | PathLike[str] | Path | None = None, stderr: str | PathLike[str] | Path | None = None) -> Self: ...
+    def __new__(
+        cls,
+        *,
+        name: str | None = None,
+        user: str | None = None,
+        stdout: str | PathLike[str] | Path | None = None,
+        stderr: str | PathLike[str] | Path | None = None,
+    ) -> Self: ...
     def __to_dict__(self) -> dict[str, Any]:
         r"""
         Return the configuration as a plain dictionary of JSON-compatible values.
-        
+
         Called through `ceres.data.to_dict` rather than directly.
         """
     def __replace__(self, **changes: Any) -> Self:
         r"""
         Return a copy of this configuration with the given fields replaced.
-        
+
         Called through `copy.replace` and `ceres.data.replace` rather than
         directly. The replacement is built through the constructor, so a change
         that does not validate is refused here rather than later.
@@ -1458,7 +1633,7 @@ class ServiceConfig:
     def __json_schema__() -> dict[str, Any]:
         r"""
         Return the JSON Schema describing this configuration section.
-        
+
         Called through `ceres.data.to_json_schema` rather than directly.
         """
     def __eq__(self, other: Any) -> bool: ...
@@ -1472,7 +1647,7 @@ class Store:
     def initialized(self) -> Any:
         r"""
         Check whether the schema has been created in the database, as an awaitable.
-        
+
         The question is whether any table the schema owns is there, not whether the
         database holds a table at all, so a table a configuration's `init` hook created
         never makes an empty database look bootstrapped.
@@ -1480,14 +1655,14 @@ class Store:
     def applied_migration_ids(self) -> Any:
         r"""
         The IDs of every migration recorded as applied, ascending, as an awaitable.
-        
+
         Creates the bookkeeping table first so an empty database answers with an empty
         list rather than an error.
         """
     def migrate(self, migrations: Sequence[Migration], reporter: Any | None = None) -> Any:
         r"""
         Apply every pending migration in order, as an awaitable list of applied IDs.
-        
+
         Each migration's script and the record that it ran go over as one batch so a
         migration cannot land without being recorded and then run twice. `reporter` is
         told which migration is starting and when it finished, for a caller showing
@@ -1496,7 +1671,7 @@ class Store:
     def __new__(cls, connection: Connection, writable: bool = True) -> Self:
         r"""
         Open the store a connection describes.
-        
+
         A writable store runs the connection's `init` statements because it is the
         connection a database opens for itself. A read-only store serves queries on a
         pool of its own and never runs them.
@@ -1504,7 +1679,7 @@ class Store:
     def fetch_sql(self, table: RecordTable, sql: str, parameters: list[Any]) -> Any:
         r"""
         Execute a compiled record query, as an awaitable `RecordBatch`.
-        
+
         The statement text and parameters come from the query layer's own compiler so any
         filter it can express runs natively with identical semantics. Rows go from the
         driver to JSON without any Python entity objects in between.
@@ -1512,7 +1687,7 @@ class Store:
     def fetch(self, sql: str, parameters: list[Any], table: str | None = None) -> Any:
         r"""
         Execute a statement that returns rows, as an awaitable list of column mappings.
-        
+
         `table` names the table the rows come from, which says whether a column
         of text holds a UUID, a timestamp, or a name. A statement belonging to no table,
         as a migration runs, passes `None` and reads values as stored.
@@ -1520,7 +1695,7 @@ class Store:
     def stream(self, sql: str, parameters: list[Any], table: str | None = None) -> RowChunks:
         r"""
         Execute a statement that returns rows, as chunks read as they arrive.
-        
+
         The chunked twin of `fetch`. Rows reach the caller as they arrive so a query
         over a large table costs one chunk of memory rather than the whole result.
         """
@@ -1579,17 +1754,27 @@ class TursoDatabaseConfig(SQLiteDatabaseConfig):
         r"""
         The backend selector for this configuration.
         """
-    def __new__(cls, *, path: str | PathLike[str] | Path | None = None, mvcc: bool | None = None, hooks: DatabaseConfigHooks | dict[str, Any] | None = None, engine: dict[str, Any] | None = None, hashing: BCryptHashingConfig | Argon2HashingConfig | dict[str, Any] | None = None, query: dict[str, str | list[str]] | None = None, backlog: DatabaseBacklogConfig | dict[str, Any] | None = None) -> Self: ...
+    def __new__(
+        cls,
+        *,
+        path: str | PathLike[str] | Path | None = None,
+        mvcc: bool | None = None,
+        hooks: DatabaseConfigHooks | dict[str, Any] | None = None,
+        engine: dict[str, Any] | None = None,
+        hashing: BCryptHashingConfig | Argon2HashingConfig | dict[str, Any] | None = None,
+        query: dict[str, str | list[str]] | None = None,
+        backlog: DatabaseBacklogConfig | dict[str, Any] | None = None,
+    ) -> Self: ...
     def __to_dict__(self) -> dict[str, Any]:
         r"""
         Return the configuration as a plain dictionary of JSON-compatible values.
-        
+
         Called through `ceres.data.to_dict` rather than directly.
         """
     def __replace__(self, **changes: Any) -> Self:
         r"""
         Return a copy of this configuration with the given fields replaced.
-        
+
         Called through `copy.replace` and `ceres.data.replace` rather than
         directly. The replacement is built through the constructor, so a change
         that does not validate is refused here rather than later.
@@ -1598,7 +1783,7 @@ class TursoDatabaseConfig(SQLiteDatabaseConfig):
     def __json_schema__() -> dict[str, Any]:
         r"""
         Return the JSON Schema describing this configuration section.
-        
+
         Called through `ceres.data.to_json_schema` rather than directly.
         """
     def __eq__(self, other: Any) -> bool: ...
@@ -1609,6 +1794,7 @@ class EntityTable(Enum):
     r"""
     One of the non-record entity tables the entity commands manage.
     """
+
     USERS = ...
     VARIABLES = ...
     SETTINGS = ...
@@ -1624,6 +1810,7 @@ class RecordTable(Enum):
     r"""
     One of the record tables, the selector native record operations dispatch on.
     """
+
     MESSAGES = ...
     PARTICLES = ...
     ALERTS = ...
@@ -1637,22 +1824,29 @@ def destructive_migration_warning(name: str) -> str | None:
 def entity_filter_keys(table: EntityTable) -> tuple[list[str], list[str]]:
     r"""
     The native filter subset's key classification for one non-record entity table.
-    
+
     Answers `(supported, delegated)` like the record classification, and the same test
     holds their union to exactly the fields the Python filter models declare.
     """
 
-def hash_argon2(password: str, time_cost: int, memory_cost: int, parallelism: int, hash_length: int, salt_length: int) -> str | None:
+def hash_argon2(
+    password: str,
+    time_cost: int,
+    memory_cost: int,
+    parallelism: int,
+    hash_length: int,
+    salt_length: int,
+) -> str | None:
     r"""
     Hash a password with the given Argon2id parameters, `None` when they are out of range.
-    
+
     A value that already reads as a stored hash passes through, which is the user
     manager's own rule.
-    
+
     This is the one Argon2 implementation the system has. The Python side calls it rather
     than carrying a second one so a hash written by a native command and a hash written
     through the entity manager cannot drift apart.
-    
+
     The interpreter lock is released for the duration since Argon2 takes tens of
     milliseconds and holding the lock would stall every other Python thread.
     """
@@ -1660,19 +1854,21 @@ def hash_argon2(password: str, time_cost: int, memory_cost: int, parallelism: in
 def hash_bcrypt(password: str, rounds: int) -> str | None:
     r"""
     Hash a password with bcrypt at the given cost, `None` when the cost is out of range.
-    
+
     The other half of the one hashing implementation, for a database configured to use
     bcrypt rather than the default. Releases the interpreter lock like the Argon2 pair.
     """
 
-def insert_compiled(table: str, dialect: str, values: str, upsert: bool = False) -> tuple[str, list[Any]]:
+def insert_compiled(
+    table: str, dialect: str, values: str, upsert: bool = False
+) -> tuple[str, list[Any]]:
     r"""
     Compile one row's insert to SQL and its parameters for a dialect.
-    
+
     This takes a table rather than a filter because an insert names the row it writes
     instead of narrowing to rows that already exist. `values` is the serialized JSON object
     of column values, and each one encodes into the form its column stores.
-    
+
     `upsert` decides what a collision on the primary key does. Left off, the collision
     reaches the caller, which turns a duplicate into the error naming the column it
     collided on. Turned on, every column outside the key takes the new row's value.
@@ -1681,7 +1877,7 @@ def insert_compiled(table: str, dialect: str, values: str, upsert: bool = False)
 def migration_ddl(dialect: str, migrations: Sequence[Migration]) -> list[str]:
     r"""
     Every script that creates the schema for `dialect`, in the order they run.
-    
+
     The bookkeeping table's DDL comes first since it is what records the rest as they are
     applied, and a migration with no script for the dialect contributes nothing.
     """
@@ -1695,7 +1891,7 @@ def normalize_email(value: str) -> str | None:
     r"""
     Normalize an email address the way a native user write stores it, `None` for one
     outside the subset the native path understands.
-    
+
     Exposed so the parity suite can hold the native subset against `email_validator`
     itself, which is the direction that matters. An address this accepts and that library
     rejects would be a row written natively that Python would have refused.
@@ -1709,7 +1905,7 @@ def openapi_schema(version: str) -> str:
 def record_filter_keys(table: RecordTable) -> tuple[list[str], list[str]]:
     r"""
     The native filter subset's key classification for one record table.
-    
+
     Answers `(supported, delegated)`, and the classification test holds their union to
     exactly the fields the Python filter models declare.
     """
@@ -1717,7 +1913,7 @@ def record_filter_keys(table: RecordTable) -> tuple[list[str], list[str]]:
 def special_use_domains() -> list[str]:
     r"""
     The reserved domain names the native email subset refuses.
-    
+
     Exposed so the parity suite can hold it against the validator library's own list. A
     name added there and not here would be an address written natively that Python
     refuses.
@@ -1726,13 +1922,13 @@ def special_use_domains() -> list[str]:
 def stored_columns() -> list[tuple[str, list[tuple[str, str]]]]:
     r"""
     Every column the native layer reads and writes, by table.
-    
+
     Each entry pairs a table name with its columns, and each column its name and the
     family that decides how it decodes. This is the contract between the entity structs
     and the schema the migrations create, and a column named here that the migrations do
     not create is a decode failure on a live query, which the drift test exists to find
     first.
-    
+
     The order is load bearing. A table appears before anything holding a foreign key to
     it, which lets a caller empty the schema by deleting in reverse.
     """
@@ -1740,7 +1936,7 @@ def stored_columns() -> list[tuple[str, list[tuple[str, str]]]]:
 def verify_argon2(password: str, hash: str) -> bool | None:
     r"""
     Whether a password matches a stored Argon2 hash, `None` for any other algorithm.
-    
+
     The parameters come out of the encoded hash so a stored one still verifies after the
     configuration's parameters change. Releases the interpreter lock like `hash_argon2`,
     and for the same reason, verifying costs what hashing costs.
@@ -1754,9 +1950,8 @@ def verify_bcrypt(password: str, hash: str) -> bool | None:
 def verify_password(password: str, hash: str) -> bool:
     r"""
     Whether a password matches a stored hash of either algorithm.
-    
+
     The algorithm is read off the hash itself rather than taken from a configuration,
     which lets a database keep verifying rows written before its hashing was
     changed. A value that reads as neither algorithm's hash matches nothing.
     """
-
