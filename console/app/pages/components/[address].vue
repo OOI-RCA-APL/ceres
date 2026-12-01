@@ -282,17 +282,6 @@ const insertDrag = $computed(() => hostRef?.workspace?.startInsertDrag)
     <template #header-append>
       <c-status-badge v-if="component" :address class="ml-2" :scale="0.65" />
       <div class="flex-1" />
-      <c-button
-        v-if="component != null && hostRef?.activeWorkspaceId != null"
-        :aria-pressed="persisted.details"
-        class="mr-2"
-        :color="persisted.details ? 'primary' : 'neutral'"
-        :icon="icons.overview"
-        label="Details"
-        size="xs"
-        :variant="persisted.details ? 'soft' : 'ghost'"
-        @click="persisted.details = !persisted.details"
-      />
       <c-tooltip
         v-if="effectiveAccess != null"
         :text="`You have permissions to ${effectiveAccess} this component.`"

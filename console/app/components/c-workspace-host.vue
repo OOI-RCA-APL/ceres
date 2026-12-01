@@ -308,6 +308,17 @@ defineExpose({
             @select-overview="showOverview"
             @share="(ids: string[]) => emit('share', ids)"
           />
+          <c-button
+            v-if="hasInspector && activeWorkspaceId != null"
+            :aria-pressed="inspectorOpen"
+            class="mr-2 flex-none"
+            :color="inspectorOpen ? 'primary' : 'neutral'"
+            :icon="icons.overview"
+            label="Details"
+            size="xs"
+            :variant="inspectorOpen ? 'soft' : 'ghost'"
+            @click="inspectorOpen = !inspectorOpen"
+          />
         </div>
         <c-separator />
       </div>
