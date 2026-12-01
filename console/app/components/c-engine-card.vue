@@ -21,9 +21,8 @@ defineExpose({
 
 <!-- A card on the Engine page that shows its figures as a table or a chart. -->
 <template>
-  <section class="border-default overflow-hidden rounded-md border">
-    <div class="flex h-10 items-center gap-2 px-3">
-      <c-text class="flex-1" element="h2" variant="title3">{{ title }}</c-text>
+  <c-section-card :title>
+    <template #actions>
       <c-tabs
         v-model="view"
         color="neutral"
@@ -32,7 +31,7 @@ defineExpose({
         size="xs"
         variant="pill"
       />
-    </div>
+    </template>
     <!-- Both views stay rendered side by side, so the chart keeps its size and series state while
     the table shows, and the switch slides rather than remounts. -->
     <div class="overflow-hidden">
@@ -48,5 +47,5 @@ defineExpose({
         </div>
       </div>
     </div>
-  </section>
+  </c-section-card>
 </template>

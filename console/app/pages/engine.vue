@@ -6,14 +6,13 @@ import { useEngine } from '@/api/engine'
 import type { EngineDisk } from '@/api/engine-metrics'
 import { useDialogs } from '@/dialogs'
 import icons from '@/icons'
-import { displayDuration, duration, useTime, utc } from '@/time'
-import { formatByteSize, formatNumber } from '@/utilities'
+import { duration, utc } from '@/time'
+import { formatByteSize } from '@/utilities'
 
 definePageMeta({ auth: 'admin' })
 
 const engine = useEngine()
 const dialogs = useDialogs()
-const time = useTime()
 
 const refetchInterval = duration(5, 's').asMilliseconds()
 
@@ -32,52 +31,6 @@ const metricsQuery = useQuery({
 const snapshot = $computed(() => snapshotQuery.data.value ?? null)
 const metrics = $computed(() => snapshot?.metrics ?? null)
 const history = $computed(() => metricsQuery.data.value ?? null)
-const backlog = $computed(() => snapshot?.backlog ?? null)
-
-type EngineFact = { name: string; value: string; error?: boolean }
-
-/** The engine's own state as rows, with the write backlog only while it holds records. */
-const facts = $computed((): EngineFact[] => {
-  if (snapshot == null) {
-    return []
-  }
-
-  const started = snapshot.started == null ? null : utc(snapshot.started)
-  const rows: EngineFact[] = [
-    { name: 'Version', value: snapshot.version },
-    {
-      name: 'Started',
-      value: started == null ? 'Starting' : `${started.format('YYYY-MM-DD HH:mm:ss')} UTC`,
-    },
-    {
-      name: 'Uptime',
-      value: started == null ? '' : displayDuration(time.now.diff(started) / 1000),
-    },
-  ]
-  if (backlog != null && backlog.records > 0) {
-    const held = [
-      `${formatNumber(backlog.records, 0)} records`,
-      `${formatByteSize(backlog.memory_bytes)} in memory`,
-      `${formatByteSize(backlog.spool_bytes)} spooled`,
-    ]
-    rows.push({ name: 'Write Backlog', value: held.join(', ') })
-    const dropped = Object.entries(backlog.dropped)
-    if (dropped.length > 0) {
-      rows.push({
-        name: 'Dropped',
-        value: dropped.map(([name, count]) => `${formatNumber(count, 0)} ${name}`).join(', '),
-        error: true,
-      })
-    }
-  }
-
-  return rows
-})
-
-const factColumns: TableColumn<EngineFact>[] = [
-  { accessorKey: 'name', header: 'Property', meta: { class: { td: 'text-muted w-0' } } },
-  { accessorKey: 'value', header: 'Value' },
-]
 
 function percent(disk: EngineDisk) {
   return disk.total <= 0 ? 0 : (100 * disk.used) / disk.total
@@ -135,24 +88,14 @@ function chartKind(series: (name: string) => boolean) {
       </c-engine-card>
 
       <div class="col-span-12 flex flex-col gap-4 lg:col-span-5">
-        <section class="border-default overflow-hidden rounded-md border">
-          <div class="flex h-10 items-center px-3">
-            <c-text element="h2" variant="title3">Engine</c-text>
-          </div>
-          <c-table :columns="factColumns" :data="facts" :ui="{ thead: 'hidden' }">
-            <template #value-cell="{ row }">
-              <span :class="row.original.error && 'text-error'">{{ row.original.value }}</span>
-            </template>
-          </c-table>
-        </section>
+        <c-section-card title="Engine">
+          <c-engine-facts-table :snapshot />
+        </c-section-card>
 
-        <section class="border-default overflow-hidden rounded-md border">
-          <div class="flex h-10 items-center px-3">
-            <c-text element="h2" variant="title3">Disks</c-text>
-          </div>
+        <c-section-card title="Disks">
           <c-table :columns="diskColumns" :data="metrics?.disks ?? []">
             <template #mount-cell="{ row }">
-              <c-text variant="mono-sm">{{ row.original.mount_point }}</c-text>
+              <c-text variant="mono-md">{{ row.original.mount_point }}</c-text>
             </template>
             <template #used-cell="{ row }">{{ formatByteSize(row.original.used) }}</template>
             <template #total-cell="{ row }">{{ formatByteSize(row.original.total) }}</template>
@@ -164,7 +107,7 @@ function chartKind(series: (name: string) => boolean) {
               />
             </template>
           </c-table>
-        </section>
+        </c-section-card>
       </div>
     </div>
   </c-full-page>

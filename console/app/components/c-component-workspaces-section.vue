@@ -33,8 +33,9 @@ const {
   /** Renders the section as an expansion item like the other detail sections, with the
   `expanded` model carrying its state. */
   collapsible?: boolean
-  /** The heading, which says whose workspaces these are. */
-  title: string
+  /** The heading, which says whose workspaces these are. Left out where a card around the
+  section titles it. */
+  title?: string
 }>()
 
 let expanded = $(defineModel<boolean>('expanded', { default: true }))
@@ -659,7 +660,7 @@ function menuItems(
               :items="menuItems(workspace, group.reorder)"
             >
               <div
-                class="flex cursor-pointer items-center gap-2 py-1 hover:bg-elevated"
+                class="flex cursor-pointer items-center gap-2 py-1 hover:bg-hover"
                 :class="[
                   $style.row,
                   group.reorder.isSwapping && $style.swapping,
@@ -752,7 +753,7 @@ function menuItems(
       </div>
     </div>
     <template v-else>
-      <c-text class="mb-1 block" variant="title3">{{ title }}</c-text>
+      <c-text v-if="title != null" class="mb-1 block" variant="title3">{{ title }}</c-text>
       <reuse-groups />
     </template>
   </div>

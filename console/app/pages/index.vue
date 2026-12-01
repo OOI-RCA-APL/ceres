@@ -1,4 +1,5 @@
 <script lang="ts" setup>
+import type { TableColumn } from '@nuxt/ui'
 import { computed, watch } from 'vue'
 
 import { useAccess } from '@/api/access'
@@ -10,7 +11,7 @@ import CWorkspaceHost from '@/components/c-workspace-host.vue'
 import { useDialogs } from '@/dialogs'
 import icons from '@/icons'
 import { resolveTabs, useTabs } from '@/tabs'
-import { utc } from '@/time'
+import { duration } from '@/time'
 import { inStandardOrder, useWorkspaces, type Workspace } from '@/workspace'
 
 const access = useAccess()
@@ -128,11 +129,12 @@ const listedComponents = $computed(() => {
   )
 })
 
-const runningCount = $computed(
-  () =>
-    engine.components.all.filter((component) => engine.statuses.get(component.address)?.running)
-      .length,
-)
+type HomeComponent = (typeof engine.components.all)[number]
+
+const componentColumns: TableColumn<HomeComponent>[] = [
+  { id: 'address', header: 'Component' },
+  { id: 'status', header: 'Status', meta: { class: { th: 'text-right', td: 'w-0' } } },
+]
 
 const isAdmin = $computed(() => engine.auth.isAdmin)
 
@@ -140,6 +142,7 @@ const snapshotQuery = useQuery({
   queryKey: ['engine'],
   queryFn: () => engine.snapshot(),
   enabled: computed(() => isAdmin),
+  refetchInterval: duration(5, 's').asMilliseconds(),
 })
 
 const snapshot = $computed(() => snapshotQuery.data.value ?? null)
@@ -170,71 +173,65 @@ const snapshot = $computed(() => snapshotQuery.data.value ?? null)
       @share="shareHome"
     >
       <template #overview>
-        <div class="mx-auto flex max-w-[960px] flex-col gap-4 p-4">
-          <section class="flex flex-wrap items-center gap-x-6 gap-y-1">
-            <c-text variant="body2">
-              {{ engine.components.all.length }} components, {{ runningCount }} running
-            </c-text>
-            <div v-if="isAdmin && snapshot != null" class="flex items-center gap-2">
-              <c-text class="text-muted" variant="body2">
-                Engine {{ snapshot.version }}, started
-                {{
-                  snapshot.started == null
-                    ? 'just now'
-                    : utc(snapshot.started).format('YYYY-MM-DD HH:mm')
-                }}
-                UTC
-              </c-text>
-              <c-button
-                :icon="icons.engine"
-                label="Engine"
-                size="xs"
-                to="/engine"
-                variant="ghost"
-              />
-            </div>
-          </section>
-
+        <div class="grid grid-cols-12 items-start gap-4 p-4">
           <!-- The engine root's own workspaces, which are the deployment's rather than any one
           component's. A workspace placed on a component is reached from that component, and
           appears here once it has been opened as a tab. -->
-          <c-component-workspaces-section
-            :can-manage="canManage"
-            :open-ids="homeWorkspaces.map((workspace) => workspace.id)"
-            :placement="placement"
-            title="Workspaces"
-            :workspaces="placedWorkspaces"
-            @close="(id: string) => hostRef?.close(id)"
-            @open="(id: string) => hostRef?.showWorkspace(id)"
-            @open-beside="(afterId: string, id: string) => hostRef?.openBeside(afterId, id)"
-            @share="shareHome"
-          />
-
-          <section>
-            <div class="mb-1 flex items-center gap-2">
-              <c-text class="grow" variant="th">Components</c-text>
-              <c-input
-                v-model="componentFilter"
-                aria-label="Search Components"
-                :icon="icons.search"
-                placeholder="Search"
-                size="xs"
+          <c-section-card class="col-span-12 lg:col-span-7" title="Workspaces">
+            <div class="px-2 pb-2">
+              <c-component-workspaces-section
+                :can-manage="canManage"
+                :open-ids="homeWorkspaces.map((workspace) => workspace.id)"
+                :placement="placement"
+                :workspaces="placedWorkspaces"
+                @close="(id: string) => hostRef?.close(id)"
+                @open="(id: string) => hostRef?.showWorkspace(id)"
+                @open-beside="(afterId: string, id: string) => hostRef?.openBeside(afterId, id)"
+                @share="shareHome"
               />
             </div>
-            <c-text v-if="listedComponents.length === 0" class="px-3" variant="description">
-              No components match.
-            </c-text>
-            <c-list>
-              <c-list-item
-                v-for="component in listedComponents"
-                :key="component.address.toString()"
-                :to="`/components/${component.address}`"
+          </c-section-card>
+
+          <div class="col-span-12 flex flex-col gap-4 lg:col-span-5">
+            <c-section-card title="Components">
+              <template #actions>
+                <c-input
+                  v-model="componentFilter"
+                  aria-label="Search Components"
+                  :icon="icons.search"
+                  placeholder="Search"
+                  size="xs"
+                />
+              </template>
+              <c-table
+                :columns="componentColumns"
+                :data="listedComponents"
+                empty="No components match."
               >
-                <c-text class="grow" variant="body3">{{ component.address }}</c-text>
-                <c-status-badge :address="component.address" />
-              </c-list-item>
-            </c-list>
-          </section>
+                <template #address-cell="{ row }">
+                  <nuxt-link class="hover:text-primary" :to="`/components/${row.original.address}`">
+                    <c-text variant="mono-md">{{ row.original.address }}</c-text>
+                  </nuxt-link>
+                </template>
+                <template #status-cell="{ row }">
+                  <c-status-badge :address="row.original.address" />
+                </template>
+              </c-table>
+            </c-section-card>
+
+            <c-section-card v-if="isAdmin" title="Engine">
+              <template #actions>
+                <c-button
+                  :icon="icons.engine"
+                  label="Open"
+                  size="xs"
+                  to="/engine"
+                  variant="ghost"
+                />
+              </template>
+              <c-engine-facts-table :snapshot />
+            </c-section-card>
+          </div>
         </div>
       </template>
     </c-workspace-host>
