@@ -236,10 +236,22 @@ impl Table {
                 .arg(field_positional())
                 .args(row_arguments())
                 .args(self.filter_arguments()),
-            "count" => command
-                .about(format!("Count {plural}."))
-                .arg(output())
-                .args(self.filter_arguments()),
+            "count" => {
+                let command = command
+                    .about(format!("Count {plural}."))
+                    .arg(output())
+                    .args(self.filter_arguments());
+                match self {
+                    Self::Record(_) => command.arg(
+                        Arg::new("every")
+                            .long("every")
+                            .value_name("SPAN")
+                            .value_parser(["hour", "day", "month"])
+                            .help("Count per hour, day or month in UTC rather than in total."),
+                    ),
+                    Self::Entity(_) => command,
+                }
+            }
             "any" => command
                 .about(format!(
                     "Check whether any {plural} match, reporting through the exit status."
@@ -404,10 +416,17 @@ impl Table {
                 format!("ceres {plural} follow"),
                 format!("ceres {plural} follow {filter}"),
             ],
-            "count" => vec![
-                format!("ceres {plural} count"),
-                format!("ceres {plural} count {filter}"),
-            ],
+            "count" => {
+                let mut lines = vec![
+                    format!("ceres {plural} count"),
+                    format!("ceres {plural} count {filter}"),
+                ];
+                if let Self::Record(_) = self {
+                    lines.push(format!("ceres {plural} count --every day"));
+                }
+
+                lines
+            }
             "any" => vec![
                 format!("ceres {plural} any {filter}"),
                 format!("ceres {plural} any {filter} && echo found"),

@@ -10,7 +10,7 @@ use std::fs::File;
 use std::path::Path;
 
 use ceres_database::{Conflict, Credentials, Filter, LoadFormat, RecordStore, RecordTable};
-use ceres_entities::Records;
+use ceres_entities::{RecordCount, RecordCountBucket, Records};
 
 use crate::commands::dump::{Batches, DumpFormat, Dumpable, Invocation, StoreResult};
 use crate::commands::exports::LoadedSpans;
@@ -60,6 +60,14 @@ impl Dumpable for RecordTable {
 
     async fn count(store: &RecordStore, filter: &Filter<Self>) -> StoreResult<u64> {
         store.count_filter(filter).await
+    }
+
+    async fn count_by(
+        store: &RecordStore,
+        filter: &Filter<Self>,
+        bucket: RecordCountBucket,
+    ) -> StoreResult<Vec<RecordCount>> {
+        store.count_filter_by(filter, bucket).await
     }
 
     async fn any(store: &RecordStore, filter: &Filter<Self>) -> StoreResult<bool> {
