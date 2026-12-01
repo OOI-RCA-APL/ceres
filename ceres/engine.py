@@ -61,6 +61,11 @@ with __lazy_imports__(__name__):
     from ceres.workspace import WorkspaceEditManager, WorkspaceManager
 
 __all__ = [
+    "ComponentConnection",
+    "ComponentMetricsHistory",
+    "ComponentMetricsReading",
+    "ComponentRunKind",
+    "ComponentRuns",
     "Engine",
     "EngineBacklog",
     "EngineDisk",
@@ -345,6 +350,60 @@ class EngineMetricsHistory(DataObject):
     stored: list[EngineMetricsSummary]
 
 
+class ComponentRunKind(StrEnum):
+    """What a component runs."""
+
+    ROUTINE = "routine"
+    JOB = "job"
+    PROCEDURE = "procedure"
+
+
+class ComponentRuns(DataObject):
+    """The runs of one routine, job or procedure call that ended within a span of time.
+
+    A routine counts a run each time its body returns or raises, a job each time a scheduled run
+    ends with its retries, and a procedure each call through `ComponentSystem.call`.
+    """
+
+    kind: ComponentRunKind
+    name: str
+    count: int
+    failures: int
+    seconds: float
+    """The runs' durations together."""
+
+    longest: float
+    """The longest run in seconds."""
+
+
+class ComponentConnection(DataObject):
+    """What one connection received within a span of time."""
+
+    name: str
+    bytes: int
+    messages: int
+    reconnects: int
+    last_received: datetime | None
+    """When the connection last received a message within the span, `None` when it did not."""
+
+
+class ComponentMetricsReading(DataObject):
+    """What one component's connections received and what it ran within a span starting at
+    `timestamp`: one measurement interval when live, one stored period when stored."""
+
+    timestamp: datetime
+    connections: list[ComponentConnection]
+    runs: list[ComponentRuns]
+
+
+class ComponentMetricsHistory(DataObject):
+    """One component's metrics over a range, shaped as `EngineMetricsHistory`. Spans in which
+    the component did nothing are left out."""
+
+    live: list[ComponentMetricsReading]
+    stored: list[ComponentMetricsReading]
+
+
 class EngineSnapshot(DataObject):
     """The engine's current state."""
 
@@ -609,7 +668,11 @@ class Engine(Node):
                 built = wanted
 
             try:
-                await self._metrics.measure(self.database._store())
+                counters = [
+                    (str(component.system.address), component.system.metrics)
+                    for component in self.get_components()
+                ]
+                await self._metrics.measure(self.database._store(), counters)
             except Exception as error:
                 # The database refuses metrics for as long as it refuses records, so a failure
                 # logs once rather than at every measurement.
@@ -812,6 +875,31 @@ class Engine(Node):
             live=live,
             stored=[
                 summary for summary in summaries if oldest is None or summary.timestamp < oldest
+            ],
+        )
+
+    async def component_metrics(
+        self, address: Address, after: datetime | None = None, before: datetime | None = None
+    ) -> ComponentMetricsHistory:
+        """The metrics of the component at `address` from `after` to `before`, both open when
+        `None`, split between memory and storage as `metrics` splits them."""
+        key = str(address)
+        live = [] if self._metrics is None else self._metrics.component_recent(key, after)
+        live = [ComponentMetricsReading(**reading) for reading in live]
+        if before is not None:
+            live = [reading for reading in live if reading.timestamp < before]
+
+        # The live window's start, not the component's first reading, bounds storage because
+        # readings in which the component did nothing are left out.
+        oldest = before if self._metrics is None else (self._metrics.oldest() or before)
+        stored = await EngineMetricsSampler.component_stored(
+            self.database._store(), key, after or datetime.fromtimestamp(0, UTC)
+        )
+        readings = [ComponentMetricsReading(**reading) for reading in stored]
+        return ComponentMetricsHistory(
+            live=live,
+            stored=[
+                reading for reading in readings if oldest is None or reading.timestamp < oldest
             ],
         )
 

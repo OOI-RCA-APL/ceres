@@ -45,6 +45,249 @@ pub struct EngineDisk {
     pub total: u64,
 }
 
+/// What a component runs: a routine, a scheduled job or a procedure call.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum ComponentRunKind {
+    Routine,
+    Job,
+    Procedure,
+}
+
+/// The runs of one routine, job or procedure that ended within a span of time.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct ComponentRuns {
+    pub kind: ComponentRunKind,
+    pub name: String,
+    pub count: u32,
+    pub failures: u32,
+    /// The runs' durations together in seconds.
+    pub seconds: f64,
+    /// The longest run in seconds.
+    pub longest: f64,
+}
+
+impl ComponentRuns {
+    fn absorb(&mut self, other: &Self) {
+        self.count += other.count;
+        self.failures += other.failures;
+        self.seconds += other.seconds;
+        self.longest = self.longest.max(other.longest);
+    }
+}
+
+/// What one connection received within a span of time.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct ComponentConnection {
+    pub name: String,
+    pub bytes: u64,
+    pub messages: u64,
+    pub reconnects: u32,
+    /// When the connection last received a message, `None` before it has.
+    pub last_received: Option<DateTime<Utc>>,
+}
+
+impl ComponentConnection {
+    fn absorb(&mut self, other: &Self) {
+        self.bytes += other.bytes;
+        self.messages += other.messages;
+        self.reconnects += other.reconnects;
+        self.last_received = self.last_received.max(other.last_received);
+    }
+}
+
+/// What one component's connections received and what it ran within a span of time.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct ComponentMetrics {
+    pub address: String,
+    #[serde(default)]
+    pub connections: Vec<ComponentConnection>,
+    #[serde(default)]
+    pub runs: Vec<ComponentRuns>,
+}
+
+impl ComponentMetrics {
+    /// Add `other`'s counts to these, matching connections by name and runs by kind and name.
+    ///
+    /// Each component has a handful of connections and runs, so the linear matches cost less
+    /// than building maps.
+    fn absorb(&mut self, other: &Self) {
+        for connection in &other.connections {
+            match self
+                .connections
+                .iter_mut()
+                .find(|existing| existing.name == connection.name)
+            {
+                Some(existing) => existing.absorb(connection),
+                None => self.connections.push(connection.clone()),
+            }
+        }
+
+        for runs in &other.runs {
+            match self
+                .runs
+                .iter_mut()
+                .find(|existing| existing.kind == runs.kind && existing.name == runs.name)
+            {
+                Some(existing) => existing.absorb(runs),
+                None => self.runs.push(runs.clone()),
+            }
+        }
+    }
+}
+
+/// One component's metrics over a span that starts at `timestamp`.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct ComponentMetricsReading<'a> {
+    pub timestamp: DateTime<Utc>,
+    pub connections: &'a [ComponentConnection],
+    pub runs: &'a [ComponentRuns],
+}
+
+impl<'a> ComponentMetricsReading<'a> {
+    fn find(
+        timestamp: DateTime<Utc>,
+        components: &'a [ComponentMetrics],
+        address: &str,
+    ) -> Option<Self> {
+        components
+            .iter()
+            .find(|component| component.address == address)
+            .map(|component| Self {
+                timestamp,
+                connections: &component.connections,
+                runs: &component.runs,
+            })
+    }
+}
+
+/// Fold each component's metrics into `folded`, by address.
+fn absorb_components(folded: &mut Vec<ComponentMetrics>, components: &[ComponentMetrics]) {
+    for component in components {
+        match folded
+            .iter_mut()
+            .find(|existing| existing.address == component.address)
+        {
+            Some(existing) => existing.absorb(component),
+            None => folded.push(component.clone()),
+        }
+    }
+}
+
+/// Counts what one component's connections receive and what it runs until the sampler takes
+/// the counts.
+///
+/// A count is one call and an uncontended lock, cheap enough for each chunk a connection
+/// receives.
+#[gen_stub_pyclass]
+#[pyclass(module = "ceres.__internal__.core", frozen)]
+#[derive(Default)]
+pub struct ComponentMetricsCounter {
+    counts: Mutex<(Vec<ComponentConnection>, Vec<ComponentRuns>)>,
+}
+
+impl ComponentMetricsCounter {
+    fn lock(&self) -> MutexGuard<'_, (Vec<ComponentConnection>, Vec<ComponentRuns>)> {
+        // Each count completes in a few statements, so a poisoned lock still holds whole counts.
+        self.counts
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+
+    fn connection<'a>(
+        connections: &'a mut Vec<ComponentConnection>,
+        name: &str,
+    ) -> &'a mut ComponentConnection {
+        let index = match connections
+            .iter()
+            .position(|existing| existing.name == name)
+        {
+            Some(index) => index,
+            None => {
+                connections.push(ComponentConnection {
+                    name: name.to_owned(),
+                    bytes: 0,
+                    messages: 0,
+                    reconnects: 0,
+                    last_received: None,
+                });
+                connections.len() - 1
+            }
+        };
+        &mut connections[index]
+    }
+
+    fn ran(&self, kind: ComponentRunKind, name: &str, seconds: f64, failed: bool) {
+        let ran = ComponentRuns {
+            kind,
+            name: name.to_owned(),
+            count: 1,
+            failures: u32::from(failed),
+            seconds,
+            longest: seconds,
+        };
+        let mut counts = self.lock();
+        match counts
+            .1
+            .iter_mut()
+            .find(|existing| existing.kind == kind && existing.name == name)
+        {
+            Some(existing) => existing.absorb(&ran),
+            None => counts.1.push(ran),
+        }
+    }
+
+    /// The counts for the component at `address`, `None` when there are none, starting over.
+    fn take(&self, address: String) -> Option<ComponentMetrics> {
+        let (connections, runs) = std::mem::take(&mut *self.lock());
+        (!connections.is_empty() || !runs.is_empty()).then_some(ComponentMetrics {
+            address,
+            connections,
+            runs,
+        })
+    }
+}
+
+#[gen_stub_pymethods]
+#[pymethods]
+impl ComponentMetricsCounter {
+    #[new]
+    fn new() -> Self {
+        Self::default()
+    }
+
+    /// Count `size` bytes split into `messages` messages that `connection` received.
+    fn received(&self, connection: &str, size: u64, messages: u64) {
+        let mut counts = self.lock();
+        let counted = Self::connection(&mut counts.0, connection);
+        counted.bytes += size;
+        counted.messages += messages;
+        if messages > 0 {
+            counted.last_received = Some(Utc::now());
+        }
+    }
+
+    /// Count a reconnect of `connection`.
+    fn reconnecting(&self, connection: &str) {
+        Self::connection(&mut self.lock().0, connection).reconnects += 1;
+    }
+
+    /// Count a run of the routine `name` that ended after `seconds`.
+    fn routine_ran(&self, name: &str, seconds: f64, failed: bool) {
+        self.ran(ComponentRunKind::Routine, name, seconds, failed);
+    }
+
+    /// Count a run of the job `name` that ended after `seconds`.
+    fn job_ran(&self, name: &str, seconds: f64, failed: bool) {
+        self.ran(ComponentRunKind::Job, name, seconds, failed);
+    }
+
+    /// Count a call of the procedure `name` that ended after `seconds`.
+    fn procedure_ran(&self, name: &str, seconds: f64, failed: bool) {
+        self.ran(ComponentRunKind::Procedure, name, seconds, failed);
+    }
+}
+
 /// One reading of every resource the engine uses.
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct EngineMetrics {
@@ -60,6 +303,9 @@ pub struct EngineMetrics {
     pub disks: Vec<EngineDisk>,
     /// Each table's size and row estimate, largest first, on PostgreSQL only.
     pub tables: Vec<TableSize>,
+    /// What each component did since the previous reading, read per component.
+    #[serde(skip)]
+    pub components: Vec<ComponentMetrics>,
 }
 
 /// The average and the maximum of one reading over a period.
@@ -86,6 +332,9 @@ pub struct EngineMetricsSummary {
     pub memory_total: u64,
     pub database_size: u64,
     pub disks: Vec<EngineDisk>,
+    /// What each component did over the period, read per component.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub components: Vec<ComponentMetrics>,
 }
 
 /// A running average and maximum.
@@ -124,6 +373,7 @@ struct Period {
     system_memory: Accumulator,
     database_cpu: Accumulator,
     database_memory: Accumulator,
+    components: Vec<ComponentMetrics>,
     last: EngineMetrics,
 }
 
@@ -137,6 +387,7 @@ impl Period {
             system_memory: Accumulator::default(),
             database_cpu: Accumulator::default(),
             database_memory: Accumulator::default(),
+            components: Vec::new(),
             last: metrics.clone(),
         };
         period.add(metrics);
@@ -153,6 +404,7 @@ impl Period {
             self.database_memory.add(server.memory as f64);
         }
 
+        absorb_components(&mut self.components, &metrics.components);
         self.last = metrics.clone();
     }
 
@@ -169,6 +421,7 @@ impl Period {
             memory_total: self.last.memory_total,
             database_size: self.last.database_size,
             disks: self.last.disks,
+            components: self.components,
         }
     }
 }
@@ -232,6 +485,17 @@ impl EngineMetricsHistory {
     /// The newest metrics.
     pub fn latest(&self) -> Option<&EngineMetrics> {
         self.recent.back()
+    }
+
+    /// The component at `address` in each reading after `after`, oldest first.
+    pub fn component_recent<'a>(
+        &'a self,
+        address: &'a str,
+        after: Option<DateTime<Utc>>,
+    ) -> impl Iterator<Item = ComponentMetricsReading<'a>> {
+        self.recent(after).filter_map(move |metrics| {
+            ComponentMetricsReading::find(metrics.timestamp, &metrics.components, address)
+        })
     }
 
     fn period_start(&self, timestamp: DateTime<Utc>) -> DateTime<Utc> {
@@ -328,6 +592,7 @@ impl Readers {
                 })
                 .collect(),
             tables: Vec::new(),
+            components: Vec::new(),
         }
     }
 
@@ -413,9 +678,18 @@ impl EngineMetricsSampler {
         })
     }
 
-    /// Read every resource once and store the summary of the period the reading closes,
-    /// awaitable.
-    fn measure<'py>(&self, py: Python<'py>, store: &Store) -> PyResult<Bound<'py, PyAny>> {
+    /// Read every resource once, with what each `(address, counter)` in `counters` counted since
+    /// the previous reading, and store the summary of the period the reading closes, awaitable.
+    fn measure<'py>(
+        &self,
+        py: Python<'py>,
+        store: &Store,
+        counters: Vec<(String, PyRef<'py, ComponentMetricsCounter>)>,
+    ) -> PyResult<Bound<'py, PyAny>> {
+        let components: Vec<ComponentMetrics> = counters
+            .into_iter()
+            .filter_map(|(address, counter)| counter.take(address))
+            .collect();
         let sampler = self.sampler.clone();
         let store: Arc<RecordStore> = store.store.clone();
         pyo3_async_runtimes::tokio::future_into_py(py, async move {
@@ -430,6 +704,7 @@ impl EngineMetricsSampler {
                 let mut sampler = Self::lock(&sampler);
                 let metrics = EngineMetrics {
                     tables,
+                    components,
                     ..sampler.readers.read(size, backend)
                 };
                 (sampler.history.push(metrics), sampler.keep)
@@ -464,7 +739,19 @@ impl EngineMetricsSampler {
         to_python(py, &sampler.history.latest())
     }
 
+    /// When the oldest measurement in memory was taken, `None` before the first.
+    fn oldest(&self) -> Option<DateTime<Utc>> {
+        let sampler = Self::lock(&self.sampler);
+        sampler
+            .history
+            .recent(None)
+            .next()
+            .map(|metrics| metrics.timestamp)
+    }
+
     /// The stored summaries from `after` on, oldest first, as an awaitable list of mappings.
+    ///
+    /// Each component's metrics are left out, read through `component_stored`.
     #[staticmethod]
     fn stored<'py>(
         py: Python<'py>,
@@ -473,9 +760,54 @@ impl EngineMetricsSampler {
     ) -> PyResult<Bound<'py, PyAny>> {
         let store: Arc<RecordStore> = store.store.clone();
         pyo3_async_runtimes::tokio::future_into_py(py, async move {
+            let mut summaries: Vec<EngineMetricsSummary> =
+                store.engine_metrics(after).await.map_err(to_value_error)?;
+            for summary in &mut summaries {
+                summary.components.clear();
+            }
+
+            Python::attach(|py| to_python(py, &summaries))
+        })
+    }
+
+    /// The component at `address` in each reading after `after`, oldest first, as mappings.
+    #[pyo3(signature = (address, after=None))]
+    fn component_recent(
+        &self,
+        py: Python<'_>,
+        address: &str,
+        after: Option<DateTime<Utc>>,
+    ) -> PyResult<Py<PyAny>> {
+        let sampler = Self::lock(&self.sampler);
+        to_python(
+            py,
+            &sampler
+                .history
+                .component_recent(address, after)
+                .collect::<Vec<_>>(),
+        )
+    }
+
+    /// The component at `address` in each stored summary from `after` on, oldest first, as an
+    /// awaitable list of mappings.
+    #[staticmethod]
+    fn component_stored<'py>(
+        py: Python<'py>,
+        store: &Store,
+        address: String,
+        after: DateTime<Utc>,
+    ) -> PyResult<Bound<'py, PyAny>> {
+        let store: Arc<RecordStore> = store.store.clone();
+        pyo3_async_runtimes::tokio::future_into_py(py, async move {
             let summaries: Vec<EngineMetricsSummary> =
                 store.engine_metrics(after).await.map_err(to_value_error)?;
-            Python::attach(|py| to_python(py, &summaries))
+            let readings: Vec<_> = summaries
+                .iter()
+                .filter_map(|summary| {
+                    ComponentMetricsReading::find(summary.timestamp, &summary.components, &address)
+                })
+                .collect();
+            Python::attach(|py| to_python(py, &readings))
         })
     }
 }
@@ -501,7 +833,97 @@ mod tests {
             database_server: server.map(|cpu| EngineUsage { cpu, memory: 5 }),
             disks: Vec::new(),
             tables: Vec::new(),
+            components: Vec::new(),
         }
+    }
+
+    fn component(name: &str, bytes: u64, seconds: f64, failed: bool) -> ComponentMetrics {
+        ComponentMetrics {
+            address: "@device".into(),
+            connections: vec![ComponentConnection {
+                name: name.into(),
+                bytes,
+                messages: 1,
+                reconnects: 0,
+                last_received: Some(at(bytes as i64)),
+            }],
+            runs: vec![ComponentRuns {
+                kind: ComponentRunKind::Job,
+                name: "poll".into(),
+                count: 1,
+                failures: u32::from(failed),
+                seconds,
+                longest: seconds,
+            }],
+        }
+    }
+
+    #[test]
+    fn a_counter_starts_over_once_taken() {
+        let counter = ComponentMetricsCounter::new();
+        counter.received("data", 10, 0);
+        counter.received("data", 20, 2);
+        counter.reconnecting("data");
+        counter.job_ran("poll", 1.5, true);
+
+        let taken = counter.take("@device".into()).expect("the counter counted");
+
+        let [data] = taken.connections.as_slice() else {
+            panic!("one connection, read {:?}", taken.connections);
+        };
+        assert_eq!((data.bytes, data.messages, data.reconnects), (30, 2, 1));
+        assert!(data.last_received.is_some());
+        assert_eq!(taken.runs[0].failures, 1);
+        assert_eq!(counter.take("@device".into()), None);
+    }
+
+    #[test]
+    fn a_period_adds_up_each_components_metrics() {
+        let mut history = EngineMetricsHistory::new(TimeDelta::hours(1), TimeDelta::minutes(1));
+        let with = |seconds, components| EngineMetrics {
+            components,
+            ..metrics_at(seconds, 0.0, None)
+        };
+
+        history.push(with(60, vec![component("data", 10, 2.0, false)]));
+        history.push(with(65, vec![component("data", 30, 4.0, true)]));
+        history.push(with(70, vec![component("control", 5, 1.0, false)]));
+        let recent: Vec<_> = history
+            .component_recent("@device", Some(at(60)))
+            .map(|reading| reading.timestamp)
+            .collect();
+        let summary = history
+            .push(with(120, Vec::new()))
+            .expect("the measurement at 120 s closes the first minute");
+
+        assert_eq!(recent, vec![at(65), at(70)]);
+        let [device] = summary.components.as_slice() else {
+            panic!("one component, read {:?}", summary.components);
+        };
+        assert_eq!(
+            device
+                .connections
+                .iter()
+                .map(|connection| (
+                    connection.name.as_str(),
+                    connection.bytes,
+                    connection.messages
+                ))
+                .collect::<Vec<_>>(),
+            vec![("data", 40, 2), ("control", 5, 1)]
+        );
+        assert_eq!(device.connections[0].last_received, Some(at(30)));
+        assert_eq!(
+            device.runs,
+            vec![ComponentRuns {
+                kind: ComponentRunKind::Job,
+                name: "poll".into(),
+                count: 3,
+                failures: 1,
+                seconds: 7.0,
+                longest: 4.0,
+            }]
+        );
     }
 
     #[test]

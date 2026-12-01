@@ -18,6 +18,7 @@ from inspect import Parameter
 from os import PathLike
 from pathlib import Path
 from string import ascii_lowercase
+from time import perf_counter
 from types import EllipsisType, MappingProxyType, NoneType, UnionType
 from typing import (
     TYPE_CHECKING,
@@ -55,6 +56,7 @@ from pydantic import (
 from pydantic.fields import Deprecated, FieldInfo
 from pydantic_core import PydanticUndefined
 
+from ceres.__internal__.core import ComponentMetricsCounter
 from ceres.__internal__.filter import BaseFilter, BaseFilterArgs
 from ceres.__internal__.lazy import __lazy_imports__
 from ceres.__internal__.protocols import ComponentSource
@@ -1622,6 +1624,7 @@ class ComponentSystem(Node, ComponentSource):
         "_enabled",
         "_database",
         "_component",
+        "_metrics",
     )
 
     def __init__(
@@ -1650,6 +1653,7 @@ class ComponentSystem(Node, ComponentSource):
         self._enabled = False
         self._database: Database | None = None
         self._component: Final[Component] = component
+        self._metrics: Final = ComponentMetricsCounter()
         self._component.__bind__(self)
 
         if __with_container__ is not None:
@@ -1998,6 +2002,12 @@ class ComponentSystem(Node, ComponentSource):
     def component(self) -> Component:
         """The underlying component this system wraps."""
         return self._component
+
+    @property
+    def metrics(self) -> ComponentMetricsCounter:
+        """Counts what the component's connections receive and what it runs, for the engine's
+        metrics."""
+        return self._metrics
 
     @property
     def enabled(self) -> bool:
@@ -2617,14 +2627,17 @@ class ComponentSystem(Node, ComponentSource):
 
         try:
             while True:
+                started = perf_counter()
                 try:
                     await routine()
+                    self._metrics.routine_ran(binding.method, perf_counter() - started, False)
                     self.events.emit(RoutineCompletedEvent, routine=binding.method)
                     # `ON_COMPLETED` means "stop restarting once we successfully complete," so
                     # exit the loop here.
                     if binding.restart == RoutineRestartPolicy.ON_COMPLETED:
                         break
                 except Exception as exception:
+                    self._metrics.routine_ran(binding.method, perf_counter() - started, True)
                     self.events.emit(
                         RoutineExceptionEvent,
                         routine=binding.method,
@@ -2742,6 +2755,21 @@ class ComponentSystem(Node, ComponentSource):
             ProcedureInvalidArgumentsError: If the procedure's arguments fail validation.
             ProcedureInternalError: If the procedure raises an exception during execution.
         """
+        started = perf_counter()
+        try:
+            output = await self.__call(procedure, arguments)
+        except ProcedureInternalError:
+            self._metrics.procedure_ran(procedure, perf_counter() - started, True)
+            raise
+
+        self._metrics.procedure_ran(procedure, perf_counter() - started, False)
+        return output
+
+    async def __call(
+        self,
+        procedure: str,
+        arguments: Mapping[Name, Any] | None,
+    ) -> object | None:
         binding = self.get_procedure_bindings().get(procedure)
         if binding is None:
             raise ProcedureNotFoundError()

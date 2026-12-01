@@ -1,10 +1,16 @@
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Awaitable
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any
 
+import pytest
+
 from ceres import Engine
 from ceres.__internal__.core import EngineMetricsSampler
+from ceres.address import Address
+from ceres.component import Component, action
+from ceres.engine import ComponentMetricsReading, ComponentRunKind, ComponentRuns
+from ceres.error import ProcedureInternalError
 from ceres.version import __version__
 from tests.testing import wait_for_condition
 
@@ -64,3 +70,43 @@ async def _any_stored(engine: Engine) -> bool:
 
 def _measured(engine: Engine) -> bool:
     return engine.snapshot().metrics is not None
+
+
+class _Device(Component):
+    @action
+    async def poke(self, fail: bool) -> None:
+        if fail:
+            raise RuntimeError("The poke fails on request.")
+
+
+async def test_a_component_s_calls_are_counted_live_and_stored(tmp_path: Path) -> None:
+    async with _running(tmp_path) as engine:
+        device = _Device(__with_name__="device")
+        engine.attach(device)
+        await device.system.call("poke", {"fail": False})
+        with pytest.raises(ProcedureInternalError):
+            await device.system.call("poke", {"fail": True})
+
+        async def calls(source: str) -> list[ComponentRuns]:
+            if source == "live":
+                readings = (await engine.component_metrics(Address("@device"))).live
+            else:
+                stored = await EngineMetricsSampler.component_stored(
+                    engine.database._store(), "@device", datetime.fromtimestamp(0, UTC)
+                )
+                readings = [ComponentMetricsReading(**reading) for reading in stored]
+
+            return [runs for reading in readings for runs in reading.runs]
+
+        await wait_for_condition("the calls are measured", lambda: _has(calls("live")), 10)
+        await wait_for_condition("the calls are stored", lambda: _has(calls("stored")), 10)
+        stored = await calls("stored")
+
+        assert {(runs.kind, runs.name) for runs in stored} == {(ComponentRunKind.PROCEDURE, "poke")}
+        assert sum(runs.count for runs in stored) == 2
+        assert sum(runs.failures for runs in stored) == 1
+        assert all(0 <= runs.longest <= runs.seconds for runs in stored)
+
+
+async def _has(runs: Awaitable[list[ComponentRuns]]) -> bool:
+    return len(await runs) > 0

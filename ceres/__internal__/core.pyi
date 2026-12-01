@@ -13,6 +13,7 @@ from pydantic import SecretStr
 __all__ = [
     "Argon2HashingConfig",
     "BCryptHashingConfig",
+    "ComponentMetricsCounter",
     "Connection",
     "ConsoleConfig",
     "DatabaseBacklogConfig",
@@ -174,6 +175,37 @@ class BCryptHashingConfig:
         """
     def __eq__(self, other: Any) -> bool: ...
     def __repr__(self) -> str: ...
+
+@final
+class ComponentMetricsCounter:
+    r"""
+    Counts what one component's connections receive and what it runs until the sampler takes
+    the counts.
+
+    A count is one call and an uncontended lock, cheap enough for each chunk a connection
+    receives.
+    """
+    def __new__(cls) -> Self: ...
+    def received(self, connection: str, size: int, messages: int) -> None:
+        r"""
+        Count `size` bytes split into `messages` messages that `connection` received.
+        """
+    def reconnecting(self, connection: str) -> None:
+        r"""
+        Count a reconnect of `connection`.
+        """
+    def routine_ran(self, name: str, seconds: float, failed: bool) -> None:
+        r"""
+        Count a run of the routine `name` that ended after `seconds`.
+        """
+    def job_ran(self, name: str, seconds: float, failed: bool) -> None:
+        r"""
+        Count a run of the job `name` that ended after `seconds`.
+        """
+    def procedure_ran(self, name: str, seconds: float, failed: bool) -> None:
+        r"""
+        Count a call of the procedure `name` that ended after `seconds`.
+        """
 
 @final
 class Connection:
@@ -465,10 +497,10 @@ class EngineMetricsSampler:
         Watch the disks holding `paths`, keep metrics in memory for `live`, store a summary
         every `period` and delete stored summaries older than `keep`.
         """
-    def measure(self, store: Store) -> Any:
+    def measure(self, store: Store, counters: Sequence[tuple[str, ComponentMetricsCounter]]) -> Any:
         r"""
-        Read every resource once and store the summary of the period the reading closes,
-        awaitable.
+        Read every resource once, with what each `(address, counter)` in `counters` counted since
+        the previous reading, and store the summary of the period the reading closes, awaitable.
         """
     def recent(self, after: datetime | None = None) -> Any:
         r"""
@@ -478,10 +510,26 @@ class EngineMetricsSampler:
         r"""
         The newest metrics as a mapping, `None` before the first measurement.
         """
+    def oldest(self) -> datetime | None:
+        r"""
+        When the oldest measurement in memory was taken, `None` before the first.
+        """
     @staticmethod
     def stored(store: Store, after: datetime) -> Any:
         r"""
         The stored summaries from `after` on, oldest first, as an awaitable list of mappings.
+
+        Each component's metrics are left out, read through `component_stored`.
+        """
+    def component_recent(self, address: str, after: datetime | None = None) -> Any:
+        r"""
+        The component at `address` in each reading after `after`, oldest first, as mappings.
+        """
+    @staticmethod
+    def component_stored(store: Store, address: str, after: datetime) -> Any:
+        r"""
+        The component at `address` in each stored summary from `after` on, oldest first, as an
+        awaitable list of mappings.
         """
 
 class LoggingConfig:

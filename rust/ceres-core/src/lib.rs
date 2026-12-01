@@ -271,6 +271,7 @@ fn ceres_core(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_class::<backlog::RecordBacklogPush>()?;
     module.add_class::<backlog::RecordBacklogStatus>()?;
     module.add_class::<metrics::EngineMetricsSampler>()?;
+    module.add_class::<metrics::ComponentMetricsCounter>()?;
     module.add_class::<store::Store>()?;
     module.add_class::<store::RowChunks>()?;
     module.add_class::<media::RtspNotice>()?;

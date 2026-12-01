@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from asyncio import CancelledError
 from threading import Lock
+from time import perf_counter
 from typing import TYPE_CHECKING
 
 from ceres.__internal__.manager import BaseComponentManager
@@ -167,17 +168,21 @@ class JobManager(BaseComponentManager):
     async def _run_job(self, job: JobConfig) -> None:
         self.__system__.events.emit(JobStartedEvent, job=job.name)
         retry = 0
+        started = perf_counter()
+        failed = False
 
         try:
             while True:
                 try:
                     await self.__system__.call(job.action, job.arguments)
                     self.__system__.events.emit(JobCompletedEvent, job=job.name)
+                    failed = False
                     break
                 except CancelledError:
                     self.__system__.events.emit(JobCancelledEvent, job=job.name)
                     raise
                 except Exception as exception:
+                    failed = True
                     self.__system__.events.emit(
                         JobExceptionEvent,
                         job=job.name,
@@ -192,5 +197,10 @@ class JobManager(BaseComponentManager):
                     retry += 1
                     await sleep(job.retry_delay)
                     self.__system__.events.emit(JobRetryEvent, job=job.name)
+        except CancelledError:
+            # A cancelled run ends with the engine or the job, so it counts as no run.
+            raise
+        else:
+            self.__system__.metrics.job_ran(job.name, perf_counter() - started, failed)
         finally:
             self.__system__.events.emit(JobEndedEvent, job=job.name)
