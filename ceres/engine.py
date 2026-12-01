@@ -389,6 +389,7 @@ class Engine(Node):
         await super().__post_stop__()
         self.events.emit(StoppedEvent)
         await self.flush()
+        self._persist_backlog()
         await self._database.dispose()
 
         self.log.info("Stopped.")

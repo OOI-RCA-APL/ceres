@@ -9,6 +9,7 @@
 //! of them.
 
 mod backend;
+mod backlog;
 mod binder;
 mod credentials;
 pub mod describe;
@@ -25,6 +26,10 @@ mod turso;
 mod writer;
 
 pub use backend::Writing;
+pub use backlog::{
+    Backlog, BacklogClass, BacklogHead, BacklogLimits, BacklogPlace, BacklogPush, BacklogStatus,
+    CHUNK_RECORDS,
+};
 pub use ceres_entities::OperationKind;
 pub use credentials::{
     Argon2Params, Credentials, Hashing, SPECIAL_USE_DOMAINS, normalize_email, verify_argon2,

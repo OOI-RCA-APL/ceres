@@ -207,6 +207,13 @@ pub struct RecordWriter {
     writer: Arc<ceres_database::RecordWriter>,
 }
 
+impl RecordWriter {
+    /// The native writer, shared with whatever writes through it.
+    pub(crate) fn native(&self) -> Arc<ceres_database::RecordWriter> {
+        self.writer.clone()
+    }
+}
+
 #[gen_stub_pymethods]
 #[pymethods]
 impl RecordWriter {
@@ -235,7 +242,7 @@ impl RecordWriter {
             .collect::<PyResult<Vec<_>>>()?;
         let writer = self.writer.clone();
         pyo3_async_runtimes::tokio::future_into_py(py, async move {
-            writer.upsert(batches).await.map_err(to_value_error)
+            writer.upsert(&batches).await.map_err(to_value_error)
         })
     }
 }

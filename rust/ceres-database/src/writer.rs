@@ -119,7 +119,7 @@ impl RecordWriter {
     /// loses a race at commit is requeued by the buffer above and written next time. A
     /// backend that cannot overlap runs it serialized instead, which
     /// [`RecordStore::overlaps_writers`](crate::RecordStore::overlaps_writers) reports.
-    pub async fn upsert(&self, batches: Vec<Records>) -> Result<(), Error> {
+    pub async fn upsert(&self, batches: &[Records]) -> Result<(), Error> {
         let dialect = self.backend.dialect();
         let mut statements = batches
             .iter()

@@ -848,9 +848,7 @@ async def test_a_requeued_batch_reaches_the_file_once_written(
         raise DatabaseUnreachableError(reason="refused")
 
     monkeypatch.setattr(Writer, "_write_natively", unreachable)
-    with pytest.raises(DatabaseUnreachableError):
-        await live.write(recent(10, id=1))
-
+    await live.write(recent(10, id=1))
     await live.write(recent(20, id=2))
 
     assert ids(await live.lines(RECENT_FILE, 2)) == [1, 2]

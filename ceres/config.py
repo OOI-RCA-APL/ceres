@@ -34,6 +34,7 @@ from pydantic import (
 from ceres.__internal__.core import Argon2HashingConfig as _CoreArgon2HashingConfig
 from ceres.__internal__.core import BCryptHashingConfig as _CoreBCryptHashingConfig
 from ceres.__internal__.core import ConsoleConfig as _CoreConsoleConfig
+from ceres.__internal__.core import DatabaseBacklogConfig as _CoreDatabaseBacklogConfig
 from ceres.__internal__.core import DatabaseConfigHooks as _CoreDatabaseConfigHooks
 from ceres.__internal__.core import LoggingConfig as _CoreLoggingConfig
 from ceres.__internal__.core import PostgresDatabaseConfig as _CorePostgresDatabaseConfig
@@ -1270,6 +1271,15 @@ class DatabaseConfigHooks(RustConfigModel, _CoreDatabaseConfigHooks):
 
     The fields and their validation live in the native
     `ceres.__internal__.core.DatabaseConfigHooks`, this subclass only wires the class into
+    Pydantic.
+    """
+
+
+class DatabaseBacklogConfig(RustConfigModel, _CoreDatabaseBacklogConfig):
+    """How many unwritten records the engine holds while the database refuses writes.
+
+    The fields and their validation live in the native
+    `ceres.__internal__.core.DatabaseBacklogConfig`, this subclass only wires the class into
     Pydantic.
     """
 

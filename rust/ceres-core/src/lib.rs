@@ -8,6 +8,7 @@
 //! binding surface. The type stubs in `ceres/__internal__/core.pyi` are generated from these
 //! by the `stub_gen` binary. Regenerate them after changing the module's surface.
 
+pub mod backlog;
 pub mod binary;
 pub mod connection;
 pub mod database;
@@ -231,6 +232,7 @@ fn ceres_core(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_class::<ServerConfig>()?;
     module.add_class::<logging::LoggingConfig>()?;
     module.add_class::<database::DatabaseConfigHooks>()?;
+    module.add_class::<database::DatabaseBacklogConfig>()?;
     module.add_class::<database::BCryptHashingConfig>()?;
     module.add_class::<database::Argon2HashingConfig>()?;
     module.add_class::<database::SQLiteDatabaseConfig>()?;
@@ -243,6 +245,9 @@ fn ceres_core(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_class::<entities::EntityTable>()?;
     module.add_class::<filters::NativeFilter>()?;
     module.add_class::<writer::RecordWriter>()?;
+    module.add_class::<backlog::RecordBacklog>()?;
+    module.add_class::<backlog::RecordBacklogPush>()?;
+    module.add_class::<backlog::RecordBacklogStatus>()?;
     module.add_class::<store::Store>()?;
     module.add_class::<store::RowChunks>()?;
     module.add_class::<media::RtspNotice>()?;

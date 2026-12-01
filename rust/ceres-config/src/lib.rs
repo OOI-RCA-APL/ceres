@@ -19,11 +19,12 @@ mod types;
 mod values;
 
 pub use database::{
-    Argon2HashingConfig, BcryptHashingConfig, DatabaseConfig, DatabaseConfigHooks, HashingConfig,
-    PostgresDatabaseConfig, RawArgon2HashingConfig, RawBcryptHashingConfig, RawDatabaseConfig,
-    RawDatabaseConfigHooks, RawHashingConfig, RawPostgresDatabaseConfig, RawSharedDatabaseConfig,
-    RawSqliteDatabaseConfig, RawTursoDatabaseConfig, SharedDatabaseConfig, SqliteDatabaseConfig,
-    TursoDatabaseConfig, resolve_path,
+    Argon2HashingConfig, BcryptHashingConfig, DatabaseBacklogConfig, DatabaseConfig,
+    DatabaseConfigHooks, HashingConfig, PostgresDatabaseConfig, RawArgon2HashingConfig,
+    RawBcryptHashingConfig, RawDatabaseBacklogConfig, RawDatabaseConfig, RawDatabaseConfigHooks,
+    RawHashingConfig, RawPostgresDatabaseConfig, RawSharedDatabaseConfig, RawSqliteDatabaseConfig,
+    RawTursoDatabaseConfig, SharedDatabaseConfig, SqliteDatabaseConfig, TursoDatabaseConfig,
+    resolve_path,
 };
 pub use error::{Problem, Problems};
 pub use files::{
