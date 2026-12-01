@@ -77,6 +77,18 @@ written, and the release workflow refuses a version that has no entry here.
   database, and charts the records that arrived per hour, day or month. A component's page charts
   its own records under "Records", and under "Metrics" totals what each connection received and
   each routine, job and procedure call ran over the last hour or day.
+- A component's page shows its workspace, which scrolls on its own and keeps each tab's place.
+  "Details" opens the component's status, data, controls, storage and setup beside it, so a source
+  is dragged straight onto the workspace, and covers it on a narrow screen. With no workspace
+  open, the details take the page. "Manage Workspaces" in the add menu orders and shares the
+  component's workspaces.
+- Home opens on "Overview", the first tab, with the deployment's workspaces, a searchable list of
+  components and, for an administrator, the engine's version. A workspace link still opens that
+  workspace.
+- Every "Add Widget" opens one composer, titled with the workspace it adds to. "From Data" builds
+  widgets from any component's connections, particle types and fields, or actions, and "By Type"
+  offers the kinds the target layout holds. A widget built from data arrives configured. "Add
+  Selected" builds from the rows picked out in a component's details.
 - A new workspace row holding only procedures, buttons, sections or tab strips opens sized to
   its contents. Dragging a row's edge fixes its height, and double-clicking the edge or "Fit Row
   To Content" sizes it to its contents again. A chart or other filling widget in such a row keeps
