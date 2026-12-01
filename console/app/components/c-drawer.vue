@@ -116,21 +116,7 @@ function clearLocalStorage() {
 }
 
 function promptReload() {
-  dialogs
-    .show({
-      title: 'Reload Engine Configuration',
-      message:
-        'Apply any new changes in the configuration file (ceres.yaml) to the running engine?',
-      okLabel: 'Yes',
-    })
-    .onOk(async () => {
-      await guard(engine.reload(), () => {
-        notify.error('Configuration reload failed.')
-      })
-
-      notify.success('Configuration reloaded successfully.')
-      await engine.auth.refresh()
-    })
+  dialogs.reload()
 }
 
 // The engine decides whether impersonation exists at all, and only an administrator may do it.
