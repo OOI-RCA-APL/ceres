@@ -1,7 +1,7 @@
 //! Readings of the resources the engine uses, for the engine page and its stored history.
 //!
-//! A sampler reads the engine process, the system, the disks holding the paths the engine
-//! uses and the database. It keeps a live window of recent samples in memory and folds them
+//! A sampler measures the engine process, the system, the disks holding the paths the engine
+//! uses and the database. It keeps a live window of recent metrics in memory and folds them
 //! into one summary per period for the database to keep.
 
 use std::collections::VecDeque;
@@ -12,7 +12,7 @@ use ceres_database::RecordStore;
 use chrono::{DateTime, TimeDelta, Utc};
 use pyo3::prelude::*;
 use pyo3_stub_gen::derive::{gen_stub_pyclass, gen_stub_pymethods};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use sysinfo::{
     CpuRefreshKind, DiskRefreshKind, Disks, MemoryRefreshKind, Pid, Process, ProcessRefreshKind,
     ProcessesToUpdate, RefreshKind, System,
@@ -22,7 +22,7 @@ use crate::interop::{to_python, to_value_error};
 use crate::store::Store;
 
 /// The CPU and memory a process or a whole machine uses.
-#[derive(Clone, Debug, Default, PartialEq, Serialize)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct EngineUsage {
     /// Percent of the machine's whole CPU capacity, every core counted.
     pub cpu: f64,
@@ -38,7 +38,7 @@ impl EngineUsage {
 }
 
 /// The space on one disk.
-#[derive(Clone, Debug, PartialEq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct EngineDisk {
     pub mount_point: PathBuf,
     pub used: u64,
@@ -47,7 +47,7 @@ pub struct EngineDisk {
 
 /// One reading of every resource the engine uses.
 #[derive(Clone, Debug, PartialEq, Serialize)]
-pub struct EngineSample {
+pub struct EngineMetrics {
     pub timestamp: DateTime<Utc>,
     pub process: EngineUsage,
     pub system: EngineUsage,
@@ -61,20 +61,20 @@ pub struct EngineSample {
 }
 
 /// The average and the maximum of one reading over a period.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct EngineSpread {
     pub average: f64,
     pub maximum: f64,
 }
 
-/// The samples of one period folded into the row the database keeps.
+/// The metrics of one period folded into the row the database keeps.
 ///
 /// Sizes and disk space are the period's last reading because they change slowly.
-#[derive(Clone, Debug, PartialEq, Serialize)]
-pub struct EngineSummary {
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct EngineMetricsSummary {
     /// The start of the period.
     pub timestamp: DateTime<Utc>,
-    pub samples: u32,
+    pub measurements: u32,
     pub process_cpu: EngineSpread,
     pub process_memory: EngineSpread,
     pub system_cpu: EngineSpread,
@@ -113,7 +113,7 @@ impl Accumulator {
     }
 }
 
-/// The samples of the period in progress.
+/// The metrics of the period in progress.
 struct Period {
     start: DateTime<Utc>,
     process_cpu: Accumulator,
@@ -122,11 +122,11 @@ struct Period {
     system_memory: Accumulator,
     database_cpu: Accumulator,
     database_memory: Accumulator,
-    last: EngineSample,
+    last: EngineMetrics,
 }
 
 impl Period {
-    fn new(start: DateTime<Utc>, sample: &EngineSample) -> Self {
+    fn new(start: DateTime<Utc>, metrics: &EngineMetrics) -> Self {
         let mut period = Self {
             start,
             process_cpu: Accumulator::default(),
@@ -135,29 +135,29 @@ impl Period {
             system_memory: Accumulator::default(),
             database_cpu: Accumulator::default(),
             database_memory: Accumulator::default(),
-            last: sample.clone(),
+            last: metrics.clone(),
         };
-        period.add(sample);
+        period.add(metrics);
         period
     }
 
-    fn add(&mut self, sample: &EngineSample) {
-        self.process_cpu.add(sample.process.cpu);
-        self.process_memory.add(sample.process.memory as f64);
-        self.system_cpu.add(sample.system.cpu);
-        self.system_memory.add(sample.system.memory as f64);
-        if let Some(server) = &sample.database_server {
+    fn add(&mut self, metrics: &EngineMetrics) {
+        self.process_cpu.add(metrics.process.cpu);
+        self.process_memory.add(metrics.process.memory as f64);
+        self.system_cpu.add(metrics.system.cpu);
+        self.system_memory.add(metrics.system.memory as f64);
+        if let Some(server) = &metrics.database_server {
             self.database_cpu.add(server.cpu);
             self.database_memory.add(server.memory as f64);
         }
 
-        self.last = sample.clone();
+        self.last = metrics.clone();
     }
 
-    fn summary(self) -> EngineSummary {
-        EngineSummary {
+    fn summary(self) -> EngineMetricsSummary {
+        EngineMetricsSummary {
             timestamp: self.start,
-            samples: self.process_cpu.count,
+            measurements: self.process_cpu.count,
             process_cpu: self.process_cpu.spread().unwrap_or_default(),
             process_memory: self.process_memory.spread().unwrap_or_default(),
             system_cpu: self.system_cpu.spread().unwrap_or_default(),
@@ -171,15 +171,15 @@ impl Period {
     }
 }
 
-/// Recent samples and the period being folded, whatever reads the samples.
-pub struct EngineHistory {
+/// Recent metrics and the period being folded, whatever reads them.
+pub struct EngineMetricsHistory {
     live: TimeDelta,
     period: TimeDelta,
-    recent: VecDeque<EngineSample>,
+    recent: VecDeque<EngineMetrics>,
     current: Option<Period>,
 }
 
-impl EngineHistory {
+impl EngineMetricsHistory {
     pub fn new(live: TimeDelta, period: TimeDelta) -> Self {
         Self {
             live,
@@ -189,22 +189,22 @@ impl EngineHistory {
         }
     }
 
-    /// Keep a sample, answering the summary of the period it closes, if any.
+    /// Keep one measurement, answering the summary of the period it closes, if any.
     ///
     /// Periods align to multiples of their length since the Unix epoch, so stored rows share
-    /// boundaries across restarts. Samples must arrive in time order.
-    pub fn push(&mut self, sample: EngineSample) -> Option<EngineSummary> {
-        let start = self.period_start(sample.timestamp);
+    /// boundaries across restarts. Metrics must arrive in time order.
+    pub fn push(&mut self, metrics: EngineMetrics) -> Option<EngineMetricsSummary> {
+        let start = self.period_start(metrics.timestamp);
         let closed = match &mut self.current {
             Some(current) if current.start == start => {
-                current.add(&sample);
+                current.add(&metrics);
                 None
             }
             current => current
-                .replace(Period::new(start, &sample))
+                .replace(Period::new(start, &metrics))
                 .map(Period::summary),
         };
-        let horizon = sample.timestamp - self.live;
+        let horizon = metrics.timestamp - self.live;
         while self
             .recent
             .front()
@@ -213,22 +213,22 @@ impl EngineHistory {
             self.recent.pop_front();
         }
 
-        self.recent.push_back(sample);
+        self.recent.push_back(metrics);
         closed
     }
 
-    /// The samples after `after`, oldest first, or every sample in the live window.
-    pub fn recent(&self, after: Option<DateTime<Utc>>) -> impl Iterator<Item = &EngineSample> {
-        // Samples arrive in time order, so a binary search finds the first one.
+    /// The metrics after `after`, oldest first, or all metrics in the live window.
+    pub fn recent(&self, after: Option<DateTime<Utc>>) -> impl Iterator<Item = &EngineMetrics> {
+        // Metrics arrive in time order, so a binary search finds the first one.
         let first = after.map_or(0, |after| {
             self.recent
-                .partition_point(|sample| sample.timestamp <= after)
+                .partition_point(|metrics| metrics.timestamp <= after)
         });
         self.recent.range(first..)
     }
 
-    /// The newest sample.
-    pub fn latest(&self) -> Option<&EngineSample> {
+    /// The newest metrics.
+    pub fn latest(&self) -> Option<&EngineMetrics> {
         self.recent.back()
     }
 
@@ -280,7 +280,7 @@ impl Readers {
     /// Following a PostgreSQL backend process refreshes every process, a read of each one's
     /// stat file on Linux, because the server's processes come and go. Without one it
     /// refreshes only the engine's own process.
-    fn read(&mut self, database_size: u64, backend: Option<Pid>) -> EngineSample {
+    fn read(&mut self, database_size: u64, backend: Option<Pid>) -> EngineMetrics {
         let kind = ProcessRefreshKind::nothing()
             .with_cpu()
             .with_memory()
@@ -303,7 +303,7 @@ impl Readers {
             process.add(own, self.cores);
         }
 
-        EngineSample {
+        EngineMetrics {
             timestamp: Utc::now(),
             process,
             system: EngineUsage {
@@ -366,24 +366,19 @@ fn holding_disk(disks: &Disks, path: &Path) -> Option<usize> {
 
 struct Sampler {
     readers: Readers,
-    history: EngineHistory,
+    history: EngineMetricsHistory,
+    keep: TimeDelta,
 }
 
-/// A sample and the summary of the period it closed.
-#[derive(Serialize)]
-struct Sampled<'a> {
-    sample: &'a EngineSample,
-    summary: Option<EngineSummary>,
-}
-
-/// Reads the resources the engine uses and keeps their recent history.
+/// Reads the resources the engine uses, keeps their recent history and stores one summary
+/// per period.
 #[gen_stub_pyclass]
 #[pyclass(module = "ceres.__internal__.core", frozen)]
-pub struct EngineSampler {
+pub struct EngineMetricsSampler {
     sampler: Arc<Mutex<Sampler>>,
 }
 
-impl EngineSampler {
+impl EngineMetricsSampler {
     fn lock(sampler: &Mutex<Sampler>) -> MutexGuard<'_, Sampler> {
         // A panic while holding the lock leaves readers and history consistent between
         // statements, so a poisoned lock is still usable.
@@ -395,22 +390,29 @@ impl EngineSampler {
 
 #[gen_stub_pymethods]
 #[pymethods]
-impl EngineSampler {
-    /// Watch the disks holding `paths`, keep samples for `live` and summarize every `period`.
+impl EngineMetricsSampler {
+    /// Watch the disks holding `paths`, keep metrics in memory for `live`, store a summary
+    /// every `period` and delete stored summaries older than `keep`.
     #[new]
-    fn new(paths: Vec<PathBuf>, live: TimeDelta, period: TimeDelta) -> PyResult<Self> {
+    fn new(
+        paths: Vec<PathBuf>,
+        live: TimeDelta,
+        period: TimeDelta,
+        keep: TimeDelta,
+    ) -> PyResult<Self> {
         let readers = Readers::new(&paths).map_err(to_value_error)?;
         Ok(Self {
             sampler: Arc::new(Mutex::new(Sampler {
                 readers,
-                history: EngineHistory::new(live, period),
+                history: EngineMetricsHistory::new(live, period),
+                keep,
             })),
         })
     }
 
-    /// Read every resource once, as an awaitable mapping of the sample and the summary of
-    /// the period it closed, `None` while the period runs.
-    fn sample<'py>(&self, py: Python<'py>, store: &Store) -> PyResult<Bound<'py, PyAny>> {
+    /// Read every resource once and store the summary of the period the reading closes,
+    /// awaitable.
+    fn measure<'py>(&self, py: Python<'py>, store: &Store) -> PyResult<Bound<'py, PyAny>> {
         let sampler = self.sampler.clone();
         let store: Arc<RecordStore> = store.store.clone();
         pyo3_async_runtimes::tokio::future_into_py(py, async move {
@@ -420,31 +422,48 @@ impl EngineSampler {
                 .await
                 .map_err(to_value_error)?
                 .map(Pid::from_u32);
-            let (sample, summary) = tokio::task::spawn_blocking(move || {
+            let (summary, keep) = tokio::task::spawn_blocking(move || {
                 let mut sampler = Self::lock(&sampler);
-                let sample = sampler.readers.read(size, backend);
-                let summary = sampler.history.push(sample.clone());
-                (sample, summary)
+                let metrics = sampler.readers.read(size, backend);
+                (sampler.history.push(metrics), sampler.keep)
             })
             .await
             .map_err(to_value_error)?;
-            Python::attach(|py| {
-                to_python(
-                    py,
-                    &Sampled {
-                        sample: &sample,
-                        summary,
-                    },
-                )
-            })
+            if let Some(summary) = summary {
+                store
+                    .put_engine_metrics(summary.timestamp, &summary)
+                    .await
+                    .map_err(to_value_error)?;
+                store
+                    .delete_engine_metrics(summary.timestamp - keep)
+                    .await
+                    .map_err(to_value_error)?;
+            }
+
+            Ok(())
         })
     }
 
-    /// The samples after `after`, oldest first, as mappings.
+    /// The metrics after `after`, oldest first, as mappings.
     #[pyo3(signature = (after=None))]
     fn recent(&self, py: Python<'_>, after: Option<DateTime<Utc>>) -> PyResult<Py<PyAny>> {
         let sampler = Self::lock(&self.sampler);
         to_python(py, &sampler.history.recent(after).collect::<Vec<_>>())
+    }
+
+    /// The stored summaries from `after` on, oldest first, as an awaitable list of mappings.
+    #[staticmethod]
+    fn stored<'py>(
+        py: Python<'py>,
+        store: &Store,
+        after: DateTime<Utc>,
+    ) -> PyResult<Bound<'py, PyAny>> {
+        let store: Arc<RecordStore> = store.store.clone();
+        pyo3_async_runtimes::tokio::future_into_py(py, async move {
+            let summaries: Vec<EngineMetricsSummary> =
+                store.engine_metrics(after).await.map_err(to_value_error)?;
+            Python::attach(|py| to_python(py, &summaries))
+        })
     }
 }
 
@@ -456,8 +475,8 @@ mod tests {
         DateTime::from_timestamp(seconds, 0).expect("the time is in range")
     }
 
-    fn sample(seconds: i64, cpu: f64, server: Option<f64>) -> EngineSample {
-        EngineSample {
+    fn metrics_at(seconds: i64, cpu: f64, server: Option<f64>) -> EngineMetrics {
+        EngineMetrics {
             timestamp: at(seconds),
             process: EngineUsage { cpu, memory: 10 },
             system: EngineUsage {
@@ -472,17 +491,17 @@ mod tests {
     }
 
     #[test]
-    fn a_period_closes_when_a_sample_falls_past_it() {
-        let mut history = EngineHistory::new(TimeDelta::hours(1), TimeDelta::minutes(1));
+    fn a_period_closes_when_metrics_fall_past_it() {
+        let mut history = EngineMetricsHistory::new(TimeDelta::hours(1), TimeDelta::minutes(1));
 
-        assert_eq!(history.push(sample(60, 1.0, Some(4.0))), None);
-        assert_eq!(history.push(sample(65, 3.0, None)), None);
+        assert_eq!(history.push(metrics_at(60, 1.0, Some(4.0))), None);
+        assert_eq!(history.push(metrics_at(65, 3.0, None)), None);
         let summary = history
-            .push(sample(120, 9.0, None))
-            .expect("the sample at 120 s closes the first minute");
+            .push(metrics_at(120, 9.0, None))
+            .expect("the measurement at 120 s closes the first minute");
 
         assert_eq!(summary.timestamp, at(60));
-        assert_eq!(summary.samples, 2);
+        assert_eq!(summary.measurements, 2);
         assert_eq!(
             summary.process_cpu,
             EngineSpread {
@@ -504,16 +523,16 @@ mod tests {
     }
 
     #[test]
-    fn the_live_window_drops_samples_older_than_it() {
-        let mut history = EngineHistory::new(TimeDelta::seconds(10), TimeDelta::minutes(1));
+    fn the_live_window_drops_metrics_older_than_it() {
+        let mut history = EngineMetricsHistory::new(TimeDelta::seconds(10), TimeDelta::minutes(1));
         for seconds in [0, 5, 10, 15] {
-            history.push(sample(seconds, 0.0, None));
+            history.push(metrics_at(seconds, 0.0, None));
         }
 
         let kept = |after| {
             history
                 .recent(after)
-                .map(|sample| sample.timestamp)
+                .map(|metrics| metrics.timestamp)
                 .collect::<Vec<_>>()
         };
         assert_eq!(kept(None), vec![at(5), at(10), at(15)]);
@@ -526,14 +545,14 @@ mod tests {
         let mut readers =
             Readers::new(&[directory.path().to_path_buf()]).expect("the system reads");
 
-        let sample = readers.read(7, None);
+        let metrics = readers.read(7, None);
 
-        assert!(sample.process.memory > 0);
-        assert!(sample.memory_total >= sample.system.memory);
-        assert_eq!(sample.database_size, 7);
-        assert_eq!(sample.database_server, None);
-        let [disk] = sample.disks.as_slice() else {
-            panic!("one disk holds the directory, read {:?}", sample.disks);
+        assert!(metrics.process.memory > 0);
+        assert!(metrics.memory_total >= metrics.system.memory);
+        assert_eq!(metrics.database_size, 7);
+        assert_eq!(metrics.database_server, None);
+        let [disk] = metrics.disks.as_slice() else {
+            panic!("one disk holds the directory, read {:?}", metrics.disks);
         };
         assert!(disk.total >= disk.used && disk.total > 0);
     }

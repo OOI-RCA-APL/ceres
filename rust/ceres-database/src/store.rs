@@ -8,7 +8,10 @@
 use std::sync::Arc;
 
 use ceres_entities::{Entities, Records};
+use chrono::{DateTime, Utc};
 use sea_query::{Alias, OnConflict, SelectStatement};
+use serde::Serialize;
+use serde::de::DeserializeOwned;
 use sqlx::postgres::{PgConnectOptions, PgPoolOptions};
 use sqlx::sqlite::{SqliteConnectOptions, SqlitePoolOptions};
 
@@ -1018,6 +1021,67 @@ impl RecordStore {
             .await?;
         Ok(first_integer(&rows).and_then(|pid| u32::try_from(pid).ok()))
     }
+
+    /// Store the engine's metrics for the period starting at `timestamp`, replacing a row
+    /// an earlier run of the engine stored for the same period.
+    pub async fn put_engine_metrics(
+        &self,
+        timestamp: DateTime<Utc>,
+        metrics: &impl Serialize,
+    ) -> Result<(), Error> {
+        let sql = format!(
+            "INSERT INTO engine_metrics (timestamp, metrics) VALUES ({}, {}) \
+             ON CONFLICT (timestamp) DO UPDATE SET metrics = excluded.metrics",
+            self.placeholder(1),
+            self.placeholder(2),
+        );
+        let metrics =
+            serde_json::to_value(metrics).map_err(|error| Error::Decode(error.to_string()))?;
+        self.execute_dynamic(
+            &sql,
+            vec![
+                Parameter::Timestamp(timestamp.naive_utc()),
+                Parameter::Json(metrics),
+            ],
+        )
+        .await?;
+        Ok(())
+    }
+
+    /// The engine's stored metrics from `after` on, oldest first.
+    pub async fn engine_metrics<Metrics: DeserializeOwned>(
+        &self,
+        after: DateTime<Utc>,
+    ) -> Result<Vec<Metrics>, Error> {
+        let sql = format!(
+            "SELECT metrics FROM engine_metrics WHERE timestamp >= {} ORDER BY timestamp",
+            self.placeholder(1),
+        );
+        let rows = self
+            .fetch_dynamic(None, &sql, vec![Parameter::Timestamp(after.naive_utc())])
+            .await?;
+        rows.iter()
+            .filter_map(|row| row.first())
+            .map(|(_, cell)| match cell {
+                Cell::Json(value) => serde_json::from_value(value.clone())
+                    .map_err(|error| Error::Decode(error.to_string())),
+                Cell::Text(text) => {
+                    serde_json::from_str(text).map_err(|error| Error::Decode(error.to_string()))
+                }
+                other => Err(Error::Decode(format!("metrics stored as {other:?}"))),
+            })
+            .collect()
+    }
+
+    /// Delete the engine's stored metrics older than `before`, answering how many rows went.
+    pub async fn delete_engine_metrics(&self, before: DateTime<Utc>) -> Result<u64, Error> {
+        let sql = format!(
+            "DELETE FROM engine_metrics WHERE timestamp < {}",
+            self.placeholder(1),
+        );
+        self.execute_dynamic(&sql, vec![Parameter::Timestamp(before.naive_utc())])
+            .await
+    }
 }
 
 /// The storage dispatch a filter's table kind carries.
@@ -1276,6 +1340,29 @@ mod tests {
         let file = std::fs::metadata(directory.path().join("records.sqlite")).unwrap();
         assert_eq!(store.size().await.unwrap(), file.len());
         assert_eq!(store.server_process().await.unwrap(), None);
+    }
+
+    #[tokio::test]
+    async fn engine_metrics_replace_their_period_and_expire() {
+        let directory = tempfile::tempdir().unwrap();
+        let store = logs_store(directory.path()).await;
+        store
+            .execute_script(include_str!("../migrations/0011-engine-metrics.sqlite.sql"))
+            .await
+            .unwrap();
+        let minute = |minutes: i64| DateTime::UNIX_EPOCH + chrono::TimeDelta::minutes(minutes);
+        for (minutes, value) in [(1, "a"), (2, "b"), (2, "c"), (3, "d")] {
+            store
+                .put_engine_metrics(minute(minutes), &value)
+                .await
+                .unwrap();
+        }
+
+        let stored: Vec<String> = store.engine_metrics(minute(2)).await.unwrap();
+        assert_eq!(stored, ["c", "d"]);
+        assert_eq!(store.delete_engine_metrics(minute(3)).await.unwrap(), 2);
+        let stored: Vec<String> = store.engine_metrics(minute(0)).await.unwrap();
+        assert_eq!(stored, ["d"]);
     }
 
     #[tokio::test]

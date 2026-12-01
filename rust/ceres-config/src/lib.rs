@@ -45,7 +45,8 @@ pub use server::{
 };
 pub use state::{STATE_DIRECTORY, create_parent_directory, create_state_directory};
 pub use types::{
-    ConsoleConfig, NAME_PATTERN, Name, RawConsoleConfig, RawSchedulingConfig, RawServiceConfig,
+    ConsoleConfig, EngineConfig, EngineMetricsConfig, NAME_PATTERN, Name, RawConsoleConfig,
+    RawEngineConfig, RawEngineMetricsConfig, RawSchedulingConfig, RawServiceConfig,
     SchedulingConfig, ServiceConfig,
 };
 pub use values::{ByteSize, MaybeSequence, Secret, TimeDelta};

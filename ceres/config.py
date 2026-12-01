@@ -36,6 +36,8 @@ from ceres.__internal__.core import BCryptHashingConfig as _CoreBCryptHashingCon
 from ceres.__internal__.core import ConsoleConfig as _CoreConsoleConfig
 from ceres.__internal__.core import DatabaseBacklogConfig as _CoreDatabaseBacklogConfig
 from ceres.__internal__.core import DatabaseConfigHooks as _CoreDatabaseConfigHooks
+from ceres.__internal__.core import EngineConfig as _CoreEngineConfig
+from ceres.__internal__.core import EngineMetricsConfig as _CoreEngineMetricsConfig
 from ceres.__internal__.core import LoggingConfig as _CoreLoggingConfig
 from ceres.__internal__.core import PostgresDatabaseConfig as _CorePostgresDatabaseConfig
 from ceres.__internal__.core import SchedulingConfig as _CoreSchedulingConfig
@@ -181,6 +183,23 @@ class SchedulingConfig(RustConfigModel, _CoreSchedulingConfig):
     """How late the scheduled jobs, pruners and exporter runs of a component tree may start.
 
     The fields and their validation live in the native `ceres.__internal__.core.SchedulingConfig`,
+    this subclass only wires the class into Pydantic.
+    """
+
+
+class EngineMetricsConfig(RustConfigModel, _CoreEngineMetricsConfig):
+    """How often the engine measures the resources it uses and how long it keeps their metrics.
+
+    The fields and their validation live in the native
+    `ceres.__internal__.core.EngineMetricsConfig`, this subclass only wires the class into
+    Pydantic.
+    """
+
+
+class EngineConfig(RustConfigModel, _CoreEngineConfig):
+    """Settings for the engine itself rather than its components.
+
+    The fields and their validation live in the native `ceres.__internal__.core.EngineConfig`,
     this subclass only wires the class into Pydantic.
     """
 
@@ -1469,6 +1488,7 @@ class ConfigMeta(DataObject, config=ConfigDict(extra="allow")):
     ] = Field(default_factory=SQLiteDatabaseConfig)
     logging: LoggingConfig = Field(default_factory=LoggingConfig)
     scheduling: SchedulingConfig = Field(default_factory=SchedulingConfig)
+    engine: EngineConfig = Field(default_factory=EngineConfig)
 
     @field_validator("server")
     def _validate_mount_layouts(cls, server: ServerConfig) -> ServerConfig:

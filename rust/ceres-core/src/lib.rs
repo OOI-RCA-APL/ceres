@@ -17,8 +17,8 @@ pub mod filters;
 pub mod interop;
 pub mod logging;
 pub mod media;
+pub mod metrics;
 pub mod migrations;
-pub mod sampler;
 pub mod server;
 pub mod store;
 pub mod writer;
@@ -67,6 +67,25 @@ python_config! {
         /// How late a scheduled run may start, unset for however late. A later run is skipped,
         /// and runs missed together start once.
         grace: Option<TimeDelta>,
+    }
+
+    /// How often the engine measures the resources it uses and how long it keeps their metrics.
+    EngineMetricsConfig(ceres_config::EngineMetricsConfig, ceres_config::RawEngineMetricsConfig) {
+        /// How often to measure. The engine page shows the last hour of metrics at this interval.
+        every: TimeDelta,
+        /// How often to store the average and maximum of the metrics measured since the last
+        /// stored row.
+        stored_every: TimeDelta,
+        /// How long stored rows stay before the engine deletes them.
+        keep: TimeDelta,
+    }
+
+    /// Settings for the engine itself rather than its components.
+    EngineConfig(ceres_config::EngineConfig, ceres_config::RawEngineConfig) {
+        /// How often the engine measures the resources it uses and how long it keeps their
+        /// metrics.
+        #[python(nested = EngineMetricsConfig)]
+        metrics: ceres_config::EngineMetricsConfig,
     }
 
     /// The HTTPS listener of the engine's HTTP server.
@@ -223,6 +242,8 @@ fn ceres_core(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_class::<ServiceConfig>()?;
     module.add_class::<ConsoleConfig>()?;
     module.add_class::<SchedulingConfig>()?;
+    module.add_class::<EngineMetricsConfig>()?;
+    module.add_class::<EngineConfig>()?;
     module.add_class::<ServerHTTPSConfig>()?;
     module.add_class::<ServerHTTPConfig>()?;
     module.add_class::<ServerAuthenticationConfig>()?;
@@ -249,7 +270,7 @@ fn ceres_core(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_class::<backlog::RecordBacklog>()?;
     module.add_class::<backlog::RecordBacklogPush>()?;
     module.add_class::<backlog::RecordBacklogStatus>()?;
-    module.add_class::<sampler::EngineSampler>()?;
+    module.add_class::<metrics::EngineMetricsSampler>()?;
     module.add_class::<store::Store>()?;
     module.add_class::<store::RowChunks>()?;
     module.add_class::<media::RtspNotice>()?;

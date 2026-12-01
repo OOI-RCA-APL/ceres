@@ -1,6 +1,7 @@
 import asyncio
 import traceback
 from collections.abc import Callable, Coroutine, Sequence
+from datetime import timedelta
 from enum import StrEnum
 from functools import cached_property
 from hashlib import sha256
@@ -10,6 +11,7 @@ from typing import TYPE_CHECKING, Annotated, Any, Literal, Self, Unpack, final, 
 import anyio
 from pydantic import Discriminator, Field, SerializeAsAny
 
+from ceres.__internal__.core import EngineMetricsSampler
 from ceres.__internal__.lazy import __lazy_imports__
 from ceres.__internal__.pending_exports import (
     PendingExport,
@@ -21,7 +23,7 @@ from ceres.__internal__.server import Server
 from ceres.__internal__.utilities.collections import uniq
 from ceres.__internal__.utilities.typing import as_component_system
 from ceres.address import Address, AddressSelector, DynamicAddress
-from ceres.concurrency import sleep
+from ceres.concurrency import cancel, sleep
 from ceres.config import Config, ConfigCheckType, ConfigSource, collect_unresolved_reference_errors
 from ceres.data import DataObject, Name, PasswordHash, dump, simplify, to_json
 from ceres.error import (
@@ -52,7 +54,7 @@ if TYPE_CHECKING:
     from ceres.entity import Entity
 
 with __lazy_imports__(__name__):
-    from ceres.database import Database
+    from ceres.database import Database, SQLiteDatabase
     from ceres.setting import SettingManager
     from ceres.user import UserManager
     from ceres.workspace import WorkspaceEditManager, WorkspaceManager
@@ -69,6 +71,9 @@ __all__ = [
     "ReloadServerChange",
     "ReloadSettingsChange",
 ]
+
+# How long the engine keeps its metrics in memory, which the engine page draws live.
+_METRICS_LIVE = timedelta(hours=1)
 
 
 class ReloadDatabaseChange(DataObject):
@@ -272,6 +277,8 @@ class Engine(Node):
         "_server_override",
         "_exports",
         "_started",
+        "_metrics",
+        "_measuring",
     )
 
     def __init__(self) -> None:
@@ -294,6 +301,9 @@ class Engine(Node):
         # Set once the enabled components have started. The server answers before then, and an
         # export of loaded records waits for it so it finds every exporter.
         self._started = asyncio.Event()
+        # Built for the metrics settings in force and rebuilt when a reload changes them.
+        self._metrics: EngineMetricsSampler | None = None
+        self._measuring: asyncio.Task[None] | None = None
 
     @property
     @override
@@ -393,6 +403,7 @@ class Engine(Node):
                 system.start(all_enabled=True)
 
         self._started.set()
+        self._measuring = asyncio.create_task(self.__measure())
         if self._project is not None:
             self.__export(drain_pending_exports(self, self._project.state_directory))
 
@@ -409,6 +420,10 @@ class Engine(Node):
     @override
     async def __stop__(self) -> None:
         self._started.clear()
+        if self._measuring is not None:
+            await cancel(self._measuring)
+            self._measuring = None
+
         for task in list(self._exports):
             task.cancel()
 
@@ -467,6 +482,51 @@ class Engine(Node):
         task = asyncio.create_task(exporting)
         self._exports.add(task)
         task.add_done_callback(self._exports.discard)
+
+    async def __measure(self) -> None:
+        """Measure the resources the engine uses every `engine.metrics.every` until it stops."""
+        built: tuple[timedelta, timedelta, timedelta] | None = None
+        failing = False
+        while True:
+            settings = self.config.engine.metrics
+            wanted = (settings.every, settings.stored_every, settings.keep)
+            if self._metrics is None or built != wanted:
+                self._metrics = EngineMetricsSampler(
+                    self.__measured_paths(), _METRICS_LIVE, settings.stored_every, settings.keep
+                )
+                built = wanted
+
+            try:
+                await self._metrics.measure(self.database._store())
+            except Exception as error:
+                # The database refuses metrics for as long as it refuses records, so a failure
+                # logs once rather than at every measurement.
+                if not failing:
+                    self.log.warning(f"Measuring the engine's resources failed: {error}")
+
+                failing = True
+            else:
+                failing = False
+
+            await sleep(settings.every)
+
+    def __measured_paths(self) -> list[Path]:
+        """The paths whose disks the engine's metrics report: the project, the database file and
+        every engine mount."""
+        paths: list[Path] = []
+        directory = None if self._project is None else self._project.directory.path
+        if directory is not None:
+            paths.append(directory)
+
+        if isinstance(self._database, SQLiteDatabase):
+            paths.append(self._database.path)
+
+        for setting in self.config.server.files.mounts.values():
+            path = setting.get("path")
+            if path:
+                paths.append(Path(path) if directory is None else directory / path)
+
+        return paths
 
     @override
     def get_components(

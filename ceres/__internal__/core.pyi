@@ -17,7 +17,9 @@ __all__ = [
     "ConsoleConfig",
     "DatabaseBacklogConfig",
     "DatabaseConfigHooks",
-    "EngineSampler",
+    "EngineConfig",
+    "EngineMetricsConfig",
+    "EngineMetricsSampler",
     "EntityTable",
     "LoggingConfig",
     "Migration",
@@ -360,25 +362,122 @@ class DatabaseConfigHooks:
     def __eq__(self, other: Any) -> bool: ...
     def __repr__(self) -> str: ...
 
-@final
-class EngineSampler:
+class EngineConfig:
     r"""
-    Reads the resources the engine uses and keeps their recent history.
+    Settings for the engine itself rather than its components.
+    """
+    @property
+    def metrics(self) -> EngineMetricsConfig:
+        r"""
+        How often the engine measures the resources it uses and how long it keeps their
+        metrics.
+        """
+    def __new__(cls, *, metrics: EngineMetricsConfig | dict[str, Any] | None = None) -> Self: ...
+    def __to_dict__(self) -> dict[str, Any]:
+        r"""
+        Return the configuration as a plain dictionary of JSON-compatible values.
+
+        Called through `ceres.data.to_dict` rather than directly.
+        """
+    def __replace__(self, **changes: Any) -> Self:
+        r"""
+        Return a copy of this configuration with the given fields replaced.
+
+        Called through `copy.replace` and `ceres.data.replace` rather than
+        directly. The replacement is built through the constructor, so a change
+        that does not validate is refused here rather than later.
+        """
+    @staticmethod
+    def __json_schema__() -> dict[str, Any]:
+        r"""
+        Return the JSON Schema describing this configuration section.
+
+        Called through `ceres.data.to_json_schema` rather than directly.
+        """
+    def __eq__(self, other: Any) -> bool: ...
+    def __repr__(self) -> str: ...
+
+class EngineMetricsConfig:
+    r"""
+    How often the engine measures the resources it uses and how long it keeps their metrics.
+    """
+    @property
+    def every(self) -> timedelta:
+        r"""
+        How often to measure. The engine page shows the last hour of metrics at this interval.
+        """
+    @property
+    def stored_every(self) -> timedelta:
+        r"""
+        How often to store the average and maximum of the metrics measured since the last
+        stored row.
+        """
+    @property
+    def keep(self) -> timedelta:
+        r"""
+        How long stored rows stay before the engine deletes them.
+        """
+    def __new__(
+        cls,
+        *,
+        every: timedelta | int | float | str | None = None,
+        stored_every: timedelta | int | float | str | None = None,
+        keep: timedelta | int | float | str | None = None,
+    ) -> Self: ...
+    def __to_dict__(self) -> dict[str, Any]:
+        r"""
+        Return the configuration as a plain dictionary of JSON-compatible values.
+
+        Called through `ceres.data.to_dict` rather than directly.
+        """
+    def __replace__(self, **changes: Any) -> Self:
+        r"""
+        Return a copy of this configuration with the given fields replaced.
+
+        Called through `copy.replace` and `ceres.data.replace` rather than
+        directly. The replacement is built through the constructor, so a change
+        that does not validate is refused here rather than later.
+        """
+    @staticmethod
+    def __json_schema__() -> dict[str, Any]:
+        r"""
+        Return the JSON Schema describing this configuration section.
+
+        Called through `ceres.data.to_json_schema` rather than directly.
+        """
+    def __eq__(self, other: Any) -> bool: ...
+    def __repr__(self) -> str: ...
+
+@final
+class EngineMetricsSampler:
+    r"""
+    Reads the resources the engine uses, keeps their recent history and stores one summary
+    per period.
     """
     def __new__(
-        cls, paths: Sequence[str | PathLike[str] | Path], live: timedelta, period: timedelta
+        cls,
+        paths: Sequence[str | PathLike[str] | Path],
+        live: timedelta,
+        period: timedelta,
+        keep: timedelta,
     ) -> Self:
         r"""
-        Watch the disks holding `paths`, keep samples for `live` and summarize every `period`.
+        Watch the disks holding `paths`, keep metrics in memory for `live`, store a summary
+        every `period` and delete stored summaries older than `keep`.
         """
-    def sample(self, store: Store) -> Any:
+    def measure(self, store: Store) -> Any:
         r"""
-        Read every resource once, as an awaitable mapping of the sample and the summary of
-        the period it closed, `None` while the period runs.
+        Read every resource once and store the summary of the period the reading closes,
+        awaitable.
         """
     def recent(self, after: datetime | None = None) -> Any:
         r"""
-        The samples after `after`, oldest first, as mappings.
+        The metrics after `after`, oldest first, as mappings.
+        """
+    @staticmethod
+    def stored(store: Store, after: datetime) -> Any:
+        r"""
+        The stored summaries from `after` on, oldest first, as an awaitable list of mappings.
         """
 
 class LoggingConfig:
