@@ -81,6 +81,17 @@ const option: Option = $computed(() => ({
   },
   series: series.map((line) => ({ ...line, type: 'bar', stack: 'records' })),
 }))
+
+const chartRef = $ref<{ setOption: (option: Option) => void } | null>(null)
+
+defineExpose({
+  /** Shows only the series whose names `shown` accepts. The legend still toggles the rest back
+  on, since the selection lives in the chart rather than the option. */
+  show(shown: (name: string) => boolean) {
+    const selected = Object.fromEntries(series.map((line) => [line.name, shown(line.name)]))
+    chartRef?.setOption({ legend: { selected } })
+  },
+})
 </script>
 
 <template>
@@ -94,6 +105,6 @@ const option: Option = $computed(() => ({
         variant="ghost"
       />
     </div>
-    <c-chart height="240px" :loading="query.isLoading.value" :option />
+    <c-chart ref="chartRef" height="240px" :loading="query.isLoading.value" :option />
   </div>
 </template>

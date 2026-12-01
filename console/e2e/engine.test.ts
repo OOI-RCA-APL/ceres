@@ -13,13 +13,26 @@ test.describe('engine page', () => {
 
     expect((await counted).status()).toBe(200)
     await expect(page).toHaveURL(/\/engine$/)
-    await expect(page.getByText(/Version \d/)).toBeVisible()
-    const disks = page
+    const section = (name: string) =>
+      page.locator('section').filter({ has: page.getByRole('heading', { name, exact: true }) })
+    await expect(section('Engine').getByRole('row', { name: /Version \d/ })).toBeVisible()
+    await expect(section('Disks').getByRole('progressbar').first()).toBeVisible()
+    await expect(section('Database').getByRole('row', { name: /Total \d/ })).toBeVisible()
+  })
+
+  test('picking a record kind charts it', async ({ admin, page }) => {
+    await login(page, admin)
+    await page.goto('/engine')
+
+    const database = page
       .locator('section')
-      .filter({ has: page.getByRole('heading', { name: 'Disks' }) })
-    await expect(disks.getByRole('progressbar').first()).toBeVisible()
-    await expect(page.getByText(/Size: \d/)).toBeVisible()
-    await expect(page.getByRole('heading', { name: 'Records' })).toBeVisible()
+      .filter({ has: page.getByRole('heading', { name: 'Database' }) })
+    await database.getByRole('button', { name: 'Logs' }).click()
+
+    await expect(database.getByRole('tab', { name: 'Chart' })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    )
   })
 
   test('picking a user in a usage table charts it', async ({ admin, page }) => {
