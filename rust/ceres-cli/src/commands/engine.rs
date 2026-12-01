@@ -5,6 +5,7 @@ use std::collections::BTreeMap;
 use ceres_config::ByteSize;
 use serde::Deserialize;
 
+use crate::cli::EngineFormat;
 use crate::client::Client;
 use crate::error::{Result, fail, failure};
 use crate::output::{Output, Table, strbool};
@@ -23,7 +24,196 @@ pub(crate) struct Status {
 /// The engine's current state, as `GET /api/engine` answers it.
 #[derive(Debug, Deserialize)]
 pub(crate) struct EngineSnapshot {
+    #[serde(default)]
+    version: String,
+    #[serde(default)]
+    started: Option<String>,
+    #[serde(default)]
+    metrics: Option<EngineMetrics>,
     backlog: Option<EngineBacklog>,
+}
+
+/// The CPU and memory a process or a whole machine uses.
+#[derive(Debug, Deserialize)]
+struct EngineUsage {
+    cpu: f64,
+    memory: u64,
+}
+
+/// The space on one disk the engine uses.
+#[derive(Debug, Deserialize)]
+struct EngineDisk {
+    mount_point: String,
+    used: u64,
+    total: u64,
+}
+
+/// One measurement of every resource the engine uses.
+#[derive(Debug, Deserialize)]
+struct EngineMetrics {
+    timestamp: String,
+    process: EngineUsage,
+    system: EngineUsage,
+    memory_total: u64,
+    database_size: u64,
+    database_server: Option<EngineUsage>,
+    disks: Vec<EngineDisk>,
+}
+
+/// The average and maximum of one reading over a stored period.
+#[derive(Debug, Deserialize)]
+struct EngineSpread {
+    average: f64,
+    maximum: f64,
+}
+
+/// The metrics of one stored period.
+#[derive(Debug, Deserialize)]
+struct EngineMetricsSummary {
+    timestamp: String,
+    process_cpu: EngineSpread,
+    process_memory: EngineSpread,
+    system_cpu: EngineSpread,
+    system_memory: EngineSpread,
+    database_size: u64,
+}
+
+/// The engine's metrics over a range, as `GET /api/engine/metrics` answers it.
+#[derive(Debug, Deserialize)]
+struct EngineMetricsHistory {
+    live: Vec<EngineMetrics>,
+    stored: Vec<EngineMetricsSummary>,
+}
+
+impl EngineMetrics {
+    fn resources_table(&self) -> Table {
+        let mut table = Table::new(Some("Resources"));
+        table.column("Resource").column("CPU").column("Memory");
+        table.row([
+            "Engine".to_string(),
+            percent(self.process.cpu),
+            memory(self.process.memory),
+        ]);
+        if let Some(server) = &self.database_server {
+            table.row([
+                "Database Server".to_string(),
+                percent(server.cpu),
+                memory(server.memory),
+            ]);
+        }
+
+        table.row([
+            "System".to_string(),
+            percent(self.system.cpu),
+            format!(
+                "{} of {}",
+                memory(self.system.memory),
+                memory(self.memory_total)
+            ),
+        ]);
+        table
+    }
+
+    fn disks_table(&self) -> Table {
+        let mut table = Table::new(Some("Disks"));
+        table
+            .column("Mount Point")
+            .column("Used")
+            .column("Total")
+            .column("Full");
+        for disk in &self.disks {
+            table.row([
+                disk.mount_point.clone(),
+                memory(disk.used),
+                memory(disk.total),
+                percent(100.0 * disk.used as f64 / disk.total.max(1) as f64),
+            ]);
+        }
+
+        table
+    }
+}
+
+impl EngineMetricsHistory {
+    /// One row per stored period, then the newest live measurement of each later minute.
+    fn table(&self) -> Table {
+        let mut table = Table::new(Some("Metrics"));
+        table
+            .column("Time")
+            .column("Engine CPU")
+            .column("Engine Memory")
+            .column("System CPU")
+            .column("System Memory")
+            .column("Database");
+        for summary in &self.stored {
+            table.row([
+                moment(&summary.timestamp),
+                spread(
+                    summary.process_cpu.average,
+                    summary.process_cpu.maximum,
+                    percent,
+                ),
+                spread(
+                    summary.process_memory.average,
+                    summary.process_memory.maximum,
+                    |value| memory(value as u64),
+                ),
+                spread(
+                    summary.system_cpu.average,
+                    summary.system_cpu.maximum,
+                    percent,
+                ),
+                spread(
+                    summary.system_memory.average,
+                    summary.system_memory.maximum,
+                    |value| memory(value as u64),
+                ),
+                memory(summary.database_size),
+            ]);
+        }
+
+        // Live measurements come every few seconds, so a minute keeps its newest.
+        let minute = |metrics: &EngineMetrics| metrics.timestamp.get(..16).map(str::to_string);
+        let mut live = self.live.iter().peekable();
+        while let Some(metrics) = live.next() {
+            if live
+                .peek()
+                .is_some_and(|next| minute(next) == minute(metrics))
+            {
+                continue;
+            }
+
+            table.row([
+                moment(&metrics.timestamp),
+                percent(metrics.process.cpu),
+                memory(metrics.process.memory),
+                percent(metrics.system.cpu),
+                memory(metrics.system.memory),
+                memory(metrics.database_size),
+            ]);
+        }
+
+        table
+    }
+}
+
+/// An ISO 8601 time to the second, as `2026-12-01 10:29:59 UTC`.
+fn moment(timestamp: &str) -> String {
+    let seconds = timestamp.get(..19).unwrap_or(timestamp);
+    format!("{} UTC", seconds.replacen('T', " ", 1))
+}
+
+fn percent(value: f64) -> String {
+    format!("{value:.1}%")
+}
+
+fn memory(bytes: u64) -> String {
+    ByteSize::new(bytes).to_string()
+}
+
+/// An average and maximum, as `average (maximum)`.
+fn spread(average: f64, maximum: f64, show: impl Fn(f64) -> String) -> String {
+    format!("{} ({})", show(average), show(maximum))
 }
 
 /// Records the database refused that the engine still holds.
@@ -158,6 +348,70 @@ fn get_snapshot(client: &Client) -> Result<EngineSnapshot> {
         .map_err(|error| failure!("Received an invalid engine response. {error}"))
 }
 
+/// Show the running engine's version, resources, disks and write backlog.
+pub fn show(output: &Output, client: &Client, format: EngineFormat) -> Result<()> {
+    let body = client.get("engine", &[])?;
+    if format == EngineFormat::Json {
+        output.put(body);
+        return Ok(());
+    }
+
+    let snapshot: EngineSnapshot = serde_json::from_str(&body)
+        .map_err(|error| failure!("Received an invalid engine response. {error}"))?;
+    let mut table = Table::new(Some("Engine"));
+    table.column("Version").column("Started");
+    table.row([
+        snapshot.version.clone(),
+        snapshot
+            .started
+            .as_deref()
+            .map_or_else(|| "(Starting)".to_string(), moment),
+    ]);
+    output.write_table(&table);
+    if let Some(metrics) = &snapshot.metrics {
+        output.write_table(&metrics.resources_table());
+        output.write_table(&metrics.disks_table());
+        let mut database = Table::new(Some("Database"));
+        database.column("Size");
+        database.row([memory(metrics.database_size)]);
+        output.write_table(&database);
+    }
+
+    if let Some(backlog) = snapshot
+        .backlog
+        .as_ref()
+        .filter(|backlog| backlog.is_notable())
+    {
+        output.write_table(&backlog.table());
+    }
+
+    Ok(())
+}
+
+/// Show the running engine's metrics between `after` and `before`.
+pub fn metrics(
+    output: &Output,
+    client: &Client,
+    after: Option<&str>,
+    before: Option<&str>,
+    format: EngineFormat,
+) -> Result<()> {
+    let query: Vec<(&str, &str)> = [("after", after), ("before", before)]
+        .into_iter()
+        .filter_map(|(key, value)| value.map(|value| (key, value)))
+        .collect();
+    let body = client.get("engine/metrics", &query)?;
+    if format == EngineFormat::Json {
+        output.put(body);
+        return Ok(());
+    }
+
+    let history: EngineMetricsHistory = serde_json::from_str(&body)
+        .map_err(|error| failure!("Received an invalid metrics response. {error}"))?;
+    output.write_table(&history.table());
+    Ok(())
+}
+
 /// Show engine and component statuses for a running engine.
 pub fn status(
     project: &Project,
@@ -257,6 +511,31 @@ mod tests {
         assert!(holding.is_notable());
         let table = holding.table().render(false);
         for cell in ["7", "1.5 KiB", "3.0 MiB", "LogEntry 5, Particle 2"] {
+            assert!(table.contains(cell), "{cell} missing from\n{table}");
+        }
+    }
+
+    #[test]
+    fn the_metrics_table_keeps_the_newest_measurement_of_each_minute() {
+        let measured = |timestamp: &str, cpu: f64| {
+            json!({"timestamp": timestamp, "process": {"cpu": cpu, "memory": 1024},
+                "system": {"cpu": 1.0, "memory": 2048}, "memory_total": 4096,
+                "database_size": 512, "database_server": null, "disks": []})
+        };
+        let history: EngineMetricsHistory = serde_json::from_value(json!({
+            "stored": [],
+            "live": [
+                measured("2026-12-01T10:29:10.5Z", 11.0),
+                measured("2026-12-01T10:29:50.5Z", 22.0),
+                measured("2026-12-01T10:30:05.5Z", 33.0),
+            ],
+        }))
+        .unwrap();
+
+        let table = history.table().render(false);
+
+        assert!(!table.contains("11.0%"), "{table}");
+        for cell in ["2026-12-01 10:29:50 UTC", "22.0%", "33.0%"] {
             assert!(table.contains(cell), "{cell} missing from\n{table}");
         }
     }
