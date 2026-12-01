@@ -22,5 +22,12 @@ export default defineAppConfig({
     },
     button: { compoundVariants: solidOnWhiteText },
     badge: { compoundVariants: solidOnWhiteText },
+    // Dense, like the console's menus and selects, since tables here summarize rather than browse.
+    table: {
+      slots: {
+        th: 'px-3 py-1.5 text-xs font-medium text-muted',
+        td: 'px-3 py-1.5 text-sm text-default',
+      },
+    },
   },
 })
