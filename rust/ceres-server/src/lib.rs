@@ -40,6 +40,7 @@ pub use trust::Authority;
 mod tests {
     use axum::body::Body;
     use axum::http::{Request, StatusCode, header};
+    use ceres_entities::RecordCountBucket;
     use http_body_util::BodyExt;
     use tower::ServiceExt;
 
@@ -287,6 +288,18 @@ mod tests {
 
         async fn stream_close(&self, handle: u64) {
             self.streams.lock().unwrap().remove(&handle);
+        }
+
+        async fn native_record_counts(
+            &self,
+            table: &str,
+            pairs: &[(String, String)],
+            bucket: RecordCountBucket,
+        ) -> Option<String> {
+            Some(
+                serde_json::json!({"table": table, "bucket": bucket, "pairs": pairs.len()})
+                    .to_string(),
+            )
         }
 
         async fn operate(
@@ -739,6 +752,26 @@ mod tests {
         );
         let body = json_of(assert_response!(response, OK)).await;
         assert_eq!(body["section"], "records.count");
+
+        let response = request!(
+            app, get "/api/logs/count?every=day&level=info",
+            header::AUTHORIZATION => format!("Bearer {token}")
+        );
+        let body = json_of(assert_response!(response, OK)).await;
+        assert_eq!(
+            body,
+            serde_json::json!({"table": "logs", "bucket": "day", "pairs": 1})
+        );
+
+        let response = request!(
+            app, get "/api/logs/count?every=week",
+            header::AUTHORIZATION => format!("Bearer {token}")
+        );
+        let body = json_of(assert_response!(response, UNPROCESSABLE_ENTITY)).await;
+        assert_eq!(
+            body["problems"][0]["location"],
+            serde_json::json!(["query", "every"])
+        );
 
         // A non-UUID path segment never matched the route so it stays a plain 404.
         assert_response!(

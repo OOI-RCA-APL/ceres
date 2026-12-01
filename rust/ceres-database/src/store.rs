@@ -7,7 +7,7 @@
 
 use std::sync::Arc;
 
-use ceres_entities::{Entities, Records};
+use ceres_entities::{Entities, RecordCount, RecordCountBucket, Records};
 use chrono::{DateTime, Utc};
 use sea_query::{Alias, OnConflict, SelectStatement};
 use serde::Serialize;
@@ -21,7 +21,7 @@ use crate::dynamic::{Cell, Row};
 use crate::entities::EntityTable;
 use crate::filter::{EntityFilter, Filter, RecordFilter, SqlDialect, Tabled};
 use crate::load::Conflict;
-use crate::records::RecordTable;
+use crate::records::{RecordTable, bucket_start_sql};
 use crate::selector::Scope;
 use crate::turso::TursoBackend;
 
@@ -1022,6 +1022,56 @@ impl RecordStore {
         Ok(first_integer(&rows).and_then(|pid| u32::try_from(pid).ok()))
     }
 
+    /// Count what a parsed native filter matches per `bucket`, oldest bucket first, and
+    /// per level as well for log entries. A limit or offset on the filter is ignored.
+    pub async fn count_filter_by(
+        &self,
+        filter: &RecordFilter,
+        bucket: RecordCountBucket,
+    ) -> Result<Vec<RecordCount>, Error> {
+        let dialect = self.dialect();
+        let table = filter.table();
+        let level = table == RecordTable::Logs;
+        let split = if level { ", level" } else { "" };
+        let conditions = filter
+            .where_sql(dialect, None)
+            .map_or_else(String::new, |sql| format!(" WHERE {sql}"));
+        let sql = format!(
+            "SELECT {start} AS start{split}, COUNT(*) AS count FROM {name}{conditions} \
+             GROUP BY 1{grouped} ORDER BY 1{grouped}",
+            start = bucket_start_sql(bucket, dialect),
+            name = table.name(),
+            grouped = if level { ", 2" } else { "" },
+        );
+        let rows = self.fetch_dynamic(None, &sql, Vec::new()).await?;
+        rows.iter()
+            .map(|row| {
+                let text = |name: &str| {
+                    row.iter()
+                        .find(|(column, _)| column == name)
+                        .and_then(|(_, cell)| match cell {
+                            Cell::Text(text) => Some(text.clone()),
+                            _ => None,
+                        })
+                };
+                let count = row.iter().find(|(column, _)| column == "count").and_then(
+                    |(_, cell)| match cell {
+                        Cell::Integer(count) => u64::try_from(*count).ok(),
+                        _ => None,
+                    },
+                );
+                match (text("start"), count) {
+                    (Some(start), Some(count)) => Ok(RecordCount {
+                        start,
+                        level: text("level"),
+                        count,
+                    }),
+                    _ => Err(Error::Decode(format!("a count row reads {row:?}"))),
+                }
+            })
+            .collect()
+    }
+
     /// Store the engine's metrics for the period starting at `timestamp`, replacing a row
     /// an earlier run of the engine stored for the same period.
     pub async fn put_engine_metrics(
@@ -1340,6 +1390,55 @@ mod tests {
         let file = std::fs::metadata(directory.path().join("records.sqlite")).unwrap();
         assert_eq!(store.size().await.unwrap(), file.len());
         assert_eq!(store.server_process().await.unwrap(), None);
+    }
+
+    #[tokio::test]
+    async fn counts_group_by_calendar_bucket_and_level() {
+        let directory = tempfile::tempdir().unwrap();
+        let store = logs_store(directory.path()).await;
+        let rows = [
+            ("2026-11-30 22:10:00.000000", "info"),
+            ("2026-11-30 22:50:00.000000", "info"),
+            ("2026-11-30 23:05:00.000000", "error"),
+            ("2026-12-01 00:01:00.000000", "info"),
+        ];
+        for (index, (timestamp, level)) in rows.into_iter().enumerate() {
+            store
+                .execute_script(&format!(
+                    "INSERT INTO logs VALUES ('{index}', '@a', '{timestamp}', '{level}', 'x')"
+                ))
+                .await
+                .unwrap();
+        }
+
+        let filter = RecordFilter::parse(RecordTable::Logs, &[]).unwrap();
+        let count = |start: &str, level: &str, count: u64| RecordCount {
+            start: start.to_string(),
+            level: Some(level.to_string()),
+            count,
+        };
+        assert_eq!(
+            store
+                .count_filter_by(&filter, RecordCountBucket::Hour)
+                .await
+                .unwrap(),
+            [
+                count("2026-11-30T22:00:00Z", "info", 2),
+                count("2026-11-30T23:00:00Z", "error", 1),
+                count("2026-12-01T00:00:00Z", "info", 1),
+            ]
+        );
+        assert_eq!(
+            store
+                .count_filter_by(&filter, RecordCountBucket::Month)
+                .await
+                .unwrap(),
+            [
+                count("2026-11-01T00:00:00Z", "error", 1),
+                count("2026-11-01T00:00:00Z", "info", 2),
+                count("2026-12-01T00:00:00Z", "info", 1),
+            ]
+        );
     }
 
     #[tokio::test]

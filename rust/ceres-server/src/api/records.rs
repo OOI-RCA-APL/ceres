@@ -10,12 +10,13 @@ use std::sync::Arc;
 use axum::extract::{Path, RawQuery, Request, State};
 use axum::http::HeaderMap;
 use axum::response::Response;
+use ceres_entities::RecordCountBucket;
 use serde_json::json;
 
 use crate::api::query_pairs;
 use crate::app::{AppState, Resolution, json_response};
 use crate::auth::Gate;
-use crate::error::ApiError;
+use crate::error::{ApiError, Problem};
 
 /// Invoke a macro once with every record table, as `module => "name"` rows.
 ///
@@ -62,7 +63,7 @@ async fn list(state: &Arc<AppState>, table: &str, request: Request) -> Result<Re
     Ok(json_response(payload))
 }
 
-/// Serve a record count.
+/// Serve a record count, or counts per calendar bucket when `every` names one.
 async fn count(
     state: &AppState,
     headers: &HeaderMap,
@@ -73,7 +74,33 @@ async fn count(
         .admit(headers, Gate::Authenticated, Resolution::Standing)
         .await?;
 
-    let pairs = query_pairs(query);
+    let (every, pairs): (Vec<_>, Vec<_>) = query_pairs(query)
+        .into_iter()
+        .partition(|(key, _)| key == "every");
+    if let Some((_, every)) = every.last() {
+        let Some(bucket) = RecordCountBucket::parse(every) else {
+            return Err(ApiError::validation(vec![Problem::new(
+                "value_error",
+                &["query", "every"],
+                "every must be hour, day or month",
+            )]));
+        };
+
+        if let Some(payload) = state.host.native_record_counts(table, &pairs, bucket).await {
+            return Ok(json_response(payload));
+        }
+
+        // The host's count reports a filter that does not parse. One that does means no
+        // native store serves the database, which counting per bucket needs.
+        let arguments = json!({"table": table, "query": pairs});
+        state.host.payload("records.count", arguments).await?;
+        return Err(ApiError::validation(vec![Problem::new(
+            "value_error",
+            &["query", "every"],
+            "counting per bucket needs the native database store",
+        )]));
+    }
+
     if let Some(payload) = state.host.native_record_count(table, &pairs).await {
         return Ok(json_response(payload));
     }

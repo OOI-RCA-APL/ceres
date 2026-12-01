@@ -9,6 +9,7 @@ use std::path::PathBuf;
 
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
+use ceres_entities::RecordCountBucket;
 use ceres_webrtc::LiveSource;
 use serde_json::Value;
 use uuid::Uuid;
@@ -142,6 +143,19 @@ pub trait Host: Send + Sync + 'static {
     /// Count records natively from filter query pairs, as the count's JSON text.
     async fn native_record_count(&self, table: &str, pairs: &[(String, String)]) -> Option<String> {
         let _ = (table, pairs);
+        None
+    }
+
+    /// Count records natively per `bucket` from filter query pairs, as JSON text of
+    /// [`RecordCount`] rows. `None` when no native store serves it or the filter does
+    /// not parse, which the host's own count then reports.
+    async fn native_record_counts(
+        &self,
+        table: &str,
+        pairs: &[(String, String)],
+        bucket: RecordCountBucket,
+    ) -> Option<String> {
+        let _ = (table, pairs, bucket);
         None
     }
 
