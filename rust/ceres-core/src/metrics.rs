@@ -500,8 +500,10 @@ impl EngineMetricsHistory {
 
     fn period_start(&self, timestamp: DateTime<Utc>) -> DateTime<Utc> {
         let length = self.period.num_milliseconds().max(1);
-        let offset = timestamp.timestamp_millis().rem_euclid(length);
-        timestamp - TimeDelta::milliseconds(offset)
+        let millis = timestamp.timestamp_millis();
+        // Rebuilt from whole milliseconds, since a measurement's sub-millisecond part would
+        // otherwise give every measurement a period of its own.
+        DateTime::from_timestamp_millis(millis - millis.rem_euclid(length)).unwrap_or(timestamp)
     }
 }
 
@@ -956,6 +958,23 @@ mod tests {
             summary.database_size, 65,
             "sizes are the period's last reading"
         );
+    }
+
+    #[test]
+    fn measurements_off_whole_milliseconds_share_their_minute() {
+        let mut history = EngineMetricsHistory::new(TimeDelta::hours(1), TimeDelta::minutes(1));
+        let off = |seconds, micros| EngineMetrics {
+            timestamp: at(seconds) + TimeDelta::microseconds(micros),
+            ..metrics_at(seconds, 1.0, None)
+        };
+
+        assert_eq!(history.push(off(60, 103)), None);
+        assert_eq!(history.push(off(65, 749)), None);
+        let summary = history
+            .push(off(120, 26))
+            .expect("the measurement at 120 s closes the first minute");
+
+        assert_eq!((summary.timestamp, summary.measurements), (at(60), 2));
     }
 
     #[test]
