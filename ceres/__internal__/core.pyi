@@ -17,6 +17,7 @@ __all__ = [
     "ConsoleConfig",
     "DatabaseBacklogConfig",
     "DatabaseConfigHooks",
+    "EngineSampler",
     "EntityTable",
     "LoggingConfig",
     "Migration",
@@ -358,6 +359,27 @@ class DatabaseConfigHooks:
         """
     def __eq__(self, other: Any) -> bool: ...
     def __repr__(self) -> str: ...
+
+@final
+class EngineSampler:
+    r"""
+    Reads the resources the engine uses and keeps their recent history.
+    """
+    def __new__(
+        cls, paths: Sequence[str | PathLike[str] | Path], live: timedelta, period: timedelta
+    ) -> Self:
+        r"""
+        Watch the disks holding `paths`, keep samples for `live` and summarize every `period`.
+        """
+    def sample(self, store: Store) -> Any:
+        r"""
+        Read every resource once, as an awaitable mapping of the sample and the summary of
+        the period it closed, `None` while the period runs.
+        """
+    def recent(self, after: datetime | None = None) -> Any:
+        r"""
+        The samples after `after`, oldest first, as mappings.
+        """
 
 class LoggingConfig:
     r"""

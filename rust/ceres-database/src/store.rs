@@ -14,7 +14,7 @@ use sqlx::sqlite::{SqliteConnectOptions, SqlitePoolOptions};
 
 use crate::backend::{DatabaseBackend, PostgresBackend, Sink, SqliteBackend, Write, Writing};
 use crate::credentials::Credentials;
-use crate::dynamic::Cell;
+use crate::dynamic::{Cell, Row};
 use crate::entities::EntityTable;
 use crate::filter::{EntityFilter, Filter, RecordFilter, SqlDialect, Tabled};
 use crate::load::Conflict;
@@ -988,6 +988,36 @@ impl RecordStore {
     pub async fn execute_script(&self, sql: &str) -> Result<(), Error> {
         self.backend.execute_script(sql).await
     }
+
+    /// The database's size in bytes.
+    ///
+    /// A SQLite or Turso size counts the database file's pages and leaves out a write-ahead
+    /// log not yet checkpointed into it.
+    pub async fn size(&self) -> Result<u64, Error> {
+        let sql = match self.dialect() {
+            SqlDialect::SqliteText => {
+                "SELECT page_count * page_size FROM pragma_page_count(), pragma_page_size()"
+            }
+            SqlDialect::Postgres => "SELECT pg_database_size(current_database())",
+        };
+        let rows = self.fetch_dynamic(None, sql, Vec::new()).await?;
+        Ok(first_integer(&rows).map_or(0, |size| size.max(0) as u64))
+    }
+
+    /// The process ID of the PostgreSQL server process serving one of this store's
+    /// connections, `None` for a database without a server.
+    ///
+    /// A caller on the server's host finds the whole server through this process's parent.
+    pub async fn server_process(&self) -> Result<Option<u32>, Error> {
+        if self.dialect() != SqlDialect::Postgres {
+            return Ok(None);
+        }
+
+        let rows = self
+            .fetch_dynamic(None, "SELECT pg_backend_pid()", Vec::new())
+            .await?;
+        Ok(first_integer(&rows).and_then(|pid| u32::try_from(pid).ok()))
+    }
 }
 
 /// The storage dispatch a filter's table kind carries.
@@ -1090,6 +1120,14 @@ impl Stored for EntityTable {
         credentials
             .apply(table, values)
             .map_err(|reason| Error::Refused(format!("{reason} It will not be written.")))
+    }
+}
+
+/// The integer in the first column of the first row, for a query that answers one number.
+fn first_integer(rows: &[Row]) -> Option<i64> {
+    match rows.first()?.first()? {
+        (_, Cell::Integer(value)) => Some(*value),
+        _ => None,
     }
 }
 
@@ -1228,6 +1266,16 @@ mod tests {
 
         assert!(store.load_records(batches, Conflict::Error).await.is_err());
         assert!(contents(&store).await.is_empty());
+    }
+
+    #[tokio::test]
+    async fn a_sqlite_store_measures_its_file_and_has_no_server() {
+        let directory = tempfile::tempdir().unwrap();
+        let store = logs_store(directory.path()).await;
+
+        let file = std::fs::metadata(directory.path().join("records.sqlite")).unwrap();
+        assert_eq!(store.size().await.unwrap(), file.len());
+        assert_eq!(store.server_process().await.unwrap(), None);
     }
 
     #[tokio::test]

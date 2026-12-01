@@ -18,6 +18,7 @@ pub mod interop;
 pub mod logging;
 pub mod media;
 pub mod migrations;
+pub mod sampler;
 pub mod server;
 pub mod store;
 pub mod writer;
@@ -248,6 +249,7 @@ fn ceres_core(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_class::<backlog::RecordBacklog>()?;
     module.add_class::<backlog::RecordBacklogPush>()?;
     module.add_class::<backlog::RecordBacklogStatus>()?;
+    module.add_class::<sampler::EngineSampler>()?;
     module.add_class::<store::Store>()?;
     module.add_class::<store::RowChunks>()?;
     module.add_class::<media::RtspNotice>()?;
