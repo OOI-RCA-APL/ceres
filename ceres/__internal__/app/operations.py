@@ -297,6 +297,12 @@ async def engine_get(host: Host, arguments: dict[str, Any]) -> Any:
     return _serialize(host.engine.snapshot())
 
 
+@operation("engine.metrics")
+async def engine_metrics(host: Host, arguments: dict[str, Any]) -> Any:
+    request = validate(engine_handlers.MetricsRequest, _pairs(arguments))
+    return _serialize(await host.engine.metrics(request.after, request.before))
+
+
 @operation("engine.reload")
 async def engine_reload(host: Host, arguments: dict[str, Any]) -> Any:
     request = _validated(engine_handlers.ReloadRequest, arguments)

@@ -112,6 +112,9 @@ macro_rules! host_routes {
 host_routes! {
     /// Answer the engine's current state, such as its write backlog.
     EngineMember: typed_get "/api/engine" => Gate::Admin, "engine.get";
+    /// Answer the engine's metrics between `after` and `before`, each measurement of the
+    /// last hour and one stored summary per period before it.
+    EngineMetrics: typed_get "/api/engine/metrics" => Gate::Admin, "engine.metrics";
     /// Reload the engine's configuration and answer the changes, or with `dry_run` only plan
     /// them.
     ReloadEngine: typed_post "/api/reload" => Gate::Admin, "engine.reload", body: true;

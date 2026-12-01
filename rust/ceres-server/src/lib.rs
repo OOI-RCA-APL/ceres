@@ -711,24 +711,29 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn the_engine_snapshot_is_for_administrators() {
+    async fn the_engine_routes_are_for_administrators() {
         let admin = uuid::Uuid::new_v4();
         let viewer = uuid::Uuid::new_v4();
         let app = two_user_app(admin, viewer, false);
         let admin_token = settings(false).mint(admin, None).unwrap().token;
         let viewer_token = settings(false).mint(viewer, None).unwrap().token;
 
-        assert_response!(
-            request!(app, get "/api/engine", header::AUTHORIZATION => format!("Bearer {viewer_token}")),
-            FORBIDDEN
-        );
-        let response = request!(
-            app, get "/api/engine",
-            header::AUTHORIZATION => format!("Bearer {admin_token}")
-        );
-        let body = json_of(assert_response!(response, OK)).await;
+        for (path, section) in [
+            ("/api/engine", "engine.get"),
+            ("/api/engine/metrics", "engine.metrics"),
+        ] {
+            assert_response!(
+                request!(app, get path, header::AUTHORIZATION => format!("Bearer {viewer_token}")),
+                FORBIDDEN
+            );
+            let response = request!(
+                app, get path,
+                header::AUTHORIZATION => format!("Bearer {admin_token}")
+            );
+            let body = json_of(assert_response!(response, OK)).await;
 
-        assert_eq!(body["section"], "engine.get");
+            assert_eq!(body["section"], section);
+        }
     }
 
     #[tokio::test]

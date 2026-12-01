@@ -451,6 +451,12 @@ impl EngineMetricsSampler {
         to_python(py, &sampler.history.recent(after).collect::<Vec<_>>())
     }
 
+    /// The newest metrics as a mapping, `None` before the first measurement.
+    fn latest(&self, py: Python<'_>) -> PyResult<Py<PyAny>> {
+        let sampler = Self::lock(&self.sampler);
+        to_python(py, &sampler.history.latest())
+    }
+
     /// The stored summaries from `after` on, oldest first, as an awaitable list of mappings.
     #[staticmethod]
     fn stored<'py>(

@@ -474,6 +474,10 @@ class EngineMetricsSampler:
         r"""
         The metrics after `after`, oldest first, as mappings.
         """
+    def latest(self) -> Any:
+        r"""
+        The newest metrics as a mapping, `None` before the first measurement.
+        """
     @staticmethod
     def stored(store: Store, after: datetime) -> Any:
         r"""

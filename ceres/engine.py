@@ -1,7 +1,7 @@
 import asyncio
 import traceback
 from collections.abc import Callable, Coroutine, Sequence
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 from enum import StrEnum
 from functools import cached_property
 from hashlib import sha256
@@ -40,6 +40,7 @@ from ceres.error import (
 from ceres.event import AttachedEvent, StoppedEvent, StoppingEvent
 from ceres.node import Node
 from ceres.project import Project
+from ceres.version import __version__
 
 if TYPE_CHECKING:
     from ceres.__internal__.entity import BaseEntityManager
@@ -62,7 +63,13 @@ with __lazy_imports__(__name__):
 __all__ = [
     "Engine",
     "EngineBacklog",
+    "EngineDisk",
+    "EngineMetrics",
+    "EngineMetricsHistory",
+    "EngineMetricsSummary",
     "EngineSnapshot",
+    "EngineSpread",
+    "EngineUsage",
     "ReloadChange",
     "ReloadComponentAction",
     "ReloadComponentChange",
@@ -246,8 +253,93 @@ class EngineBacklog(DataObject):
     """Spool files skipped because they could not be read."""
 
 
+class EngineUsage(DataObject):
+    """The CPU and memory a process or a whole machine uses."""
+
+    cpu: float
+    """Percent of the machine's whole CPU capacity, every core counted."""
+
+    memory: int
+    """Resident memory in bytes."""
+
+
+class EngineDisk(DataObject):
+    """The space on one disk holding the project, the database or an engine mount."""
+
+    mount_point: str
+    used: int
+    """Bytes in use."""
+
+    total: int
+    """Bytes the disk holds."""
+
+
+class EngineMetrics(DataObject):
+    """One measurement of every resource the engine uses."""
+
+    timestamp: datetime
+    process: EngineUsage
+    """The engine's own process."""
+
+    system: EngineUsage
+    """The whole machine."""
+
+    memory_total: int
+    """The machine's memory in bytes."""
+
+    database_size: int
+    """The database's size in bytes."""
+
+    database_server: EngineUsage | None
+    """The PostgreSQL server's processes together, when they run on this machine."""
+
+    disks: list[EngineDisk]
+
+
+class EngineSpread(DataObject):
+    """The average and maximum of one reading over a stored period."""
+
+    average: float
+    maximum: float
+
+
+class EngineMetricsSummary(DataObject):
+    """The metrics of one stored period. Sizes and disk space are the period's last reading."""
+
+    timestamp: datetime
+    """The period's start."""
+
+    measurements: int
+    process_cpu: EngineSpread
+    process_memory: EngineSpread
+    system_cpu: EngineSpread
+    system_memory: EngineSpread
+    database_cpu: EngineSpread | None
+    database_memory: EngineSpread | None
+    memory_total: int
+    database_size: int
+    disks: list[EngineDisk]
+
+
+class EngineMetricsHistory(DataObject):
+    """The engine's metrics over a range: each measurement of the last hour kept in memory, and
+    one summary per stored period before it."""
+
+    live: list[EngineMetrics]
+    stored: list[EngineMetricsSummary]
+
+
 class EngineSnapshot(DataObject):
     """The engine's current state."""
+
+    version: str
+    """The running Ceres version."""
+
+    started: datetime | None
+    """When the engine started its components, `None` before it has."""
+
+    metrics: EngineMetrics | None
+    """The newest measurement, `None` before the first."""
 
     backlog: EngineBacklog | None
     """The write backlog, `None` before the engine writes or when it holds no backlog."""
@@ -279,6 +371,7 @@ class Engine(Node):
         "_started",
         "_metrics",
         "_measuring",
+        "_started_at",
     )
 
     def __init__(self) -> None:
@@ -304,6 +397,7 @@ class Engine(Node):
         # Built for the metrics settings in force and rebuilt when a reload changes them.
         self._metrics: EngineMetricsSampler | None = None
         self._measuring: asyncio.Task[None] | None = None
+        self._started_at: datetime | None = None
 
     @property
     @override
@@ -403,6 +497,7 @@ class Engine(Node):
                 system.start(all_enabled=True)
 
         self._started.set()
+        self._started_at = datetime.now(UTC)
         self._measuring = asyncio.create_task(self.__measure())
         if self._project is not None:
             self.__export(drain_pending_exports(self, self._project.state_directory))
@@ -420,6 +515,7 @@ class Engine(Node):
     @override
     async def __stop__(self) -> None:
         self._started.clear()
+        self._started_at = None
         if self._measuring is not None:
             await cancel(self._measuring)
             self._measuring = None
@@ -670,7 +766,38 @@ class Engine(Node):
                 unreadable=status.unreadable,
             )
         )
-        return EngineSnapshot(backlog=backlog)
+        latest = None if self._metrics is None else self._metrics.latest()
+        return EngineSnapshot(
+            version=__version__,
+            started=self._started_at,
+            metrics=None if latest is None else EngineMetrics(**latest),
+            backlog=backlog,
+        )
+
+    async def metrics(
+        self, after: datetime | None = None, before: datetime | None = None
+    ) -> EngineMetricsHistory:
+        """The engine's metrics from `after` to `before`, both open when `None`.
+
+        Measurements of the last hour come from memory, and stored summaries cover the time
+        before the oldest of them.
+        """
+        live = [] if self._metrics is None else self._metrics.recent(after)
+        live = [EngineMetrics(**metrics) for metrics in live]
+        if before is not None:
+            live = [metrics for metrics in live if metrics.timestamp < before]
+
+        oldest = live[0].timestamp if live else before
+        stored = await EngineMetricsSampler.stored(
+            self.database._store(), after or datetime.fromtimestamp(0, UTC)
+        )
+        summaries = [EngineMetricsSummary(**summary) for summary in stored]
+        return EngineMetricsHistory(
+            live=live,
+            stored=[
+                summary for summary in summaries if oldest is None or summary.timestamp < oldest
+            ],
+        )
 
     async def reload(
         self,

@@ -4,6 +4,7 @@ Starting, stopping, enabling, and disabling components, each narrowed to the com
 the caller may operate.
 """
 
+from datetime import datetime
 from typing import TYPE_CHECKING
 
 from ceres.__internal__.app.shared import Actor, get_components_access
@@ -47,6 +48,13 @@ class ReloadRequest(DataObject):
 
     fingerprint: str | None = None
     """The `fingerprint` of a reviewed plan, refused when the file changed since."""
+
+
+class MetricsRequest(DataObject):
+    """The range of the engine's metrics to answer, open on a side left out."""
+
+    after: datetime | None = None
+    before: datetime | None = None
 
 
 class StartResult(DataObject):
