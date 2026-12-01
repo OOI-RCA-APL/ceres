@@ -52,6 +52,10 @@ written, and the release workflow refuses a version that has no entry here.
   the history, both to administrators.
 - Each record table's count route takes `every=hour|day|month` and answers counts per calendar
   bucket in UTC, log entries per level.
+- The engine counts per component what each connection received (bytes, messages, reconnects,
+  last message) and each routine, job and procedure call it ran (runs, failures, durations), and
+  stores the counts with its own metrics. `GET /api/components/{address}/metrics` answers them to
+  anyone with access to the component. A lost connection's event names its connection.
 
 **CLI**
 
@@ -71,7 +75,8 @@ written, and the release workflow refuses a version that has no entry here.
   streams reconnect.
 - The "Engine" page, under "Admin", charts the engine's CPU and memory, shows its disks and
   database, and charts the records that arrived per hour, day or month. A component's page charts
-  its own records under "Records".
+  its own records under "Records", and under "Metrics" totals what each connection received and
+  each routine, job and procedure call ran over the last hour or day.
 - A new workspace row holding only procedures, buttons, sections or tab strips opens sized to
   its contents. Dragging a row's edge fixes its height, and double-clicking the edge or "Fit Row
   To Content" sizes it to its contents again. A chart or other filling widget in such a row keeps

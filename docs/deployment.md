@@ -228,6 +228,8 @@ CPU is a share of the machine's whole capacity, every core counted. Each record 
 ceres logs count --every day --after 2026-11-01
 ```
 
+Each measurement also counts, per component, the bytes, messages and reconnects of each connection with the time of its last message, and the runs, failures and durations of each routine, job and procedure call. A routine counts a run each time its body returns or raises, and a job counts one when its retries end. The stored minutes keep these counts with the engine's own. A component's page totals them under "Metrics" for the last hour or day, and `GET /api/components/{address}/metrics` answers them to anyone with access to the component.
+
 ### Files
 
 The console's "Files" page browses, previews, downloads, and changes the files a deployment keeps. It lists every mount a component declares with `Mount.Field` (see [Mounts](components.md#mounts)), and anyone who may view the component may browse its mounts. The component's page links each of its mounts, and a "Files View" widget puts one mount in a workspace, each browser keeping its own open directory.

@@ -703,6 +703,34 @@
         ]
       }
     },
+    "/api/components/{id}/metrics": {
+      "get": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The request succeeded."
+          },
+          "default": {
+            "description": "The request failed, carrying an error."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Answer what one component's connections received and what it ran between `after` and `before`, per measurement for the last hour and per stored period before it.",
+        "tags": [
+          "components"
+        ]
+      }
+    },
     "/api/components/{id}/playbacks": {
       "get": {
         "parameters": [
