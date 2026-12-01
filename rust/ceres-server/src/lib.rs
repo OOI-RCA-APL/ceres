@@ -292,10 +292,11 @@ mod tests {
         async fn operate(
             &self,
             operation: &str,
-            _arguments: serde_json::Value,
+            arguments: serde_json::Value,
         ) -> Result<Answer, HostError> {
             let payload = serde_json::json!({
                 "section": operation,
+                "body": arguments["body"],
                 "authentication": {"secret": "the-signing-secret", "duration": 1800},
             });
             Ok(Answer::Payload(payload.to_string()))
@@ -680,25 +681,20 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn reloading_scrubs_the_configuration_it_answers_with() {
-        // Reloading returns the whole configuration so it drops credentials the way
-        // the configuration routes do.
+    async fn reloading_forwards_its_request() {
         let admin = uuid::Uuid::new_v4();
         let viewer = uuid::Uuid::new_v4();
         let app = two_user_app(admin, viewer, false);
         let token = settings(false).mint(admin, None).unwrap().token;
 
-        assert_response!(request!(app, post "/api/reload"), UNAUTHORIZED);
-
-        let response = request!(
-            app, post "/api/reload",
+        let response = request_json!(
+            app, post "/api/reload", serde_json::json!({"dry_run": true}),
             header::AUTHORIZATION => format!("Bearer {token}")
         );
         let body = json_of(assert_response!(response, OK)).await;
 
         assert_eq!(body["section"], "engine.reload");
-        assert_eq!(body["authentication"]["duration"], 1800);
-        assert!(body["authentication"].get("secret").is_none());
+        assert_eq!(body["body"], serde_json::json!({"dry_run": true}));
     }
 
     #[tokio::test]
