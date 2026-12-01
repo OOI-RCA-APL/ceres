@@ -63,7 +63,7 @@ async def test_records_stored_while_the_database_is_down_reach_it_later(
         _down(monkeypatch)
         _store(engine, 5)
         await engine.flush()
-        backlog = engine._Node__writer.backlog  # type: ignore[attr-defined]
+        backlog = engine.snapshot().backlog
         assert backlog is not None and backlog.records >= 5
 
         monkeypatch.undo()

@@ -59,6 +59,8 @@ with __lazy_imports__(__name__):
 
 __all__ = [
     "Engine",
+    "EngineBacklog",
+    "EngineSnapshot",
     "ReloadChange",
     "ReloadComponentAction",
     "ReloadComponentChange",
@@ -214,6 +216,36 @@ def _changed_paths(old: Any, new: Any, prefix: str = "") -> list[str]:
         paths.extend(_changed_paths(old.get(key), new.get(key), path))
 
     return paths
+
+
+class EngineBacklog(DataObject):
+    """Records the database refused that the engine still holds, in memory and spooled."""
+
+    records: int
+    """Records held, in memory and in the spool."""
+
+    memory_bytes: int
+    """Encoded bytes held in memory."""
+
+    spool_bytes: int
+    """Encoded bytes spooled under `.ceres/backlog` and not yet written."""
+
+    dropped: dict[str, int] = Field(default_factory=dict)
+    """Records dropped to keep memory under `database.backlog.limit`, by class name, since the
+    engine started."""
+
+    corrupt: int = 0
+    """Spooled lines skipped because they did not decode."""
+
+    unreadable: int = 0
+    """Spool files skipped because they could not be read."""
+
+
+class EngineSnapshot(DataObject):
+    """The engine's current state."""
+
+    backlog: EngineBacklog | None
+    """The write backlog, `None` before the engine writes or when it holds no backlog."""
 
 
 @final
@@ -562,6 +594,23 @@ class Engine(Node):
 
         await self._apply(source if isinstance(source, Path) else None, config, silent=silent)
         return config
+
+    def snapshot(self) -> EngineSnapshot:
+        """The engine's current state."""
+        status = self._backlog_status()
+        backlog = (
+            None
+            if status is None
+            else EngineBacklog(
+                records=status.records,
+                memory_bytes=status.memory_bytes,
+                spool_bytes=status.spool_bytes,
+                dropped=dict(status.dropped),
+                corrupt=status.corrupt,
+                unreadable=status.unreadable,
+            )
+        )
+        return EngineSnapshot(backlog=backlog)
 
     async def reload(
         self,

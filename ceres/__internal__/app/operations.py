@@ -292,6 +292,11 @@ for _name in ("start", "stop", "enable", "disable", "up", "down"):
     _control(_name)
 
 
+@operation("engine.get")
+async def engine_get(host: Host, arguments: dict[str, Any]) -> Any:
+    return _serialize(host.engine.snapshot())
+
+
 @operation("engine.reload")
 async def engine_reload(host: Host, arguments: dict[str, Any]) -> Any:
     request = _validated(engine_handlers.ReloadRequest, arguments)

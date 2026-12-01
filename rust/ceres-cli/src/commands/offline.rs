@@ -93,7 +93,7 @@ pub fn status(project: &Project, output: &Output, addresses: &[String]) -> Resul
         Err(_) => Vec::new(),
     };
 
-    write_status(project, output, false, &statuses)
+    write_status(project, output, None, &statuses)
 }
 
 /// Every component address the configuration declares, parents before children.

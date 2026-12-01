@@ -1,5 +1,8 @@
 //! Commands that operate a running engine over its CLI server.
 
+use std::collections::BTreeMap;
+
+use ceres_config::ByteSize;
 use serde::Deserialize;
 
 use crate::client::Client;
@@ -15,6 +18,62 @@ pub(crate) struct Status {
     pub(crate) running: bool,
     #[serde(default)]
     pub(crate) enabled: Option<bool>,
+}
+
+/// The engine's current state, as `GET /api/engine` answers it.
+#[derive(Debug, Deserialize)]
+pub(crate) struct EngineSnapshot {
+    backlog: Option<EngineBacklog>,
+}
+
+/// Records the database refused that the engine still holds.
+#[derive(Debug, Deserialize)]
+struct EngineBacklog {
+    records: u64,
+    memory_bytes: u64,
+    spool_bytes: u64,
+    #[serde(default)]
+    dropped: BTreeMap<String, u64>,
+    #[serde(default)]
+    corrupt: u64,
+    #[serde(default)]
+    unreadable: u64,
+}
+
+impl EngineBacklog {
+    /// Whether the backlog holds records or lost any, the only states worth a table.
+    fn is_notable(&self) -> bool {
+        self.records > 0 || !self.dropped.is_empty() || self.corrupt > 0 || self.unreadable > 0
+    }
+
+    fn table(&self) -> Table {
+        let dropped = if self.dropped.is_empty() {
+            "0".to_string()
+        } else {
+            self.dropped
+                .iter()
+                .map(|(name, count)| format!("{name} {count}"))
+                .collect::<Vec<_>>()
+                .join(", ")
+        };
+        let mut table = Table::new(Some("Write Backlog"));
+        table
+            .column("Records")
+            .column("Memory")
+            .column("Spool")
+            .column("Dropped")
+            .column("Skipped Lines")
+            .column("Skipped Files");
+        table.row([
+            self.records.to_string(),
+            ByteSize::new(self.memory_bytes).to_string(),
+            ByteSize::new(self.spool_bytes).to_string(),
+            dropped,
+            self.corrupt.to_string(),
+            self.unreadable.to_string(),
+        ]);
+        table
+    }
 }
 
 /// Parse and join raw address arguments into a single selector.
@@ -92,6 +151,13 @@ fn get_statuses(client: &Client, selector: &Selector) -> Result<Vec<Status>> {
         .map_err(|error| failure!("Received an invalid status response. {error}"))
 }
 
+/// Query the running engine's state.
+fn get_snapshot(client: &Client) -> Result<EngineSnapshot> {
+    let body = client.get("engine", &[])?;
+    serde_json::from_str(&body)
+        .map_err(|error| failure!("Received an invalid engine response. {error}"))
+}
+
 /// Show engine and component statuses for a running engine.
 pub fn status(
     project: &Project,
@@ -101,27 +167,28 @@ pub fn status(
 ) -> Result<()> {
     let selector = parse_selectors(addresses)?;
     let statuses = get_statuses(client, &selector)?;
-    write_status(project, output, true, &statuses)
+    let snapshot = get_snapshot(client)?;
+    write_status(project, output, Some(&snapshot), &statuses)
 }
 
-/// Render the engine and component status tables.
+/// Render the engine and component status tables, `engine` being `None` when it is stopped.
 pub(crate) fn write_status(
     project: &Project,
     output: &Output,
-    running: bool,
+    engine: Option<&EngineSnapshot>,
     statuses: &[Status],
 ) -> Result<()> {
     let meta = project.load_meta()?;
 
-    let mut engine = Table::new(Some("Engine"));
-    engine
+    let mut table = Table::new(Some("Engine"));
+    table
         .column("Configuration")
         .column("Running")
         .column("Web Server Port")
         .column("CLI Server Port");
-    engine.row([
+    table.row([
         project.config_path().display().to_string(),
-        strbool(running).to_string(),
+        strbool(engine.is_some()).to_string(),
         meta.server
             .console_listener()
             .map_or_else(|| "(Disabled)".to_string(), |(_, port)| port.to_string()),
@@ -129,7 +196,14 @@ pub(crate) fn write_status(
             .server_info()
             .map_or_else(|| "(Stopped)".to_string(), |info| info.port.to_string()),
     ]);
-    output.write_table(&engine);
+    output.write_table(&table);
+
+    if let Some(backlog) = engine
+        .and_then(|snapshot| snapshot.backlog.as_ref())
+        .filter(|backlog| backlog.is_notable())
+    {
+        output.write_table(&backlog.table());
+    }
 
     if !statuses.is_empty() {
         let mut components = Table::new(Some("Components"));
@@ -149,4 +223,41 @@ pub(crate) fn write_status(
     }
 
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::*;
+
+    fn snapshot(value: serde_json::Value) -> EngineSnapshot {
+        serde_json::from_value(value).expect("an engine snapshot")
+    }
+
+    #[test]
+    fn an_idle_backlog_shows_no_table() {
+        let idle = snapshot(
+            json!({"backlog": {"records": 0, "memory_bytes": 0, "spool_bytes": 0,
+            "dropped": {}, "corrupt": 0, "unreadable": 0}}),
+        );
+
+        assert!(!idle.backlog.unwrap().is_notable());
+        assert!(snapshot(json!({"backlog": null})).backlog.is_none());
+    }
+
+    #[test]
+    fn a_holding_backlog_shows_its_sizes_and_drops() {
+        let holding = snapshot(json!({"backlog": {"records": 7, "memory_bytes": 1536,
+            "spool_bytes": 3145728, "dropped": {"Particle": 2, "LogEntry": 5}, "corrupt": 1,
+            "unreadable": 0}}))
+        .backlog
+        .unwrap();
+
+        assert!(holding.is_notable());
+        let table = holding.table().render(false);
+        for cell in ["7", "1.5 KiB", "3.0 MiB", "LogEntry 5, Particle 2"] {
+            assert!(table.contains(cell), "{cell} missing from\n{table}");
+        }
+    }
 }

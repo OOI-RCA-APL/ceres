@@ -416,6 +416,10 @@ oldest records are dropped in this order, each kind exhausted before the next: d
 entries, particles, warning and higher log entries, raw messages, alerts. Every drop logs as
 critical. A spill line or file that cannot be read is skipped and logged, never retried.
 
+While the backlog holds records or has lost any, `ceres status` shows a "Write Backlog" table
+with the records held, their size in memory and in spill files, the records dropped by kind and
+the spill lines and files skipped. Administrators read the same values from `GET /api/engine`.
+
 Give `.ceres` room for the longest outage you expect to ride out. A record the database itself
 rejects, rather than an outage, is retried like any other, so such a record holds back the
 records behind it until it is fixed.

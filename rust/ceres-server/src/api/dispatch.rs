@@ -110,6 +110,8 @@ macro_rules! host_routes {
 }
 
 host_routes! {
+    /// Answer the engine's current state, such as its write backlog.
+    EngineMember: typed_get "/api/engine" => Gate::Admin, "engine.get";
     /// Reload the engine's configuration and answer the changes, or with `dry_run` only plan
     /// them.
     ReloadEngine: typed_post "/api/reload" => Gate::Admin, "engine.reload", body: true;

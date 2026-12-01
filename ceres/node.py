@@ -27,6 +27,7 @@ from ceres.timing import utc
 if TYPE_CHECKING:
     from datetime import datetime, timedelta
 
+    from ceres.__internal__.core import RecordBacklogStatus
     from ceres.__internal__.database.writer import BacklogSettings, FlushSubscriber, WriterReport
     from ceres.component import Component, ComponentFilter, ComponentFilterArgs, ComponentSystem
     from ceres.config import ComponentConfig, Config, LoggingConfig
@@ -231,6 +232,10 @@ class Node(Tasklet, NodeSource):
     def _persist_backlog(self) -> None:
         """Move unwritten records held in memory to the spool, for a later run to write."""
         self.__writer.persist()
+
+    def _backlog_status(self) -> RecordBacklogStatus | None:
+        """The size of the write backlog, `None` for a node that holds none."""
+        return self.__writer.backlog
 
     def get_resolved_logging_config(self) -> LoggingConfig | None:
         """Return the effective logging configuration for this node.

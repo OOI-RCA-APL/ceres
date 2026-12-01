@@ -1254,6 +1254,27 @@
         ]
       }
     },
+    "/api/engine": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "The request succeeded."
+          },
+          "default": {
+            "description": "The request failed, carrying an error."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Answer the engine's current state, such as its write backlog.",
+        "tags": [
+          "engine"
+        ]
+      }
+    },
     "/api/exports/pending": {
       "post": {
         "responses": {

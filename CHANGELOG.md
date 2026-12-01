@@ -42,10 +42,12 @@ written, and the release workflow refuses a version that has no entry here.
 - Records the database refuses wait in a write backlog rather than growing memory without limit.
   It retries the oldest records first with backoff, spills to `.ceres/backlog` past
   `database.backlog.memory` (256 MiB), writes what spilled after a restart, and past
-  `database.backlog.limit` (2 GiB) drops log entries before particles, messages and alerts.
+  `database.backlog.limit` (2 GiB) drops the oldest debug and info log entries first and alerts
+  last. `GET /api/engine` answers its size to administrators.
 
 **CLI**
 
+- `ceres status` shows the write backlog while it holds records or has dropped any.
 - `ceres reload` prints each change it made as a table and its failures, and `--dry-run` lists
   the changes a reload would make without making them.
 
