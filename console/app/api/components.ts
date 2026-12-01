@@ -5,6 +5,7 @@ import * as z from 'zod'
 import { type Address, AddressModel } from '@/api/address'
 import { useAuth } from '@/api/auth'
 import { useClient, useQuery } from '@/api/client'
+import { type ComponentMetricsHistory, ComponentMetricsHistoryModel } from '@/api/component-metrics'
 import {
   type ExportRunRequest,
   type ExporterInfo,
@@ -217,6 +218,15 @@ export const useComponents = defineStore('components', () => {
     })
   }
 
+  /** Fetch what a component's connections received and what it ran from `after` on. Rejects for
+  callers with no access to the component. */
+  async function getMetrics(address: Address, after: string): Promise<ComponentMetricsHistory> {
+    return await client.get(`/api/components/${address}/metrics`, {
+      query: { after },
+      parse: ComponentMetricsHistoryModel,
+    })
+  }
+
   /** Fetch a component's exporters, each with its last run. Rejects for callers with no access to
   the component. */
   async function getExporters(address: Address): Promise<ExporterInfo[]> {
@@ -386,6 +396,7 @@ export const useComponents = defineStore('components', () => {
     getAction,
     getConfig,
     getJobs,
+    getMetrics,
     getExporters,
     startExportRun,
     getPlaybacks,

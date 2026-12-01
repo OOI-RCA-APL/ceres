@@ -74,6 +74,7 @@ const persisted = usePersisted({
       workspaces: boolean().default(true),
       connections: boolean().default(false),
       jobs: boolean().default(false),
+      metrics: boolean().default(false),
       files: boolean().default(true),
       exporters: boolean().default(false),
       records: boolean().default(false),
@@ -414,6 +415,7 @@ const configHighlighted = $computed(() =>
                   </div>
                 </c-list-item>
               </c-detail-section>
+              <c-component-metrics-section v-model:expanded="persisted.metrics" :address />
               <c-detail-section
                 v-if="component.mounts.length > 0"
                 v-model:expanded="persisted.files"

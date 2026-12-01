@@ -22,3 +22,32 @@ test.describe('engine page', () => {
     await expect(page.getByRole('heading', { name: 'Records' })).toBeVisible()
   })
 })
+
+test.describe('component metrics', () => {
+  test('a procedure call shows in its component\'s "Metrics" section', async ({ engine, page }) => {
+    await login(page, await engine.createUser('metrics', { admin: true }))
+    await page.goto('/components/@device')
+    await page.getByRole('button', { name: 'Echo' }).click()
+    // A query's button shows its result in a dialog.
+    await page
+      .getByRole('dialog', { name: 'Echo' })
+      .getByRole('button', { name: 'Close' })
+      .first()
+      .click()
+
+    // The engine counts the call at its next measurement, a few seconds away.
+    await expect
+      .poll(
+        async () => {
+          const response = await page.request.get('/api/components/@device/metrics')
+          return JSON.stringify(await response.json())
+        },
+        { timeout: 20_000 },
+      )
+      .toContain('"echo"')
+    await page.getByRole('button', { name: 'Metrics' }).click()
+
+    const row = page.getByRole('row').filter({ hasText: 'echo' })
+    await expect(row).toContainText('Procedure')
+  })
+})
