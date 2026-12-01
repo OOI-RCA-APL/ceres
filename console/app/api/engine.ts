@@ -7,6 +7,12 @@ import { useAuth } from '@/api/auth'
 import { useClient } from '@/api/client'
 import { useComponents } from '@/api/components'
 import { useConfig } from '@/api/config'
+import {
+  type EngineMetricsHistory,
+  EngineMetricsHistoryModel,
+  type EngineSnapshot,
+  EngineSnapshotModel,
+} from '@/api/engine-metrics'
 import { useFiles } from '@/api/files'
 import { useGroups } from '@/api/groups'
 import { useLogs } from '@/api/logs'
@@ -89,6 +95,20 @@ export const useEngine = defineStore('engine', () => {
     return plan
   }
 
+  /** The engine's current state: version, start time, newest metrics and write backlog. */
+  async function snapshot(): Promise<EngineSnapshot> {
+    return await client.get('/api/engine', { parse: EngineSnapshotModel })
+  }
+
+  /** The engine's metrics from `after` on, each measurement of the last hour and one stored
+  summary per period before it. */
+  async function metrics(after?: string): Promise<EngineMetricsHistory> {
+    return await client.get('/api/engine/metrics', {
+      query: after == null ? {} : { after },
+      parse: EngineMetricsHistoryModel,
+    })
+  }
+
   return {
     access,
     alerts,
@@ -112,5 +132,7 @@ export const useEngine = defineStore('engine', () => {
     up,
     down,
     reload,
+    snapshot,
+    metrics,
   }
 })

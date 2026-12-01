@@ -6,7 +6,7 @@ import { useClient } from '@/api/client'
 import { type ValueHistory, createHistory } from '@/history'
 import { usePersisted } from '@/persistence'
 import { utc } from '@/time'
-import { type HighlightLanguage, getHttpUrl } from '@/utilities'
+import { formatByteSize, type HighlightLanguage, getHttpUrl } from '@/utilities'
 
 export type MountAccess = z.infer<typeof MountAccessModel>
 /** What the caller may do with a mount, `edit` adding upload, create, rename, and delete. */
@@ -381,21 +381,10 @@ export function useFileHistory(key: string): ValueHistory<FilePlace> {
   })
 }
 
-/** `size` bytes in the largest binary unit that keeps the number at one or more. */
-export function formatFileSize(size: number | null): string {
-  if (size == null) {
-    return ''
-  }
-
-  const units = ['B', 'KiB', 'MiB', 'GiB', 'TiB']
-  const power = size < 1 ? 0 : Math.min(Math.floor(Math.log2(size) / 10), units.length - 1)
-  return `${(size / 1024 ** power).toFixed(power === 0 ? 0 : 1)} ${units[power]}`
-}
-
 /** `size` in its largest unit with the exact byte count after it, `1.2 MiB (1,258,291 bytes)`. */
 export function formatExactFileSize(size: number): string {
   const bytes = `${size.toLocaleString('en-US')} ${size === 1 ? 'byte' : 'bytes'}`
-  return size < 1024 ? bytes : `${formatFileSize(size)} (${bytes})`
+  return size < 1024 ? bytes : `${formatByteSize(size)} (${bytes})`
 }
 
 /** `time`, an RFC 3339 timestamp from the engine, in UTC like every console time, or blank. */
@@ -462,7 +451,7 @@ export function selectionSummary(selected: readonly FileEntry[]): string {
     return count
   }
 
-  const total = formatFileSize(files.reduce((sum, entry) => sum + (entry.size ?? 0), 0))
+  const total = formatByteSize(files.reduce((sum, entry) => sum + (entry.size ?? 0), 0))
   return files.length === selected.length ? `${count} · ${total}` : `${count} · ${total} in files`
 }
 

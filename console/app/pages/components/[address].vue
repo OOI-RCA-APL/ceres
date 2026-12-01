@@ -76,6 +76,7 @@ const persisted = usePersisted({
       jobs: boolean().default(false),
       files: boolean().default(true),
       exporters: boolean().default(false),
+      records: boolean().default(false),
       particles: boolean().default(false),
       particleTypes: record(string(), boolean()).default({}),
       queries: boolean().default(false),
@@ -421,6 +422,9 @@ const configHighlighted = $computed(() =>
                 <c-file-mount v-for="mount in component.mounts" :key="mount.id" :mount />
               </c-detail-section>
               <c-component-exporters-section v-model:expanded="persisted.exporters" :address />
+              <c-detail-section v-model:expanded="persisted.records" title="Records">
+                <c-record-counts-chart :address />
+              </c-detail-section>
             </c-list>
 
             <c-list class="mt-2">

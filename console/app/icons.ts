@@ -46,6 +46,7 @@ const icons = {
   editor: 'i-mdi-account-edit',
   email: 'i-mdi-email-outline',
   enable: 'i-mdi-check-circle-outline',
+  engine: 'i-mdi-speedometer',
   export: 'i-mdi-download',
   file: 'i-mdi-file-outline',
   fileOther: 'i-mdi-file-question-outline',

@@ -9,13 +9,17 @@ import {
   fileKindLabels,
   fileTextQueryKey,
   filesDownloadPath,
-  formatFileSize,
   formatFileTime,
   highlightLanguageOf,
   previewOf,
 } from '@/api/files'
 import icons from '@/icons'
-import { type HighlightLanguage, highlight, loadHighlightLanguage } from '@/utilities'
+import {
+  formatByteSize,
+  type HighlightLanguage,
+  highlight,
+  loadHighlightLanguage,
+} from '@/utilities'
 
 const {
   mount,
@@ -121,7 +125,7 @@ const highlighted = $computed(() => {
         <c-text class="text-muted" variant="body3">
           {{ fileKindLabels[entry.kind] }}
           <template v-if="entry.kind === 'other' && entry.size != null">
-            &middot; {{ formatFileSize(entry.size) }}
+            &middot; {{ formatByteSize(entry.size) }}
           </template>
         </c-text>
         <c-button
@@ -147,7 +151,7 @@ const highlighted = $computed(() => {
 
       <template v-else>
         <c-text v-if="!bare" class="text-muted shrink-0" variant="body3">
-          {{ formatFileSize(entry.size) }} &middot; {{ formatFileTime(entry.modified) }}
+          {{ formatByteSize(entry.size) }} &middot; {{ formatFileTime(entry.modified) }}
         </c-text>
         <img
           v-if="preview === 'image'"
