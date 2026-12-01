@@ -24,8 +24,12 @@ from tests import introspection
 pytestmark = pytest.mark.databases()
 """Every backend, since drift between the migrations and the models is backend specific."""
 
-_BOOKKEEPING_TABLES = {"migrations"}
-"""Tables owned by the migration runner rather than by an entity, so absent from the models."""
+_UNMODELED_TABLES = {"migrations", "engine_metrics"}
+"""Tables owned by the migration runner or the engine's metrics, which no entity describes.
+
+The engine stores its metrics as one document per row through queries of its own, so the
+recorded schema covers that table's shape where the model comparison cannot.
+"""
 
 _TYPES: dict[str, dict[str, str]] = {
     "sqlite": {
@@ -96,7 +100,7 @@ async def _migrated(database: Database) -> dict[str, dict[str, str]]:
     described: dict[str, dict[str, str]] = {}
     for row in rows:
         name = str(row["name"])
-        if name in _BOOKKEEPING_TABLES:
+        if name in _UNMODELED_TABLES:
             continue
 
         described.setdefault(name, {})[str(row["column"])] = str(row["type"])

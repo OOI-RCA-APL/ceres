@@ -1,19 +1,22 @@
 <script lang="ts" setup>
-import { watch } from 'vue'
+import { computed, watch } from 'vue'
 
 import { useAccess } from '@/api/access'
 import { Address, engineRoot } from '@/api/address'
 import { useAuth } from '@/api/auth'
+import { useQuery } from '@/api/client'
+import { useEngine } from '@/api/engine'
 import CWorkspaceHost from '@/components/c-workspace-host.vue'
 import { useDialogs } from '@/dialogs'
 import icons from '@/icons'
-import { usePersisted } from '@/persistence'
 import { resolveTabs, useTabs } from '@/tabs'
+import { utc } from '@/time'
 import { inStandardOrder, useWorkspaces, type Workspace } from '@/workspace'
 
 const access = useAccess()
 const auth = useAuth()
 const dialogs = useDialogs()
+const engine = useEngine()
 const tabs = useTabs()
 const workspaces = useWorkspaces()
 
@@ -26,22 +29,11 @@ const canManage = $computed(() => access.canManage(placement))
 // nobody else sees.
 const canCreate = $computed(() => access.canView(placement))
 
-const persisted = usePersisted({
-  schema: ({ object, boolean, number }) =>
-    object({
-      overviewCollapsed: boolean().default(false),
-      overviewSize: number().nullable().default(null),
-      workspaces: boolean().default(true),
-      workspaceCollapsed: boolean().default(false),
-    }),
-  methods: [{ type: 'local-storage', key: 'home-overview' }],
-})
-
 // Every workspace placed on the engine root that the caller can see, which the overview lists.
 // These are the deployment's own workspaces rather than any one component's.
 let placedWorkspaces = $ref<Workspace[]>([])
 
-// What a new user's tab strip starts from. Only the workspaces flagged `show_when_logged_out`.
+// What a new user's tabs start from. Only the workspaces flagged `show_when_logged_out`.
 const defaults = $computed(() =>
   placedWorkspaces.filter((workspace) => workspace.show_when_logged_out),
 )
@@ -61,12 +53,11 @@ const homeWorkspaces = $computed(() =>
   ),
 )
 
-// A tab strip that holds workspaces from more than one placement needs each tab to say where it
-// came from. One that does not would only be repeating itself.
+// Tabs holding workspaces from more than one placement need each tab to say where it came from.
 const showPlacement = $computed(() => homeWorkspaces.some((workspace) => !workspace.scope.isEngine))
 
-// Anything the user can see that is not already on the strip, which the add button offers.
-// Home is not limited to one placement so this spans every workspace they have access to.
+// Anything the user can see that is not already on the tabs, which the add button offers. Home
+// is not limited to one placement so this spans every workspace they have access to.
 const openableWorkspaces = $computed(() => {
   const shown = new Set(homeWorkspaces.map((workspace) => workspace.id))
   return (workspaces.all as Workspace[]).filter((workspace) => !shown.has(workspace.id))
@@ -82,7 +73,7 @@ function createHome() {
   dialogs.createWorkspace(placement).onOk(async (created) => {
     await tabs.open(placement, created.id)
     await refreshPlaced()
-    hostRef?.reveal(created.id)
+    hostRef?.showWorkspace(created.id)
   })
 }
 
@@ -95,7 +86,7 @@ async function importHome(files: File[]) {
   await Promise.all(imported.map((workspace) => tabs.open(placement, workspace.id)))
   await refreshPlaced()
   if (imported.length > 0) {
-    hostRef?.reveal((imported[0] as Workspace).id)
+    hostRef?.showWorkspace((imported[0] as Workspace).id)
   }
 }
 
@@ -105,8 +96,8 @@ if (auth.user != null) {
   await tabs.load()
   await refreshPlaced()
 
-  // A first login seeds this strip from the workspaces flagged `show_when_logged_out`. Seeding
-  // stops once the user has arranged the strip, so it never overwrites their own choices.
+  // A first login seeds the tabs from the workspaces flagged `show_when_logged_out`. Seeding
+  // stops once the user has arranged them, so it never overwrites their own choices.
   if (!tabs.isTouched(placement)) {
     await tabs.seed(
       placement,
@@ -121,26 +112,41 @@ watch(
     void refreshPlaced()
   },
 )
+
+let componentFilter = $ref('')
+
+// The top level until a search is typed, then every permitted component whose address matches,
+// since a search is for one component wherever it sits.
+const listedComponents = $computed(() => {
+  const text = componentFilter.trim().toLowerCase()
+  if (text === '') {
+    return engine.components.topLevel
+  }
+
+  return engine.components.all.filter((component) =>
+    component.address.toString().toLowerCase().includes(text),
+  )
+})
+
+const runningCount = $computed(
+  () =>
+    engine.components.all.filter((component) => engine.statuses.get(component.address)?.running)
+      .length,
+)
+
+const isAdmin = $computed(() => engine.auth.isAdmin)
+
+const snapshotQuery = useQuery({
+  queryKey: ['engine'],
+  queryFn: () => engine.snapshot(),
+  enabled: computed(() => isAdmin),
+})
+
+const snapshot = $computed(() => snapshotQuery.data.value ?? null)
 </script>
 
 <template>
   <c-full-page fill title="Home">
-    <template v-if="auth.user != null" #header-append>
-      <div class="flex-1" />
-      <!-- Flush with the right edge of the widgets below, whose cards sit half a gutter in. -->
-      <c-tooltip :text="`${persisted.overviewCollapsed ? 'Show' : 'Hide'} Details`">
-        <c-button
-          class="mr-2"
-          :color="persisted.overviewCollapsed ? 'neutral' : 'primary'"
-          :icon="persisted.overviewCollapsed ? icons.menuDown : icons.menuUp"
-          size="xs"
-          :trailing-icon="icons.overview"
-          variant="ghost"
-          @click="persisted.overviewCollapsed = !persisted.overviewCollapsed"
-        />
-      </c-tooltip>
-    </template>
-
     <div
       v-if="auth.user == null"
       class="flex flex-1 flex-col items-center justify-center gap-4 text-muted"
@@ -151,13 +157,11 @@ watch(
     <c-workspace-host
       v-else
       ref="hostRef"
-      v-model:overview-collapsed="persisted.overviewCollapsed"
-      v-model:overview-size="persisted.overviewSize"
-      v-model:workspace-collapsed="persisted.workspaceCollapsed"
       :adoptable="workspaces.all as Workspace[]"
       :can-create="canCreate"
       :can-manage="canManage"
       :openable="openableWorkspaces"
+      overview
       :placement="placement"
       :show-placement="showPlacement"
       :workspaces="homeWorkspaces"
@@ -165,24 +169,73 @@ watch(
       @import="importHome"
       @share="shareHome"
     >
-      <template #overview="{ openListed }">
-        <!-- The engine root's own workspaces, which are the deployment's rather than any one
-        component's. A workspace placed on a component is reached from that component, and
-        appears here only once it has been opened as a tab below. -->
-        <c-component-workspaces-section
-          v-model:expanded="persisted.workspaces"
-          :can-manage="canManage"
-          class="p-4"
-          collapsible
-          :open-ids="homeWorkspaces.map((workspace) => workspace.id)"
-          :placement="placement"
-          title="Global Workspaces"
-          :workspaces="placedWorkspaces"
-          @close="(id: string) => hostRef?.close(id)"
-          @open="openListed"
-          @open-beside="(afterId: string, id: string) => hostRef?.openBeside(afterId, id)"
-          @share="shareHome"
-        />
+      <template #overview>
+        <div class="mx-auto flex max-w-[960px] flex-col gap-4 p-4">
+          <section class="flex flex-wrap items-center gap-x-6 gap-y-1">
+            <c-text variant="body2">
+              {{ engine.components.all.length }} components, {{ runningCount }} running
+            </c-text>
+            <div v-if="isAdmin && snapshot != null" class="flex items-center gap-2">
+              <c-text class="text-muted" variant="body2">
+                Engine {{ snapshot.version }}, started
+                {{
+                  snapshot.started == null
+                    ? 'just now'
+                    : utc(snapshot.started).format('YYYY-MM-DD HH:mm')
+                }}
+                UTC
+              </c-text>
+              <c-button
+                :icon="icons.engine"
+                label="Engine"
+                size="xs"
+                to="/engine"
+                variant="ghost"
+              />
+            </div>
+          </section>
+
+          <!-- The engine root's own workspaces, which are the deployment's rather than any one
+          component's. A workspace placed on a component is reached from that component, and
+          appears here once it has been opened as a tab. -->
+          <c-component-workspaces-section
+            :can-manage="canManage"
+            :open-ids="homeWorkspaces.map((workspace) => workspace.id)"
+            :placement="placement"
+            title="Workspaces"
+            :workspaces="placedWorkspaces"
+            @close="(id: string) => hostRef?.close(id)"
+            @open="(id: string) => hostRef?.showWorkspace(id)"
+            @open-beside="(afterId: string, id: string) => hostRef?.openBeside(afterId, id)"
+            @share="shareHome"
+          />
+
+          <section>
+            <div class="mb-1 flex items-center gap-2">
+              <c-text class="grow" variant="th">Components</c-text>
+              <c-input
+                v-model="componentFilter"
+                aria-label="Search Components"
+                :icon="icons.search"
+                placeholder="Search"
+                size="xs"
+              />
+            </div>
+            <c-text v-if="listedComponents.length === 0" class="px-3" variant="description">
+              No components match.
+            </c-text>
+            <c-list>
+              <c-list-item
+                v-for="component in listedComponents"
+                :key="component.address.toString()"
+                :to="`/components/${component.address}`"
+              >
+                <c-text class="grow" variant="body3">{{ component.address }}</c-text>
+                <c-status-badge :address="component.address" />
+              </c-list-item>
+            </c-list>
+          </section>
+        </div>
       </template>
     </c-workspace-host>
   </c-full-page>

@@ -18,13 +18,13 @@ use ceres_config::{DatabaseConfig, HashingConfig};
 use ceres_database::{
     Argon2Params, Conflict, Credentials, Filter, Hashing, LoadFormat, RecordStore, Refusal, Tabled,
 };
-use ceres_entities::RenderRows;
+use ceres_entities::{RecordCount, RecordCountBucket, RenderRows};
 use clap::ArgMatches;
 
 use crate::commands::exports::{LoadExport, LoadedSpans, export_loaded};
 use crate::commands::surface::{self, Table};
 use crate::error::Result;
-use crate::output::Output;
+use crate::output::{self, Output};
 use crate::project::Project;
 
 /// The output projection a verb asked for, as ordered `(field, alias)` pairs.
@@ -134,6 +134,8 @@ pub(crate) struct Invocation {
     pub(crate) confirm: bool,
     /// Whether `--collect` asked for the affected rows instead of a count.
     pub(crate) collect: bool,
+    /// The calendar bucket `--every` counts per, `None` for one total.
+    pub(crate) every: Option<RecordCountBucket>,
     /// The `--set` object an update carries, as its raw YAML or JSON text.
     pub(crate) set: Option<String>,
     /// The `--on-conflict` mode a load resolves collisions with.
@@ -174,6 +176,7 @@ impl Invocation {
             // stopped by the prompt has to keep being stopped by it.
             confirm: !flag("no-confirm").unwrap_or(false),
             collect: flag("collect").unwrap_or(false),
+            every: text("every").and_then(|every| RecordCountBucket::parse(&every)),
             set: text("set"),
             on_conflict: text("on_conflict"),
             path: text("path").map(PathBuf::from),
@@ -298,6 +301,29 @@ impl DumpFormat {
             bytes
         }
     }
+}
+
+/// Bucketed counts as a table, with a level column when the counts carry levels.
+fn count_table(counts: &[RecordCount]) -> output::Table {
+    let leveled = counts.iter().any(|count| count.level.is_some());
+    let mut table = output::Table::new(None);
+    table.column("Start");
+    if leveled {
+        table.column("Level");
+    }
+
+    table.column("Count");
+    for count in counts {
+        let mut cells = vec![count.start.clone()];
+        if leveled {
+            cells.push(count.level.clone().unwrap_or_default());
+        }
+
+        cells.push(count.count.to_string());
+        table.row(cells);
+    }
+
+    table
 }
 
 /// What a native pass produced, ahead of writing it.
@@ -922,6 +948,15 @@ where
     /// Count what the filter matches.
     async fn count(store: &RecordStore, filter: &Filter<Self>) -> StoreResult<u64>;
 
+    /// Count what the filter matches per calendar `bucket`, which only records offer.
+    async fn count_by(
+        _store: &RecordStore,
+        _filter: &Filter<Self>,
+        _bucket: RecordCountBucket,
+    ) -> StoreResult<Vec<RecordCount>> {
+        Err(ceres_database::Error::Unsupported)
+    }
+
     /// Whether anything matches the filter.
     async fn any(store: &RecordStore, filter: &Filter<Self>) -> StoreResult<bool>;
 
@@ -1164,9 +1199,14 @@ where
         }
 
         match invocation.verb {
-            Verb::Count => T::count(&store, filter())
-                .await
-                .map(|count| Rendered::Text(format!("{count}\n"))),
+            Verb::Count => match invocation.every {
+                Some(bucket) => T::count_by(&store, filter(), bucket).await.map(|counts| {
+                    Rendered::Text(format!("{}\n", count_table(&counts).render(colored)))
+                }),
+                None => T::count(&store, filter())
+                    .await
+                    .map(|count| Rendered::Text(format!("{count}\n"))),
+            },
             Verb::Any => T::any(&store, filter()).await.map(Rendered::Exists),
             // A filtered write reports how many rows it touched, or the rows
             // themselves when `--collect` asked for them.
@@ -1260,6 +1300,24 @@ where
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn bucketed_counts_show_a_level_column_only_when_leveled() {
+        let count = |level: Option<&str>| RecordCount {
+            start: "2026-12-01T00:00:00Z".to_string(),
+            level: level.map(str::to_string),
+            count: 21,
+        };
+
+        let leveled = count_table(&[count(Some("info"))]).render(false);
+        let plain = count_table(&[count(None)]).render(false);
+
+        assert!(
+            leveled.contains("Level") && leveled.contains("info"),
+            "{leveled}"
+        );
+        assert!(!plain.contains("Level") && plain.contains("21"), "{plain}");
+    }
 
     #[test]
     fn a_sink_holds_one_chunk_so_a_small_dump_can_still_refuse_cleanly() {

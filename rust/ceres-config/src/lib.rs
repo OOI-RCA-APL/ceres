@@ -19,11 +19,12 @@ mod types;
 mod values;
 
 pub use database::{
-    Argon2HashingConfig, BcryptHashingConfig, DatabaseConfig, DatabaseConfigHooks, HashingConfig,
-    PostgresDatabaseConfig, RawArgon2HashingConfig, RawBcryptHashingConfig, RawDatabaseConfig,
-    RawDatabaseConfigHooks, RawHashingConfig, RawPostgresDatabaseConfig, RawSharedDatabaseConfig,
-    RawSqliteDatabaseConfig, RawTursoDatabaseConfig, SharedDatabaseConfig, SqliteDatabaseConfig,
-    TursoDatabaseConfig, resolve_path,
+    Argon2HashingConfig, BcryptHashingConfig, DatabaseBacklogConfig, DatabaseConfig,
+    DatabaseConfigHooks, HashingConfig, PostgresDatabaseConfig, RawArgon2HashingConfig,
+    RawBcryptHashingConfig, RawDatabaseBacklogConfig, RawDatabaseConfig, RawDatabaseConfigHooks,
+    RawHashingConfig, RawPostgresDatabaseConfig, RawSharedDatabaseConfig, RawSqliteDatabaseConfig,
+    RawTursoDatabaseConfig, SharedDatabaseConfig, SqliteDatabaseConfig, TursoDatabaseConfig,
+    resolve_path,
 };
 pub use error::{Problem, Problems};
 pub use files::{
@@ -44,6 +45,8 @@ pub use server::{
 };
 pub use state::{STATE_DIRECTORY, create_parent_directory, create_state_directory};
 pub use types::{
-    ConsoleConfig, NAME_PATTERN, Name, RawConsoleConfig, RawServiceConfig, ServiceConfig,
+    ConsoleConfig, EngineConfig, EngineMetricsConfig, NAME_PATTERN, Name, RawConsoleConfig,
+    RawEngineConfig, RawEngineMetricsConfig, RawSchedulingConfig, RawServiceConfig,
+    SchedulingConfig, ServiceConfig,
 };
 pub use values::{ByteSize, MaybeSequence, Secret, TimeDelta};

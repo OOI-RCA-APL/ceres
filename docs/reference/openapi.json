@@ -703,6 +703,34 @@
         ]
       }
     },
+    "/api/components/{id}/metrics": {
+      "get": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The request succeeded."
+          },
+          "default": {
+            "description": "The request failed, carrying an error."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Answer what one component's connections received and what it ran between `after` and `before`, per measurement for the last hour and per stored period before it.",
+        "tags": [
+          "components"
+        ]
+      }
+    },
     "/api/components/{id}/playbacks": {
       "get": {
         "parameters": [
@@ -1249,6 +1277,48 @@
           }
         ],
         "summary": "Enable matching components.",
+        "tags": [
+          "engine"
+        ]
+      }
+    },
+    "/api/engine": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "The request succeeded."
+          },
+          "default": {
+            "description": "The request failed, carrying an error."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Answer the engine's current state, such as its write backlog.",
+        "tags": [
+          "engine"
+        ]
+      }
+    },
+    "/api/engine/metrics": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "The request succeeded."
+          },
+          "default": {
+            "description": "The request failed, carrying an error."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Answer the engine's metrics between `after` and `before`, each measurement of the last hour and one stored summary per period before it.",
         "tags": [
           "engine"
         ]
@@ -2146,7 +2216,7 @@
             "bearer": []
           }
         ],
-        "summary": "Reload the engine's configuration, which returns it and so scrubs it.",
+        "summary": "Reload the engine's configuration and answer the changes, or with `dry_run` only plan them.",
         "tags": [
           "engine"
         ]

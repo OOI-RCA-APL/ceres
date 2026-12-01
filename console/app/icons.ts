@@ -46,11 +46,13 @@ const icons = {
   editor: 'i-mdi-account-edit',
   email: 'i-mdi-email-outline',
   enable: 'i-mdi-check-circle-outline',
+  engine: 'i-mdi-speedometer',
   export: 'i-mdi-download',
   file: 'i-mdi-file-outline',
   fileOther: 'i-mdi-file-question-outline',
   files: 'i-lucide-folders',
   filter: 'i-mdi-filter',
+  fitContent: 'i-mdi-arrow-collapse-vertical',
   folder: 'i-lucide-folder',
   folderNew: 'i-lucide-folder-plus',
   folderOpen: 'i-lucide-folder-open',
@@ -135,6 +137,7 @@ const icons = {
   warning: 'i-mdi-alert-outline',
   workingCopy: 'i-mdi-pencil-box-multiple',
   workspace: 'i-mdi-dots-grid',
+  zoomReset: 'i-mdi-magnify-minus-outline',
 } as const
 
 export default icons

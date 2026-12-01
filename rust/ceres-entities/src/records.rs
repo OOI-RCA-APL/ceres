@@ -366,6 +366,37 @@ impl<T: Serialize + Filterable> RenderRows for Vec<T> {
     }
 }
 
+/// The span a bucketed record count groups by, aligned to the UTC calendar.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum RecordCountBucket {
+    Hour,
+    Day,
+    Month,
+}
+
+impl RecordCountBucket {
+    /// Parse the `every` query value.
+    pub fn parse(text: &str) -> Option<Self> {
+        match text {
+            "hour" => Some(Self::Hour),
+            "day" => Some(Self::Day),
+            "month" => Some(Self::Month),
+            _ => None,
+        }
+    }
+}
+
+/// How many records one bucket holds, of one level for log entries.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
+pub struct RecordCount {
+    /// The bucket's start, ISO 8601 in UTC.
+    pub start: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub level: Option<String>,
+    pub count: u64,
+}
+
 /// The records of one query result, all of a single entity type.
 #[enum_dispatch(RenderRows)]
 #[derive(Clone, Debug, PartialEq)]

@@ -40,6 +40,7 @@ pub use trust::Authority;
 mod tests {
     use axum::body::Body;
     use axum::http::{Request, StatusCode, header};
+    use ceres_entities::RecordCountBucket;
     use http_body_util::BodyExt;
     use tower::ServiceExt;
 
@@ -289,13 +290,26 @@ mod tests {
             self.streams.lock().unwrap().remove(&handle);
         }
 
+        async fn native_record_counts(
+            &self,
+            table: &str,
+            pairs: &[(String, String)],
+            bucket: RecordCountBucket,
+        ) -> Option<String> {
+            Some(
+                serde_json::json!({"table": table, "bucket": bucket, "pairs": pairs.len()})
+                    .to_string(),
+            )
+        }
+
         async fn operate(
             &self,
             operation: &str,
-            _arguments: serde_json::Value,
+            arguments: serde_json::Value,
         ) -> Result<Answer, HostError> {
             let payload = serde_json::json!({
                 "section": operation,
+                "body": arguments["body"],
                 "authentication": {"secret": "the-signing-secret", "duration": 1800},
             });
             Ok(Answer::Payload(payload.to_string()))
@@ -680,25 +694,46 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn reloading_scrubs_the_configuration_it_answers_with() {
-        // Reloading returns the whole configuration so it drops credentials the way
-        // the configuration routes do.
+    async fn reloading_forwards_its_request() {
         let admin = uuid::Uuid::new_v4();
         let viewer = uuid::Uuid::new_v4();
         let app = two_user_app(admin, viewer, false);
         let token = settings(false).mint(admin, None).unwrap().token;
 
-        assert_response!(request!(app, post "/api/reload"), UNAUTHORIZED);
-
-        let response = request!(
-            app, post "/api/reload",
+        let response = request_json!(
+            app, post "/api/reload", serde_json::json!({"dry_run": true}),
             header::AUTHORIZATION => format!("Bearer {token}")
         );
         let body = json_of(assert_response!(response, OK)).await;
 
         assert_eq!(body["section"], "engine.reload");
-        assert_eq!(body["authentication"]["duration"], 1800);
-        assert!(body["authentication"].get("secret").is_none());
+        assert_eq!(body["body"], serde_json::json!({"dry_run": true}));
+    }
+
+    #[tokio::test]
+    async fn the_engine_routes_are_for_administrators() {
+        let admin = uuid::Uuid::new_v4();
+        let viewer = uuid::Uuid::new_v4();
+        let app = two_user_app(admin, viewer, false);
+        let admin_token = settings(false).mint(admin, None).unwrap().token;
+        let viewer_token = settings(false).mint(viewer, None).unwrap().token;
+
+        for (path, section) in [
+            ("/api/engine", "engine.get"),
+            ("/api/engine/metrics", "engine.metrics"),
+        ] {
+            assert_response!(
+                request!(app, get path, header::AUTHORIZATION => format!("Bearer {viewer_token}")),
+                FORBIDDEN
+            );
+            let response = request!(
+                app, get path,
+                header::AUTHORIZATION => format!("Bearer {admin_token}")
+            );
+            let body = json_of(assert_response!(response, OK)).await;
+
+            assert_eq!(body["section"], section);
+        }
     }
 
     #[tokio::test]
@@ -722,6 +757,26 @@ mod tests {
         );
         let body = json_of(assert_response!(response, OK)).await;
         assert_eq!(body["section"], "records.count");
+
+        let response = request!(
+            app, get "/api/logs/count?every=day&level=info",
+            header::AUTHORIZATION => format!("Bearer {token}")
+        );
+        let body = json_of(assert_response!(response, OK)).await;
+        assert_eq!(
+            body,
+            serde_json::json!({"table": "logs", "bucket": "day", "pairs": 1})
+        );
+
+        let response = request!(
+            app, get "/api/logs/count?every=week",
+            header::AUTHORIZATION => format!("Bearer {token}")
+        );
+        let body = json_of(assert_response!(response, UNPROCESSABLE_ENTITY)).await;
+        assert_eq!(
+            body["problems"][0]["location"],
+            serde_json::json!(["query", "every"])
+        );
 
         // A non-UUID path segment never matched the route so it stays a plain 404.
         assert_response!(

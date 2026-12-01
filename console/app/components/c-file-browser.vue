@@ -32,7 +32,6 @@ import {
   findFileMount,
   filePlace,
   filterEntries,
-  formatFileSize,
   formatFileTime,
   fileNameStemEnd,
   fileStatQueryKey,
@@ -51,7 +50,13 @@ import { useNavigation } from '@/navigation'
 import { useNotify } from '@/notify'
 import { usePersisted } from '@/persistence'
 import { clearOnOutsidePress, createRowSelection } from '@/row-selection'
-import { afterMenuCloses, copyText, downloadFrom, openContextMenu } from '@/utilities'
+import {
+  afterMenuCloses,
+  copyText,
+  downloadFrom,
+  formatByteSize,
+  openContextMenu,
+} from '@/utilities'
 
 const {
   mount,
@@ -157,7 +162,7 @@ const columnClasses: Record<FileColumn, string> = {
 const shownColumns = $computed(() => fileColumns.filter(({ column }) => columns[column]))
 
 function cellText(current: FileEntry, column: FileColumn) {
-  return column === 'size' ? formatFileSize(current.size) : formatFileTime(current[column])
+  return column === 'size' ? formatByteSize(current.size) : formatFileTime(current[column])
 }
 
 /** The header's menu, one checkbox per optional column. */
@@ -1049,7 +1054,7 @@ function onListContext(event: MouseEvent) {
       </c-input>
       <template v-else-if="view === 'file' && entry != null">
         <c-text class="text-muted" variant="body3">
-          {{ formatFileSize(entry.size) }} &middot; {{ formatFileTime(entry.modified) }}
+          {{ formatByteSize(entry.size) }} &middot; {{ formatFileTime(entry.modified) }}
         </c-text>
       </template>
       <c-text v-else-if="view === 'failure'" class="text-muted" variant="body3">

@@ -84,10 +84,11 @@ control when it carries credentials.
 ### The `.ceres` Directory
 
 Ceres keeps state that belongs to one machine in a `.ceres` directory next to
-`ceres.yaml`: the address the running engine's CLI server listens on, and the HTTPS
-certificate and key that `ceres generate certificate` writes. The directory carries its
-own `.gitignore`, so nothing in it reaches version control. Leave it out of copies of the
-project to other machines too.
+`ceres.yaml`: the address the running engine's CLI server listens on, the HTTPS
+certificate and key that `ceres generate certificate` writes, and the
+[write backlog](#write-backlog) while the database refuses writes. The directory carries
+its own `.gitignore`, so nothing in it reaches version control. Leave it out of copies of
+the project to other machines too.
 
 ## Validating Configuration
 
@@ -169,13 +170,21 @@ ceres enable sensor-b        # Auto-start on next engine restart.
 
 ## Applying Configuration Changes
 
-After editing `ceres.yaml`, apply changes without restarting the service.
+After editing `ceres.yaml`, preview what a reload would change, then apply it without restarting the service.
 
 ```sh
-ceres reload
+ceres reload --dry-run  # List the changes a reload would make.
+ceres reload            # Make them and list what changed.
 ```
 
-The engine reconciles the running component tree with the new configuration, creating, updating, or removing components as needed. Running components that were not changed continue without interruption.
+The engine compares the file with the running configuration and changes only what differs:
+
+- Components added, changed or removed in the file are created, recreated or removed, along with any component referencing a recreated one. Unchanged components keep running.
+- A changed `database` section reconnects the database, stopping every component while it does.
+- A changed `server` section restarts the server, dropping every open connection, the console's included.
+- Other settings apply in place.
+
+`ceres reload` prints the changes as a table and exits with a nonzero status when a component fails to start or the database or server fails to come back, naming the failure. In the web console, "Reload Configuration" in the "Admin" menu shows the same preview and applies it. It refuses a reload when `ceres.yaml` changed after the preview and shows the new preview instead.
 
 ## Monitoring
 
@@ -187,6 +196,39 @@ With a `server.https` listener the web console is available at `https://<host>:<
 ceres console open    # Open in browser.
 ceres console url     # Print the URL.
 ```
+
+### Engine Resources
+
+The engine measures its own process, the machine, the disks holding the project, the SQLite database file and each engine mount, and the database every 5 seconds. When the database is a PostgreSQL server on the same machine, the measurement includes that server's processes, and on PostgreSQL it lists each table's size with the planner's row estimate. The SQLite family reports no per-table sizes, since measuring them reads the whole file. The last hour of measurements stays in memory. Once a minute the engine stores that minute's average and maximum in the `engine_metrics` table, and it deletes stored rows older than a day. `engine.metrics` sets all three intervals:
+
+```yaml
+engine:
+  metrics:
+    every: 5s
+    stored-every: 1m
+    keep: 24h
+```
+
+The console's "Engine" page, under "Admin", charts CPU and memory for the engine, the database server and the machine, shows each disk's use and the database's size, and charts how many messages, particles, alerts and log entries arrived per hour, day or month. A component's page charts its own records the same way under "Records". `ceres engine` prints the same state and `ceres engine metrics` the history, one row per stored minute and then the newest measurement of each minute since, both with `-f json` for the API's own answer:
+
+```text
+Resources
+╭─────────────────┬──────┬──────────────────────╮
+│ Resource        │ CPU  │ Memory               │
+├─────────────────┼──────┼──────────────────────┤
+│ Engine          │ 0.3% │ 111.3 MiB            │
+│ Database Server │ 0.1% │ 241.9 MiB            │
+│ System          │ 3.1% │ 18.2 GiB of 36.0 GiB │
+╰─────────────────┴──────┴──────────────────────╯
+```
+
+CPU is a share of the machine's whole capacity, every core counted. Each record table's `count` command takes `--every hour`, `day` or `month` to count per calendar bucket in UTC, log entries per level:
+
+```sh
+ceres logs count --every day --after 2026-11-01
+```
+
+Each measurement also counts, per component, the bytes, messages and reconnects of each connection with the time of its last message, and the runs, failures and durations of each routine, job and procedure call. A routine counts a run each time its body returns or raises, and a job counts one when its retries end. The stored minutes keep these counts with the engine's own. A component's page totals them in its "Details" under "Metrics" for the last hour or day, and `GET /api/components/{address}/metrics` answers them to anyone with access to the component.
 
 ### Files
 
@@ -383,6 +425,37 @@ components:
         filter:
           max-age: 7d
 ```
+
+### Write Backlog
+
+While the database refuses writes, through a full disk, a lost connection or a restart, the
+engine holds the records it could not write and keeps collecting new ones. It retries the oldest
+held records first, waiting from 1 s up to 60 s between failed attempts, and writes them in
+chunks once the database takes writes again. The first failure logs one error and the recovery
+logs "The database is writable again".
+
+```yaml
+database:
+  type: postgresql
+  backlog:
+    memory: 256MiB
+    limit: 2GiB
+```
+
+Past `memory`, held records spill to files under `.ceres/backlog`, each deleted once its records
+are written. Records still in memory at shutdown spill too, and the next run writes them first.
+When the spill files cannot be written either, records stay in memory up to `limit`. Past it the
+oldest records are dropped in this order, each kind exhausted before the next: debug and info log
+entries, particles, warning and higher log entries, raw messages, alerts. Every drop logs as
+critical. A spill line or file that cannot be read is skipped and logged, never retried.
+
+While the backlog holds records or has lost any, `ceres status` shows a "Write Backlog" table
+with the records held, their size in memory and in spill files, the records dropped by kind and
+the spill lines and files skipped. Administrators read the same values from `GET /api/engine`.
+
+Give `.ceres` room for the longest outage you expect to ride out. A record the database itself
+rejects, rather than an outage, is retried like any other, so such a record holds back the
+records behind it until it is fixed.
 
 ### Manual Cleanup
 

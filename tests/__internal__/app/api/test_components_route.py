@@ -1,3 +1,6 @@
+from collections.abc import Awaitable
+from typing import TYPE_CHECKING
+
 import pytest
 
 from ceres import Address, Component, Engine, Particle, ParticleData, action
@@ -5,8 +8,10 @@ from ceres.__internal__.app.handlers.components import (
     get_component_config,
     get_component_connections,
     get_component_jobs,
+    get_component_metrics,
     get_components,
 )
+from ceres.__internal__.app.handlers.engine import MetricsRequest
 from ceres.__internal__.app.shared import Actor
 from ceres.component import ComponentAccessLevel, ComponentConfig
 from ceres.config import JobConfig
@@ -14,6 +19,9 @@ from ceres.data import create, validate
 from ceres.error import NotFoundError, NotPermittedError
 from ceres.permission import PermissionTargetType, UserPermission
 from ceres.user import User
+
+if TYPE_CHECKING:
+    from ceres.engine import ComponentMetricsHistory
 
 _UNRESTRICTED = Actor(user=None, unrestricted=True)
 
@@ -274,6 +282,28 @@ async def test_get_component_connections_requires_access() -> None:
             actor=Actor(user=user, unrestricted=False),
             address=sensor.system.address,
         )
+
+
+async def test_get_component_metrics_requires_access() -> None:
+    """A user with no access to the component cannot read its metrics, a viewer can."""
+    engine, sensor = await _build_restricted_engine()
+    nobody = await _create_user(engine, "nobody")
+    viewer = await _create_user(engine, "viewer")
+    await _grant(engine, viewer, "@rack.sensor", ComponentAccessLevel.VIEW)
+
+    def read(user: User) -> Awaitable[ComponentMetricsHistory]:
+        return get_component_metrics(
+            engine=engine,
+            actor=Actor(user=user, unrestricted=False),
+            address=sensor.system.address,
+            request=MetricsRequest(),
+        )
+
+    with pytest.raises(NotPermittedError):
+        await read(nobody)
+
+    history = await read(viewer)
+    assert (history.live, history.stored) == ([], [])
 
 
 class _TemperatureData(ParticleData):

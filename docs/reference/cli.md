@@ -35,7 +35,11 @@ Validate project configuration (ceres.yaml) for errors.
 
 ### `ceres reload`
 
-Apply configuration changes.
+Apply configuration changes to the running engine and list each one.
+
+| Option | Required | Description |
+| --- | --- | --- |
+| `--dry-run` |  | List the changes a reload would make, changing nothing. |
 
 ### `ceres status`
 
@@ -44,6 +48,23 @@ Show engine and component statuses.
 | Option | Required | Description |
 | --- | --- | --- |
 | `<ADDRESSES>` |  | Addresses of components to show the status of. |
+
+### `ceres engine`
+
+Show the running engine's version, resources, disks and write backlog.
+
+| Option | Required | Description |
+| --- | --- | --- |
+| `-f`, `--format` `FORMAT` |  | Print as a table or as the API's JSON. |
+
+#### `ceres engine metrics`
+
+Show the engine's metrics: one row per stored period, then one per minute of the last hour.
+
+| Option | Required | Description |
+| --- | --- | --- |
+| `--after` `TIME` |  | Show metrics from this time on, ISO 8601. |
+| `--before` `TIME` |  | Show metrics before this time, ISO 8601. |
 
 ### `ceres start`
 
@@ -296,6 +317,7 @@ Count alerts.
 | `--offset` `VALUE` |  | Skip this many alerts before returning any. |
 | `--or` `VALUE` |  | Only alerts matching any of these subfilters, as a JSON or YAML list. |
 | `--and` `VALUE` |  | Only alerts matching all of these subfilters, as a JSON or YAML list. |
+| `--every` `SPAN` |  | Count per hour, day or month in UTC rather than in total. |
 
 #### `ceres alerts any`
 
@@ -579,6 +601,7 @@ Count logs.
 | `--offset` `VALUE` |  | Skip this many logs before returning any. |
 | `--or` `VALUE` |  | Only logs matching any of these subfilters, as a JSON or YAML list. |
 | `--and` `VALUE` |  | Only logs matching all of these subfilters, as a JSON or YAML list. |
+| `--every` `SPAN` |  | Count per hour, day or month in UTC rather than in total. |
 
 #### `ceres logs any`
 
@@ -853,6 +876,7 @@ Count messages.
 | `--offset` `VALUE` |  | Skip this many messages before returning any. |
 | `--or` `VALUE` |  | Only messages matching any of these subfilters, as a JSON or YAML list. |
 | `--and` `VALUE` |  | Only messages matching all of these subfilters, as a JSON or YAML list. |
+| `--every` `SPAN` |  | Count per hour, day or month in UTC rather than in total. |
 
 #### `ceres messages any`
 
@@ -1140,6 +1164,7 @@ Count particles.
 | `--offset` `VALUE` |  | Skip this many particles before returning any. |
 | `--or` `VALUE` |  | Only particles matching any of these subfilters, as a JSON or YAML list. |
 | `--and` `VALUE` |  | Only particles matching all of these subfilters, as a JSON or YAML list. |
+| `--every` `SPAN` |  | Count per hour, day or month in UTC rather than in total. |
 
 #### `ceres particles any`
 

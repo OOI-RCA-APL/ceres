@@ -49,6 +49,7 @@ caller themselves against the resource they name.
 | `GET` | `/api/components/{id}/connections` | required | List one component's connections with their connectivity. |
 | `POST` | `/api/components/{id}/connections/{second}/send` | required | Send data over one component connection. |
 | `GET` | `/api/components/{id}/jobs` | required | List one component's scheduled jobs. |
+| `GET` | `/api/components/{id}/metrics` | required | Answer what one component's connections received and what it ran between `after` and `before`, per measurement for the last hour and per stored period before it. |
 
 ## Config
 
@@ -79,8 +80,10 @@ caller themselves against the resource they name.
 | `POST` | `/api/disable` | required | Disable matching components. |
 | `POST` | `/api/down` | required | Disable and stop matching components. |
 | `POST` | `/api/enable` | required | Enable matching components. |
+| `GET` | `/api/engine` | required | Answer the engine's current state, such as its write backlog. |
+| `GET` | `/api/engine/metrics` | required | Answer the engine's metrics between `after` and `before`, each measurement of the last hour and one stored summary per period before it. |
 | `GET` | `/api/openapi.json` | optional | Serve the OpenAPI document. |
-| `POST` | `/api/reload` | required | Reload the engine's configuration, which returns it and so scrubs it. |
+| `POST` | `/api/reload` | required | Reload the engine's configuration and answer the changes, or with `dry_run` only plan them. |
 | `POST` | `/api/start` | required | Start matching components. |
 | `POST` | `/api/stop` | required | Stop matching components. |
 | `POST` | `/api/up` | required | Enable and start matching components. |

@@ -292,9 +292,22 @@ for _name in ("start", "stop", "enable", "disable", "up", "down"):
     _control(_name)
 
 
+@operation("engine.get")
+async def engine_get(host: Host, arguments: dict[str, Any]) -> Any:
+    return _serialize(host.engine.snapshot())
+
+
+@operation("engine.metrics")
+async def engine_metrics(host: Host, arguments: dict[str, Any]) -> Any:
+    request = validate(engine_handlers.MetricsRequest, _pairs(arguments))
+    return _serialize(await host.engine.metrics(request.after, request.before))
+
+
 @operation("engine.reload")
 async def engine_reload(host: Host, arguments: dict[str, Any]) -> Any:
-    return simplify(await host.engine.reload())
+    request = _validated(engine_handlers.ReloadRequest, arguments)
+    plan = await host.engine.reload(dry_run=request.dry_run, fingerprint=request.fingerprint)
+    return _serialize(plan)
 
 
 @operation("users.list")
@@ -431,6 +444,17 @@ async def components_jobs(host: Host, arguments: dict[str, Any]) -> Any:
     return _entities(
         await component_handlers.get_component_jobs(
             engine=host.engine, actor=actor, address=_address(arguments)
+        )
+    )
+
+
+@operation("components.metrics")
+async def components_metrics(host: Host, arguments: dict[str, Any]) -> Any:
+    actor = await _actor(host, arguments)
+    request = validate(engine_handlers.MetricsRequest, _pairs(arguments))
+    return _serialize(
+        await component_handlers.get_component_metrics(
+            engine=host.engine, actor=actor, address=_address(arguments), request=request
         )
     )
 

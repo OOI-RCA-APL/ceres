@@ -411,7 +411,7 @@ ceres export @sensor messages --after 2026-01-01 --before 2026-01-02
 ceres export @sensor --after 2026-01-01 --on-conflict skip --range-mode shrink --dry-run
 ```
 
-The console's component page lists each exporter in its "Exporters" section with its last run.
+The console's component page lists each exporter under "Storage" in its "Details", in the "Exporters" section with its last run.
 Its "Rebuild" button asks for the range and modes and starts a run, and the section shows the run's
 record count while it goes.
 

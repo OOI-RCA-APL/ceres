@@ -6,14 +6,24 @@ import { roundTo } from '@/utilities'
 const {
   direction,
   modelValue,
+  measure,
   min = 0,
   max,
   step,
   visibility = 'always',
   readout = true,
+  label,
+  leading = false,
 } = defineProps<{
   direction: 'vertical' | 'horizontal'
-  modelValue: number
+
+  /** The size in pixels, or null while what is sized takes its size from its contents. */
+  modelValue: number | null
+
+  /** Read the size what is sized has on screen, where a drag starts from while `modelValue` is
+  null. */
+  measure?: () => number
+
   min?: number
   max?: number
   visibility?: 'hidden' | 'hover' | 'always'
@@ -25,12 +35,21 @@ const {
   says it itself while `dragging` is true.
   */
   readout?: boolean
+
+  /** What the grip sizes, for a screen reader. */
+  label?: string
+
+  /** Whether the grip sits on the leading edge of what it sizes, such as a panel docked to the
+  right, so dragging toward the start grows it. */
+  leading?: boolean
 }>()
 
 const emit = defineEmits<{
   (emit: 'update:modelValue', modelValue: number): void
   /** Whether a size is being dragged out right now, for a caller that draws its own readout. */
   (emit: 'update:dragging', dragging: boolean): void
+  /** A double click, asking to return to sizing from the contents. */
+  (emit: 'reset'): void
 }>()
 
 type Vector = { x: number; y: number }
@@ -57,6 +76,11 @@ function clamp(size: number) {
 const isVertical = $computed(() => direction == 'vertical')
 const axis = isVertical ? 'y' : 'x'
 
+function sizeAt(current: Drag): number {
+  const moved = current.end[axis] - current.start[axis]
+  return clamp(current.startModelValue + (leading ? -moved : moved))
+}
+
 let drag = $ref<Drag | null>(null)
 
 // Where the readout sits while a size is being dragged out. Kept in viewport terms, since it is
@@ -67,7 +91,7 @@ function onPointerDown(event: PointerEvent) {
   event.preventDefault()
   drag = {
     start: { x: event.pageX, y: event.pageY },
-    startModelValue: modelValue,
+    startModelValue: modelValue ?? measure?.() ?? 0,
     end: { x: event.pageX, y: event.pageY },
   }
   pointer = { x: event.clientX, y: event.clientY }
@@ -86,8 +110,7 @@ function onPointerMove(event: PointerEvent) {
   drag.end.x = Math.max(event.pageX, 0)
   drag.end.y = Math.max(event.pageY, 0)
   pointer = { x: event.clientX, y: event.clientY }
-  const size = clamp(drag.startModelValue + drag.end[axis] - drag.start[axis])
-  emit('update:modelValue', size)
+  emit('update:modelValue', sizeAt(drag))
 }
 
 function onPointerUp(event: PointerEvent) {
@@ -99,8 +122,11 @@ function onPointerUp(event: PointerEvent) {
   drag.end.x = Math.max(event.pageX, 0)
   drag.end.y = Math.max(event.pageY, 0)
 
-  const size = clamp(drag.startModelValue + drag.end[axis] - drag.start[axis])
-  emit('update:modelValue', size)
+  // A click without movement sizes nothing, so a row sized to its contents stays so and a
+  // double click can reset it.
+  if (drag.end[axis] !== drag.start[axis]) {
+    emit('update:modelValue', sizeAt(drag))
+  }
 
   drag = null
   pointer = null
@@ -110,7 +136,7 @@ function onPointerUp(event: PointerEvent) {
 }
 
 onMounted(() => {
-  if (modelValue !== clamp(modelValue)) {
+  if (modelValue != null && modelValue !== clamp(modelValue)) {
     emit('update:modelValue', clamp(modelValue))
   }
 })
@@ -132,13 +158,17 @@ onUnmounted(() => {
   >
     <div class="relative h-full w-full">
       <div
+        :aria-label="label"
+        :aria-orientation="isVertical ? 'horizontal' : 'vertical'"
         :class="[
           'absolute z-10 rounded bg-[grey] opacity-0 transition-opacity duration-250',
           'hover:opacity-25',
           isVertical ? 'h-[7px] w-full cursor-row-resize' : 'h-full w-[7px] cursor-col-resize',
           drag != null && 'opacity-35!',
         ]"
+        role="separator"
         :style="isVertical ? { top: '-3px' } : { left: '-3px' }"
+        @dblclick="emit('reset')"
         @pointerdown="onPointerDown"
       />
     </div>
@@ -146,7 +176,7 @@ onUnmounted(() => {
     cut the readout off at the edge of the widget being sized. -->
     <teleport to="body">
       <div
-        v-if="readout && pointer != null"
+        v-if="readout && pointer != null && modelValue != null"
         :class="[
           'pointer-events-none fixed z-[6000] translate-x-3.5 translate-y-3.5 rounded px-1.5',
           'py-px text-[11px] leading-4 whitespace-nowrap tabular-nums',

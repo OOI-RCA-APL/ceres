@@ -7,18 +7,21 @@
 
 use std::sync::Arc;
 
-use ceres_entities::{Entities, Records};
+use ceres_entities::{Entities, RecordCount, RecordCountBucket, Records};
+use chrono::{DateTime, Utc};
 use sea_query::{Alias, OnConflict, SelectStatement};
+use serde::Serialize;
+use serde::de::DeserializeOwned;
 use sqlx::postgres::{PgConnectOptions, PgPoolOptions};
 use sqlx::sqlite::{SqliteConnectOptions, SqlitePoolOptions};
 
 use crate::backend::{DatabaseBackend, PostgresBackend, Sink, SqliteBackend, Write, Writing};
 use crate::credentials::Credentials;
-use crate::dynamic::Cell;
+use crate::dynamic::{Cell, Row};
 use crate::entities::EntityTable;
 use crate::filter::{EntityFilter, Filter, RecordFilter, SqlDialect, Tabled};
 use crate::load::Conflict;
-use crate::records::RecordTable;
+use crate::records::{RecordTable, bucket_start_sql};
 use crate::selector::Scope;
 use crate::turso::TursoBackend;
 
@@ -85,6 +88,15 @@ pub enum Error {
     /// rolls it back.
     #[error("{0}")]
     Refused(String),
+}
+
+/// One table's size and estimated row count.
+#[derive(Clone, Debug, PartialEq, Eq, serde::Deserialize, Serialize)]
+pub struct TableSize {
+    pub name: String,
+    pub bytes: u64,
+    /// The planner's estimate, `None` before the table was first analyzed.
+    pub rows: Option<u64>,
 }
 
 /// Create the directories leading to a local database file.
@@ -988,6 +1000,194 @@ impl RecordStore {
     pub async fn execute_script(&self, sql: &str) -> Result<(), Error> {
         self.backend.execute_script(sql).await
     }
+
+    /// The database's size in bytes.
+    ///
+    /// A SQLite or Turso size counts the database file's pages and leaves out a write-ahead
+    /// log not yet checkpointed into it.
+    pub async fn size(&self) -> Result<u64, Error> {
+        let sql = match self.dialect() {
+            SqlDialect::SqliteText => {
+                "SELECT page_count * page_size FROM pragma_page_count(), pragma_page_size()"
+            }
+            SqlDialect::Postgres => "SELECT pg_database_size(current_database())",
+        };
+        let rows = self.fetch_dynamic(None, sql, Vec::new()).await?;
+        Ok(first_integer(&rows).map_or(0, |size| size.max(0) as u64))
+    }
+
+    /// The process ID of the PostgreSQL server process serving one of this store's
+    /// connections, `None` for a database without a server.
+    ///
+    /// A caller on the server's host finds the whole server through this process's parent.
+    pub async fn server_process(&self) -> Result<Option<u32>, Error> {
+        if self.dialect() != SqlDialect::Postgres {
+            return Ok(None);
+        }
+
+        let rows = self
+            .fetch_dynamic(None, "SELECT pg_backend_pid()", Vec::new())
+            .await?;
+        Ok(first_integer(&rows).and_then(|pid| u32::try_from(pid).ok()))
+    }
+
+    /// Count what a parsed native filter matches per `bucket`, oldest bucket first, and
+    /// per level as well for log entries. A limit or offset on the filter is ignored.
+    pub async fn count_filter_by(
+        &self,
+        filter: &RecordFilter,
+        bucket: RecordCountBucket,
+    ) -> Result<Vec<RecordCount>, Error> {
+        let dialect = self.dialect();
+        let table = filter.table();
+        let level = table == RecordTable::Logs;
+        let split = if level { ", level" } else { "" };
+        let conditions = filter
+            .where_sql(dialect, None)
+            .map_or_else(String::new, |sql| format!(" WHERE {sql}"));
+        let sql = format!(
+            "SELECT {start} AS start{split}, COUNT(*) AS count FROM {name}{conditions} \
+             GROUP BY 1{grouped} ORDER BY 1{grouped}",
+            start = bucket_start_sql(bucket, dialect),
+            name = table.name(),
+            grouped = if level { ", 2" } else { "" },
+        );
+        let rows = self.fetch_dynamic(None, &sql, Vec::new()).await?;
+        rows.iter()
+            .map(|row| {
+                let text = |name: &str| {
+                    row.iter()
+                        .find(|(column, _)| column == name)
+                        .and_then(|(_, cell)| match cell {
+                            Cell::Text(text) => Some(text.clone()),
+                            _ => None,
+                        })
+                };
+                let count = row.iter().find(|(column, _)| column == "count").and_then(
+                    |(_, cell)| match cell {
+                        Cell::Integer(count) => u64::try_from(*count).ok(),
+                        _ => None,
+                    },
+                );
+                match (text("start"), count) {
+                    (Some(start), Some(count)) => Ok(RecordCount {
+                        start,
+                        level: text("level"),
+                        count,
+                    }),
+                    _ => Err(Error::Decode(format!("a count row reads {row:?}"))),
+                }
+            })
+            .collect()
+    }
+
+    /// Each table's size in bytes, indexes and TOAST included, with the planner's row estimate,
+    /// largest first. The catalog answers this on PostgreSQL. The SQLite family reports none,
+    /// since its only source, `dbstat`, reads every page of the file.
+    pub async fn table_sizes(&self) -> Result<Vec<TableSize>, Error> {
+        if self.dialect() != SqlDialect::Postgres {
+            return Ok(Vec::new());
+        }
+
+        let rows = self
+            .fetch_dynamic(
+                None,
+                "SELECT c.relname::text AS name, pg_total_relation_size(c.oid) AS bytes, \
+                 c.reltuples::bigint AS rows FROM pg_class c \
+                 JOIN pg_namespace n ON n.oid = c.relnamespace \
+                 WHERE c.relkind = 'r' AND n.nspname = current_schema() ORDER BY 2 DESC",
+                Vec::new(),
+            )
+            .await?;
+        Ok(rows
+            .iter()
+            .filter_map(|row| {
+                let cell = |name: &str| {
+                    row.iter()
+                        .find(|(column, _)| column == name)
+                        .map(|(_, cell)| cell)
+                };
+                let Some(Cell::Text(name)) = cell("name") else {
+                    return None;
+                };
+                let Some(Cell::Integer(bytes)) = cell("bytes") else {
+                    return None;
+                };
+
+                // A table never analyzed estimates -1 rows, which means unknown.
+                let rows = match cell("rows") {
+                    Some(Cell::Integer(rows)) => u64::try_from(*rows).ok(),
+                    _ => None,
+                };
+                Some(TableSize {
+                    name: name.clone(),
+                    bytes: u64::try_from(*bytes).unwrap_or(0),
+                    rows,
+                })
+            })
+            .collect())
+    }
+
+    /// Store the engine's metrics for the period starting at `timestamp`, replacing a row
+    /// an earlier run of the engine stored for the same period.
+    pub async fn put_engine_metrics(
+        &self,
+        timestamp: DateTime<Utc>,
+        metrics: &impl Serialize,
+    ) -> Result<(), Error> {
+        let sql = format!(
+            "INSERT INTO engine_metrics (timestamp, metrics) VALUES ({}, {}) \
+             ON CONFLICT (timestamp) DO UPDATE SET metrics = excluded.metrics",
+            self.placeholder(1),
+            self.placeholder(2),
+        );
+        let metrics =
+            serde_json::to_value(metrics).map_err(|error| Error::Decode(error.to_string()))?;
+        self.execute_dynamic(
+            &sql,
+            vec![
+                Parameter::Timestamp(timestamp.naive_utc()),
+                Parameter::Json(metrics),
+            ],
+        )
+        .await?;
+        Ok(())
+    }
+
+    /// The engine's stored metrics from `after` on, oldest first.
+    pub async fn engine_metrics<Metrics: DeserializeOwned>(
+        &self,
+        after: DateTime<Utc>,
+    ) -> Result<Vec<Metrics>, Error> {
+        let sql = format!(
+            "SELECT metrics FROM engine_metrics WHERE timestamp >= {} ORDER BY timestamp",
+            self.placeholder(1),
+        );
+        let rows = self
+            .fetch_dynamic(None, &sql, vec![Parameter::Timestamp(after.naive_utc())])
+            .await?;
+        rows.iter()
+            .filter_map(|row| row.first())
+            .map(|(_, cell)| match cell {
+                Cell::Json(value) => serde_json::from_value(value.clone())
+                    .map_err(|error| Error::Decode(error.to_string())),
+                Cell::Text(text) => {
+                    serde_json::from_str(text).map_err(|error| Error::Decode(error.to_string()))
+                }
+                other => Err(Error::Decode(format!("metrics stored as {other:?}"))),
+            })
+            .collect()
+    }
+
+    /// Delete the engine's stored metrics older than `before`, answering how many rows went.
+    pub async fn delete_engine_metrics(&self, before: DateTime<Utc>) -> Result<u64, Error> {
+        let sql = format!(
+            "DELETE FROM engine_metrics WHERE timestamp < {}",
+            self.placeholder(1),
+        );
+        self.execute_dynamic(&sql, vec![Parameter::Timestamp(before.naive_utc())])
+            .await
+    }
 }
 
 /// The storage dispatch a filter's table kind carries.
@@ -1090,6 +1290,14 @@ impl Stored for EntityTable {
         credentials
             .apply(table, values)
             .map_err(|reason| Error::Refused(format!("{reason} It will not be written.")))
+    }
+}
+
+/// The integer in the first column of the first row, for a query that answers one number.
+fn first_integer(rows: &[Row]) -> Option<i64> {
+    match rows.first()?.first()? {
+        (_, Cell::Integer(value)) => Some(*value),
+        _ => None,
     }
 }
 
@@ -1228,6 +1436,89 @@ mod tests {
 
         assert!(store.load_records(batches, Conflict::Error).await.is_err());
         assert!(contents(&store).await.is_empty());
+    }
+
+    #[tokio::test]
+    async fn a_sqlite_store_measures_its_file_and_has_no_server() {
+        let directory = tempfile::tempdir().unwrap();
+        let store = logs_store(directory.path()).await;
+
+        let file = std::fs::metadata(directory.path().join("records.sqlite")).unwrap();
+        assert_eq!(store.size().await.unwrap(), file.len());
+        assert_eq!(store.server_process().await.unwrap(), None);
+        assert_eq!(store.table_sizes().await.unwrap(), []);
+    }
+
+    #[tokio::test]
+    async fn counts_group_by_calendar_bucket_and_level() {
+        let directory = tempfile::tempdir().unwrap();
+        let store = logs_store(directory.path()).await;
+        let rows = [
+            ("2026-11-30 22:10:00.000000", "info"),
+            ("2026-11-30 22:50:00.000000", "info"),
+            ("2026-11-30 23:05:00.000000", "error"),
+            ("2026-12-01 00:01:00.000000", "info"),
+        ];
+        for (index, (timestamp, level)) in rows.into_iter().enumerate() {
+            store
+                .execute_script(&format!(
+                    "INSERT INTO logs VALUES ('{index}', '@a', '{timestamp}', '{level}', 'x')"
+                ))
+                .await
+                .unwrap();
+        }
+
+        let filter = RecordFilter::parse(RecordTable::Logs, &[]).unwrap();
+        let count = |start: &str, level: &str, count: u64| RecordCount {
+            start: start.to_string(),
+            level: Some(level.to_string()),
+            count,
+        };
+        assert_eq!(
+            store
+                .count_filter_by(&filter, RecordCountBucket::Hour)
+                .await
+                .unwrap(),
+            [
+                count("2026-11-30T22:00:00Z", "info", 2),
+                count("2026-11-30T23:00:00Z", "error", 1),
+                count("2026-12-01T00:00:00Z", "info", 1),
+            ]
+        );
+        assert_eq!(
+            store
+                .count_filter_by(&filter, RecordCountBucket::Month)
+                .await
+                .unwrap(),
+            [
+                count("2026-11-01T00:00:00Z", "error", 1),
+                count("2026-11-01T00:00:00Z", "info", 2),
+                count("2026-12-01T00:00:00Z", "info", 1),
+            ]
+        );
+    }
+
+    #[tokio::test]
+    async fn engine_metrics_replace_their_period_and_expire() {
+        let directory = tempfile::tempdir().unwrap();
+        let store = logs_store(directory.path()).await;
+        store
+            .execute_script(include_str!("../migrations/0011-engine-metrics.sqlite.sql"))
+            .await
+            .unwrap();
+        let minute = |minutes: i64| DateTime::UNIX_EPOCH + chrono::TimeDelta::minutes(minutes);
+        for (minutes, value) in [(1, "a"), (2, "b"), (2, "c"), (3, "d")] {
+            store
+                .put_engine_metrics(minute(minutes), &value)
+                .await
+                .unwrap();
+        }
+
+        let stored: Vec<String> = store.engine_metrics(minute(2)).await.unwrap();
+        assert_eq!(stored, ["c", "d"]);
+        assert_eq!(store.delete_engine_metrics(minute(3)).await.unwrap(), 2);
+        let stored: Vec<String> = store.engine_metrics(minute(0)).await.unwrap();
+        assert_eq!(stored, ["d"]);
     }
 
     #[tokio::test]

@@ -814,7 +814,7 @@ mod tests {
 
         let writer = RecordWriter::turso(path, mvcc, Vec::new(), Vec::new());
         writer
-            .upsert(vec![
+            .upsert(&[
                 Records::Particles(vec![first.clone(), second.clone()]),
                 Records::Messages(vec![message.clone()]),
             ])
@@ -864,11 +864,11 @@ mod tests {
             ..entry.clone()
         };
         writer
-            .upsert(vec![Records::LogEntries(vec![entry])])
+            .upsert(&[Records::LogEntries(vec![entry])])
             .await
             .unwrap();
         writer
-            .upsert(vec![Records::LogEntries(vec![revised.clone()])])
+            .upsert(&[Records::LogEntries(vec![revised.clone()])])
             .await
             .unwrap();
         let records = store.fetch(RecordTable::Logs, None, None).await.unwrap();

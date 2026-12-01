@@ -18,12 +18,16 @@ const ceres = process.env.CERES_BINARY ?? path.resolve(consoleDirectory, '../.ve
 /** The password of every account the tests create. */
 export const password = 'abcdefgh'
 
-/** A workspace on `@device` holding a "Procedures" widget open on `hold`, tall enough to show its
-buttons. */
+/** The console title the fixture project's configuration sets. */
+const defaultTitle = 'End To End'
+
+/** A workspace on `@device` holding a "Procedures" widget open on `hold`, in a row sized to show
+all of it, under it a bar of buttons stored as the "Controls" widget older consoles wrote, under
+that a row of two separate buttons, "Ping" and "Pong", and under that a "Readings" chart. */
 const proceduresWorkspace = {
   layout: [
     {
-      height: 500,
+      height: 'auto',
       widgets: [
         {
           type: 'procedures',
@@ -31,6 +35,43 @@ const proceduresWorkspace = {
           procedureAddress: '@device',
           procedureType: 'action',
           procedureName: 'hold',
+        },
+      ],
+    },
+    {
+      height: 75,
+      widgets: [
+        {
+          type: 'controls',
+          name: 'Controls',
+          buttons: [
+            { label: 'Echo', address: '@device', action: 'echo', locked: true, confirm: false },
+            {
+              label: 'Hold',
+              address: '@device',
+              action: 'hold',
+              arguments: { seconds: 0.1 },
+              locked: true,
+              confirm: false,
+            },
+          ],
+        },
+      ],
+    },
+    {
+      height: 'auto',
+      widgets: [
+        { type: 'button', name: 'Ping', address: '@device', action: 'echo', locked: true },
+        { type: 'button', name: 'Pong', address: '@device', action: 'echo', locked: true },
+      ],
+    },
+    {
+      height: 300,
+      widgets: [
+        {
+          type: 'chart',
+          name: 'Readings',
+          particles: [{ address: '@device', type: 'reading', series: [{ field: 'value' }] }],
         },
       ],
     },
@@ -117,6 +158,12 @@ export class Engine {
   /** Runs a `ceres` command in the project and returns its standard output. */
   ceres(...args: string[]): Promise<string> {
     return command(this.directory, ...args)
+  }
+
+  /** Rewrites the configuration file with `title` as the console title. The engine keeps what
+  it loaded until a reload. */
+  async retitle(title = defaultTitle): Promise<void> {
+    await writeFile(path.join(this.directory, 'ceres.yaml'), configuration(this.port, title))
   }
 
   /** `name` with a fixed-width counter, so no name contains another and a search finds one. */
@@ -261,7 +308,7 @@ function first<T>(output: string): T | null {
   return line == null ? null : (JSON.parse(line) as T)
 }
 
-function configuration(port: number): string {
+function configuration(port: number, title = defaultTitle): string {
   return `database:
   type: sqlite
   path: ./database.sqlite
@@ -272,7 +319,7 @@ server:
     secret: an-adequately-long-end-to-end-signing-secret
     allow-impersonate: true
 console:
-  title: End To End
+  title: ${title}
 components:
   - name: device
     class: device.Device

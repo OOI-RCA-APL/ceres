@@ -14,6 +14,8 @@ spelling of any multi-word key is accepted too.
 | `console` | [`console`](#console) |
 | `database` | [`database` with `type: sqlite`](#database-with-type-sqlite), [`database` with `type: turso`](#database-with-type-turso), [`database` with `type: postgres`](#database-with-type-postgres) |
 | `logging` | [`logging`](#logging) |
+| `scheduling` | [`scheduling`](#scheduling) |
+| `engine` | [`engine`](#engine) |
 | `components` | [`components`](#components) |
 | `tags` | list of string |
 | `access` | `deny` or `view` or `operate` or `manage` |
@@ -178,6 +180,7 @@ Configuration for a SQLite-backed database, the default for local deployments.
 | `engine` | object |  | Extra keyword arguments forwarded to the SQLAlchemy engine factory. Values must be JSON-compatible. Anything richer than that belongs in code rather than in configuration. |
 | `hashing` | object or object |  | Password hashing configuration used for users stored in this database. |
 | `query` | object |  | Optional database-specific connection string query parameters. |
+| `backlog` | [`DatabaseBacklogConfig`](#databasebacklogconfig) |  | How many unwritten records the engine holds while the database refuses writes. |
 
 ### `DatabaseConfigHooks`
 
@@ -188,6 +191,15 @@ SQL statements executed at well-known points in the database lifecycle.
 | `init` | list of string |  | Statements run once when the database is first created. |
 | `connect` | list of string |  | Statements run on every new connection. |
 | `close` | list of string |  | Statements run before a connection is closed. |
+
+### `DatabaseBacklogConfig`
+
+How many unwritten records the engine holds while the database refuses writes.
+
+| Key | Type | Default | Description |
+| --- | --- | --- | --- |
+| `memory` | integer or string |  | Encoded bytes of unwritten records held in memory before the rest spills to files under `.ceres/backlog`, `256MiB` when omitted. |
+| `limit` | integer or string |  | Encoded bytes held in memory when the spill files cannot be written, `2GiB` when omitted. Past it the oldest records drop, debug and info log entries first and alerts last. |
 
 ## `database` with `type: turso`
 
@@ -201,6 +213,7 @@ Configuration for a Turso-backed database, a SQLite-compatible file that allows 
 | `engine` | object |  | Extra keyword arguments forwarded to the SQLAlchemy engine factory. Values must be JSON-compatible. Anything richer than that belongs in code rather than in configuration. |
 | `hashing` | object or object |  | Password hashing configuration used for users stored in this database. |
 | `query` | object |  | Optional database-specific connection string query parameters. |
+| `backlog` | [`DatabaseBacklogConfig`](#databasebacklogconfig) |  | How many unwritten records the engine holds while the database refuses writes. |
 
 ## `database` with `type: postgres`
 
@@ -217,6 +230,7 @@ Configuration for a PostgreSQL-backed database.
 | `engine` | object |  | Extra keyword arguments forwarded to the SQLAlchemy engine factory. Values must be JSON-compatible. Anything richer than that belongs in code rather than in configuration. |
 | `hashing` | object or object |  | Password hashing configuration used for users stored in this database. |
 | `query` | object |  | Optional database-specific connection string query parameters. |
+| `backlog` | [`DatabaseBacklogConfig`](#databasebacklogconfig) |  | How many unwritten records the engine holds while the database refuses writes. |
 
 ## `logging`
 
@@ -230,6 +244,32 @@ Per-component or per-engine logging configuration. `output` and `store` set mini
 | `messages` | boolean or `debug` or `info` or `warning` or `error` or `critical` |  | Whether to log raw connection messages, or the minimum severity to log them at. |
 | `particles` | boolean or `debug` or `info` or `warning` or `error` or `critical` |  | Whether to log parsed particles, or the minimum severity to log them at. |
 | `alerts` | boolean or `debug` or `info` or `warning` or `error` or `critical` |  | Whether to log alerts, or the minimum severity to log them at. |
+
+## `scheduling`
+
+How late a scheduled job, pruner, or exporter run may still start. The engine and every component may set it, and a component inherits what it leaves unset from its container.
+
+| Key | Type | Default | Description |
+| --- | --- | --- | --- |
+| `grace` | number or string |  | How late a scheduled run may start, unset for however late. A later run is skipped, and runs missed together start once. |
+
+## `engine`
+
+Settings for the engine itself rather than its components.
+
+| Key | Type | Default | Description |
+| --- | --- | --- | --- |
+| `metrics` | [`EngineMetricsConfig`](#enginemetricsconfig) |  | How often the engine measures the resources it uses and how long it keeps their metrics. |
+
+### `EngineMetricsConfig`
+
+How often the engine measures the resources it uses and how long it keeps their metrics.
+
+| Key | Type | Default | Description |
+| --- | --- | --- | --- |
+| `every` | number or string |  | How often to measure, `5s` when omitted. The engine page shows the last hour of metrics at this interval. |
+| `stored-every` | number or string |  | How often to store the average and maximum of the metrics measured since the last stored row, `1m` when omitted. |
+| `keep` | number or string |  | How long stored rows stay before the engine deletes them, `24h` when omitted. |
 
 ## `components`
 
@@ -248,6 +288,7 @@ Configuration tree for a single component and any nested child components. A `Co
 | `components` | list of [`ComponentConfig`](#componentconfig) |  | Nested child component configurations. |
 | `name` | string | required | Component name, unique within its parent and used to build the component address. |
 | `logging` | object |  | Per-component logging overrides, falls back to the engine config when omitted. |
+| `scheduling` | object |  | Scheduling options of this component and its children, the container's when omitted. |
 | `access` | `deny` or `view` or `operate` or `manage` |  | Default access level for this component, inherited by children when not overridden. |
 
 ### `ConnectionConfig`
@@ -308,6 +349,7 @@ Configuration for a scheduled job that invokes a component action. A job names t
 | `schedule` | [`CronSchedule`](#cronschedule) or [`IntervalSchedule`](#intervalschedule) or [`OrSchedule`](#orschedule) | required | Schedule controlling when the job runs. |
 | `retries` | integer | `0` | Number of additional attempts if the action raises. |
 | `retry-delay` | string | `'PT5S'` | Delay between retry attempts. |
+| `grace` | string |  | How late a scheduled run may start, the component's `scheduling.grace` when omitted. |
 
 ### `MessagePrunerConfig`
 
@@ -319,6 +361,7 @@ Pruner configuration that periodically deletes matching `Message` records.
 | `prunes` | string | `'message'` |  |
 | `schedule` | [`CronSchedule`](#cronschedule) or [`IntervalSchedule`](#intervalschedule) or [`OrSchedule`](#orschedule) | required |  |
 | `filter` | [`MessageFilter`](#messagefilter) | required |  |
+| `grace` | string |  |  |
 
 ### `ParticlePrunerConfig`
 
@@ -330,6 +373,7 @@ Pruner configuration that periodically deletes matching `Particle` records.
 | `prunes` | string | `'particle'` |  |
 | `schedule` | [`CronSchedule`](#cronschedule) or [`IntervalSchedule`](#intervalschedule) or [`OrSchedule`](#orschedule) | required |  |
 | `filter` | [`ParticleFilter`](#particlefilter) | required |  |
+| `grace` | string |  |  |
 
 ### `AlertPrunerConfig`
 
@@ -341,6 +385,7 @@ Pruner configuration that periodically deletes matching `Alert` records.
 | `prunes` | string | `'alert'` |  |
 | `schedule` | [`CronSchedule`](#cronschedule) or [`IntervalSchedule`](#intervalschedule) or [`OrSchedule`](#orschedule) | required |  |
 | `filter` | [`AlertFilter`](#alertfilter) | required |  |
+| `grace` | string |  |  |
 
 ### `LogEntryPrunerConfig`
 
@@ -352,6 +397,7 @@ Pruner configuration that periodically deletes matching `LogEntry` records.
 | `prunes` | string | `'log-entry'` |  |
 | `schedule` | [`CronSchedule`](#cronschedule) or [`IntervalSchedule`](#intervalschedule) or [`OrSchedule`](#orschedule) | required |  |
 | `filter` | [`LogEntryFilter`](#logentryfilter) | required |  |
+| `grace` | string |  |  |
 
 ### `MessageExporterConfig`
 
@@ -370,6 +416,7 @@ Exporter configuration that writes stored `Message` records to files.
 | `path` | string |  |  |
 | `live` | boolean |  |  |
 | `schedule` | [`CronSchedule`](#cronschedule) or [`IntervalSchedule`](#intervalschedule) or [`OrSchedule`](#orschedule) |  |  |
+| `grace` | string |  |  |
 | `lookback` | integer |  |  |
 
 ### `ParticleExporterConfig`
@@ -389,6 +436,7 @@ Exporter configuration that writes stored `Particle` records to files.
 | `path` | string |  |  |
 | `live` | boolean |  |  |
 | `schedule` | [`CronSchedule`](#cronschedule) or [`IntervalSchedule`](#intervalschedule) or [`OrSchedule`](#orschedule) |  |  |
+| `grace` | string |  |  |
 | `lookback` | integer |  |  |
 | `type` | string |  | Particle class to export, whose data fields become columns. A format whose columns are fixed, such as `csv`, needs it. |
 
@@ -409,6 +457,7 @@ Exporter configuration that writes stored `Alert` records to files.
 | `path` | string |  |  |
 | `live` | boolean |  |  |
 | `schedule` | [`CronSchedule`](#cronschedule) or [`IntervalSchedule`](#intervalschedule) or [`OrSchedule`](#orschedule) |  |  |
+| `grace` | string |  |  |
 | `lookback` | integer |  |  |
 
 ### `LogEntryExporterConfig`
@@ -428,6 +477,7 @@ Exporter configuration that writes stored `LogEntry` records to files.
 | `path` | string |  |  |
 | `live` | boolean |  |  |
 | `schedule` | [`CronSchedule`](#cronschedule) or [`IntervalSchedule`](#intervalschedule) or [`OrSchedule`](#orschedule) |  |  |
+| `grace` | string |  |  |
 | `lookback` | integer |  |  |
 
 ### `ComponentConfig`
@@ -447,6 +497,7 @@ Configuration tree for a single component and any nested child components. A `Co
 | `components` | list of [`ComponentConfig`](#componentconfig) |  | Nested child component configurations. |
 | `name` | string | required | Component name, unique within its parent and used to build the component address. |
 | `logging` | object |  | Per-component logging overrides, falls back to the engine config when omitted. |
+| `scheduling` | object |  | Scheduling options of this component and its children, the container's when omitted. |
 | `access` | `deny` or `view` or `operate` or `manage` |  | Default access level for this component, inherited by children when not overridden. |
 
 ### `MessageFilter`

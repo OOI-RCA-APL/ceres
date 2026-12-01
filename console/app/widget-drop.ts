@@ -3,13 +3,18 @@ import { computed, inject, onScopeDispose, provide, reactive } from 'vue'
 
 import { widgetDropInjectionKey } from '@/symbols'
 import {
+  arrangeAccepts,
+  createButtonBar,
+  type LayoutArrange,
   layoutsWithin,
   planWidgetsInsert,
   planWidgetsMove,
   resolveWidths,
+  type WidgetGroupSide,
   widgetWidthSubdivisions,
   type WidgetPlacement,
   type WidgetRow,
+  type Widget,
   type WorkspaceContext,
 } from '@/workspace'
 
@@ -21,6 +26,11 @@ inside its edge, rather than on what the widget shows or on a widget nested in i
 export function isOnWidgetFrame(event: MouseEvent, card: Element): boolean {
   const target = event.target
   if (!(target instanceof Element) || target.closest('[data-widget-id]') !== card) {
+    return false
+  }
+
+  // A bare widget is all content, its own press starting any drag.
+  if (card.hasAttribute('data-widget-bare')) {
     return false
   }
 
@@ -44,7 +54,8 @@ width drops in beside that widget, and the middle third is the one place with no
 where a widget is let go of to leave the layout as it was.
 
 A target is drawn as a line first and only opens the layout once it has been held so a pointer
-travelling across the workspace says where it is without rearranging everything it passes.
+travelling across the workspace says where it is without rearranging everything it passes. A flex
+layout opens at once instead, and bare widgets in hand are drawn under the pointer as themselves.
 
 A workspace has more than one layout to aim at since every carousel slide on screen is arranged
 the same way the workspace is. Each one on screen registers itself, and the pointer is answered for
@@ -299,7 +310,13 @@ function samePlacement(one: WidgetPlacement | null, other: WidgetPlacement | nul
     return one === other
   }
 
-  return one.layout === other.layout && one.row === other.row && one.column === other.column
+  return (
+    one.layout === other.layout &&
+    one.row === other.row &&
+    one.column === other.column &&
+    one.group?.target === other.group?.target &&
+    one.group?.side === other.group?.side
+  )
 }
 
 function resolveTarget(bounds: RowBounds[], width: number, x: number, y: number): Target | null {
@@ -343,10 +360,228 @@ function resolveTarget(bounds: RowBounds[], width: number, x: number, y: number)
   return { row: bounds.length, column: null }
 }
 
+/** Where a widget of a flex layout stands, relative to the box the layout is laid out in. */
+type ItemBounds = { left: number; right: number; top: number; bottom: number }
+
+/** The widgets of a flex layout, in layout order. Only its own, as `measure` reads rows. */
+function measureItems(element: HTMLElement): ItemBounds[] {
+  const origin = element.getBoundingClientRect()
+
+  return [...element.querySelectorAll('[data-widget]')]
+    .filter((widget) => widget.closest('[data-layout]') === element)
+    .map((widget) => {
+      const cell = widget.getBoundingClientRect()
+
+      return {
+        left: cell.left - origin.left,
+        right: cell.right - origin.left,
+        top: cell.top - origin.top,
+        bottom: cell.bottom - origin.top,
+      }
+    })
+}
+
+/** The items a flex layout keeps once the held widgets leave its one row. Positions stay as
+measured, since the rest only close up and a drop aims between neighbors either way. */
+function itemsWithoutHeld(items: ItemBounds[], rows: WidgetRow[], held: Set<string>): ItemBounds[] {
+  const widgets = rows[0]?.widgets ?? []
+  return items.filter((_, index) => {
+    const widget = widgets[index]
+    return widget == null || !held.has(widget.id)
+  })
+}
+
+/** The wrapped lines of a flex layout, as runs of item indices. A line starts wherever an item
+stands left of the one before it. */
+function linesOf(items: ItemBounds[]): number[][] {
+  const lines: number[][] = []
+  for (const [index, item] of items.entries()) {
+    const previous = items[index - 1]
+    const line = lines[lines.length - 1]
+    if (line == null || previous == null || item.left <= previous.left) {
+      lines.push([index])
+    } else {
+      line.push(index)
+    }
+  }
+
+  return lines
+}
+
+/** How far a point lies above or below a run of items, zero inside it. */
+function distanceToLine(items: ItemBounds[], line: number[], y: number): number {
+  const top = Math.min(...line.map((index) => (items[index] as ItemBounds).top))
+  const bottom = Math.max(...line.map((index) => (items[index] as ItemBounds).bottom))
+
+  return Math.max(top - y, y - bottom, 0)
+}
+
+/** Where a point drops into a flex layout: before the first item on its line whose middle it is
+left of, or after the line's last item. */
+function resolveFlexTarget(
+  items: ItemBounds[],
+  width: number,
+  x: number,
+  y: number,
+): Target | null {
+  const lines = linesOf(items)
+  if (lines.length === 0) {
+    return { row: 0, column: null }
+  }
+
+  const top = Math.min(...items.map((item) => item.top))
+  const bottom = Math.max(...items.map((item) => item.bottom))
+  if (x < -edgeMargin || x > width + edgeMargin) {
+    return null
+  }
+  if (y < top - outerReach || y > bottom + outerReach) {
+    return null
+  }
+
+  const line = lines.reduce((nearest, candidate) =>
+    distanceToLine(items, candidate, y) < distanceToLine(items, nearest, y) ? candidate : nearest,
+  )
+  const before = line.find((index) => {
+    const item = items[index] as ItemBounds
+    return x < (item.left + item.right) / 2
+  })
+
+  return { row: 0, column: before ?? (line[line.length - 1] as number) + 1 }
+}
+
+/** The line between two items of a flex layout, or beside the one item a placement borders. An
+index that ends one line and starts the next is drawn at the end of the first. */
+function flexMarkerOf(items: ItemBounds[], placement: WidgetPlacement): DropMarker | null {
+  const column = placement.column ?? 0
+  const before = items[column - 1] ?? null
+  const after = items[column] ?? null
+  const sameLine = before != null && after != null && after.left > before.left
+
+  let x: number
+  let edges: ItemBounds
+  if (sameLine) {
+    x = (before.right + after.left) / 2
+    edges = {
+      left: x,
+      right: x,
+      top: Math.min(before.top, after.top),
+      bottom: Math.max(before.bottom, after.bottom),
+    }
+  } else if (before != null) {
+    x = before.right + markerThickness
+    edges = before
+  } else if (after != null) {
+    x = after.left - markerThickness
+    edges = after
+  } else {
+    return null
+  }
+
+  return {
+    layout: placement.layout,
+    left: x - markerThickness / 2,
+    top: edges.top,
+    width: markerThickness,
+    height: edges.bottom - edges.top,
+  }
+}
+
+/** A layout as a drag measured it: rows with their widgets, or a flex layout's items. */
+type LayoutGeometry =
+  { arrange: 'rows'; rows: RowBounds[] } | { arrange: 'flex'; items: ItemBounds[] }
+
+/** How far above and below a widget a group with it still forms, a bar of buttons being short. */
+const groupReach = 8
+
+/** How far to either side of a widget a group with it still forms, about a button's width. */
+const groupBesideReach = 48
+
+/** Which side of `bounds` a point at `x` is on. */
+function sideOf(bounds: DOMRect, x: number): WidgetGroupSide {
+  return x < bounds.left + bounds.width / 2 ? 'before' : 'after'
+}
+
+/** Whether the client point `x`, `y` is on `bounds`, or above or below it within `groupReach`. */
+function isOn(bounds: DOMRect, x: number, y: number): boolean {
+  return (
+    x >= bounds.left &&
+    x <= bounds.right &&
+    y >= bounds.top - groupReach &&
+    y <= bounds.bottom + groupReach
+  )
+}
+
+/** Whether a point is beside the widget a cell shows at `bounds`: level with it, or above or below
+it within `groupReach`, and no further to either side than `groupBesideReach`. The rest of the
+cell still places widgets in rows, which keeps a drop back into the room a carried widget left
+from grouping it with a neighbor that slid over. */
+function isBeside(cell: DOMRect, bounds: DOMRect, x: number, y: number): boolean {
+  return (
+    x >= Math.max(cell.left, bounds.left - groupBesideReach) &&
+    x <= Math.min(cell.right, bounds.right + groupBesideReach) &&
+    y >= Math.max(cell.top, bounds.top - groupReach) &&
+    y <= Math.min(cell.bottom, bounds.bottom + groupReach)
+  )
+}
+
+/** What a bare widget card shows, the part a pointer has to be level with to group with it. */
+function shownBy(card: Element | null): Element | null {
+  return card?.firstElementChild ?? null
+}
+
+/** Bare widgets in hand, drawn under the pointer as themselves.
+
+`copies` are static copies of what each widget showed, the pressed one first, taken out of the
+accessibility tree and stripped of IDs so the page keeps one of each. `grab` is where the press
+landed on the pressed widget, so the copy stays held at the point it was picked up by.
+*/
+export type WidgetLift = {
+  copies: HTMLElement[]
+  grab: { x: number; y: number }
+}
+
+/** A static copy of `element`, without the IDs and widget markers a drag or a label would find. */
+function liftedCopy(element: Element): HTMLElement {
+  const copy = element.cloneNode(true) as HTMLElement
+  for (const node of [copy, ...copy.querySelectorAll('*')]) {
+    node.removeAttribute('id')
+    node.removeAttribute('for')
+    node.removeAttribute('data-widget-id')
+  }
+
+  return copy
+}
+
+function targetIn(geometry: LayoutGeometry, width: number, x: number, y: number): Target | null {
+  return geometry.arrange === 'rows'
+    ? resolveTarget(geometry.rows, width, x, y)
+    : resolveFlexTarget(geometry.items, width, x, y)
+}
+
+function markerIn(
+  geometry: LayoutGeometry,
+  width: number,
+  placement: WidgetPlacement,
+): DropMarker | null {
+  return geometry.arrange === 'rows'
+    ? markerOf(geometry.rows, width, placement)
+    : flexMarkerOf(geometry.items, placement)
+}
+
+/** The placement at the end of a layout, for a drop onto something standing for all of it. */
+function endOf(geometry: LayoutGeometry): Target {
+  if (geometry.arrange === 'rows') {
+    return { row: geometry.rows.length, column: null }
+  }
+
+  return { row: 0, column: geometry.items.length === 0 ? null : geometry.items.length }
+}
+
 /** A layout on screen, which a drag may aim at for as long as it stays there. */
 export type LayoutRegistration = {
   id: string
   rows: () => WidgetRow[]
+  arrange: () => LayoutArrange
   element: () => HTMLElement | null
 }
 
@@ -354,7 +589,7 @@ export type LayoutRegistration = {
 type MeasuredLayout = {
   id: string
   element: HTMLElement
-  bounds: RowBounds[]
+  geometry: LayoutGeometry
   width: number
 
   /** How deep in the page it sits so the innermost layout under the pointer wins. */
@@ -390,15 +625,25 @@ function createWidgetDrop(workspace: WorkspaceContext) {
   const shown = new Map<string, number>()
   let origin: { x: number; y: number } | null = null
   let begun = false
+  /** A press on a picked-out bare widget defers letting go of the selection to its release. */
+  let clearOnRelease = false
 
   let active = $ref(false)
   let placement = $ref<WidgetPlacement | null>(null)
+  let lift = $shallowRef<WidgetLift | null>(null)
+
+  /** How large each lifted widget stood, by widget ID, for the room left open where it lands. */
+  const liftedSizes = new Map<string, { width: number; height: number }>()
 
   // Whether the layout has opened for the placement, which every target earns the same way, by
   // being held rather than only passed over.
   let opened = $ref(false)
   let marker = $ref<DropMarker | null>(null)
   let dwell: ReturnType<typeof setTimeout> | null = null
+
+  /** The section a drop onto a bare widget would build, made once per drag so the preview keeps
+  one identity while the pointer moves from one side of the widget to the other. */
+  let groupHolder: Widget | null = null
 
   /** Put a layout on screen up as a target, until whatever drew it goes away. */
   function register(registration: LayoutRegistration) {
@@ -420,7 +665,18 @@ function createWidgetDrop(workspace: WorkspaceContext) {
 
     opened = chosen == null
     const layout = chosen == null ? null : measured.find((entry) => entry.id === chosen.layout)
-    marker = layout == null || chosen == null ? null : markerOf(layout.bounds, layout.width, chosen)
+
+    // A flex layout opens at once, its widgets making room the way tabs do, since a bar of
+    // widgets sized by their contents moves little and a line between them reads as a gap. A
+    // group opens at once too, being drawn only while the pointer stays on the widget.
+    if (layout?.geometry.arrange === 'flex' || chosen?.group != null) {
+      opened = true
+    }
+
+    marker =
+      opened || layout == null || chosen == null
+        ? null
+        : markerIn(layout.geometry, layout.width, chosen)
 
     if (!opened) {
       dwell = setTimeout(() => {
@@ -482,6 +738,107 @@ function createWidgetDrop(workspace: WorkspaceContext) {
     placement = null
     opened = false
     marker = null
+    lift = null
+    groupHolder = null
+    liftedSizes.clear()
+  }
+
+  /** A drop onto a bare widget in the rows layout `layout`, grouping it with the bare widgets in
+  hand, or null when the pointer is on no such widget.
+
+  Read from the page rather than from measurements, since a row closes up behind a widget carried
+  out of it and a group preview moves its widget aside to open room. A group already drawn holds
+  the pointer anywhere on its section, the side following the widget's current place.
+  */
+  function groupAt(layout: MeasuredLayout, x: number, y: number): WidgetPlacement | null {
+    const drag = workspace.drag
+    if (
+      drag == null ||
+      drag.drop != null ||
+      layout.geometry.arrange !== 'rows' ||
+      !arrangeAccepts('flex', drag.widgets)
+    ) {
+      return null
+    }
+
+    const current = placement?.layout === layout.id ? placement : null
+    const currentGroup = current?.group
+    if (current != null && currentGroup != null) {
+      const holder = document.querySelector(`[data-widget-id="${currentGroup.holder.id}"]`)
+      const target = shownBy(
+        holder?.querySelector(`[data-widget-id="${currentGroup.target}"]`) ?? null,
+      )
+      if (holder != null && target != null && isOn(holder.getBoundingClientRect(), x, y)) {
+        return {
+          ...current,
+          group: { ...currentGroup, side: sideOf(target.getBoundingClientRect(), x) },
+        }
+      }
+    }
+
+    // The cell the pointer is in, so the room beside a bare widget groups with it as well as the
+    // widget itself, the widget standing narrower than its cell.
+    const cell = document.elementFromPoint(x, y)?.closest('[data-widget]') ?? null
+    const card = cell?.querySelector('[data-widget-bare][data-widget-id]') ?? null
+    const id = card?.getAttribute('data-widget-id') ?? null
+    const shown = shownBy(card)
+    if (
+      cell == null ||
+      card == null ||
+      id == null ||
+      shown == null ||
+      card.closest('[data-widget]') !== cell ||
+      cell.closest('[data-layout]') !== layout.element ||
+      drag.widgets.some((widget) => widget.id === id)
+    ) {
+      return null
+    }
+
+    const bounds = shown.getBoundingClientRect()
+    if (!isBeside(cell.getBoundingClientRect(), bounds, x, y)) {
+      return null
+    }
+
+    groupHolder ??= createButtonBar([])
+    return {
+      layout: layout.id,
+      row: 0,
+      column: null,
+      group: { target: id, side: sideOf(bounds, x), holder: groupHolder },
+    }
+  }
+
+  /** Lift the widgets in hand when every one is bare, keeping a copy of each and its size. */
+  function takeLift() {
+    const drag = workspace.drag
+    if (drag == null || drag.drop != null || origin == null) {
+      return
+    }
+
+    // The pressed widget first, so its copy is the one held under the pointer.
+    const ordered = [drag.widget, ...drag.widgets.filter((widget) => widget !== drag.widget)]
+    const cards = ordered.map((widget) =>
+      document.querySelector(`[data-widget-bare][data-widget-id="${widget.id}"]`),
+    )
+    const shown = cards.map((card) => card?.firstElementChild ?? null)
+    if (shown.some((element) => element == null)) {
+      return
+    }
+
+    const elements = shown as Element[]
+    for (const [index, element] of elements.entries()) {
+      const bounds = element.getBoundingClientRect()
+      liftedSizes.set((ordered[index] as Widget).id, {
+        width: bounds.width,
+        height: bounds.height,
+      })
+    }
+
+    const pressed = (elements[0] as Element).getBoundingClientRect()
+    lift = {
+      copies: elements.map(liftedCopy),
+      grab: { x: origin.x - pressed.left, y: origin.y - pressed.top },
+    }
   }
 
   function begin(): boolean {
@@ -492,6 +849,7 @@ function createWidgetDrop(workspace: WorkspaceContext) {
       return false
     }
 
+    takeLift()
     active = true
 
     return true
@@ -543,11 +901,16 @@ function createWidgetDrop(workspace: WorkspaceContext) {
         }
       }
 
+      const geometry: LayoutGeometry =
+        registration.arrange() === 'flex'
+          ? { arrange: 'flex', items: itemsWithoutHeld(measureItems(element), rows, held) }
+          : { arrange: 'rows', rows: holds ? withoutHeld(drawn, rows, held) : drawn }
+
       return [
         {
           id: registration.id,
           element,
-          bounds: holds ? withoutHeld(drawn, rows, held) : drawn,
+          geometry,
           width: element.clientWidth,
           depth: depthOf(element),
         },
@@ -577,7 +940,7 @@ function createWidgetDrop(workspace: WorkspaceContext) {
           drag.widgets.map((widget) => widget.id),
           placement,
         )
-      } else if (!active) {
+      } else if (!active && drag.quiet !== true) {
         // A press that never travelled is a plain click, which narrows what is picked out to the
         // widget under it rather than leaving the rest of a selection standing. Named with the
         // layout it was pressed in, or picking one out inside a carousel slide would be read as
@@ -588,6 +951,11 @@ function createWidgetDrop(workspace: WorkspaceContext) {
       workspace.drag = null
     }
 
+    if (clearOnRelease && !active) {
+      workspace.clearSelection()
+    }
+
+    clearOnRelease = false
     reset()
   }
 
@@ -618,7 +986,14 @@ function createWidgetDrop(workspace: WorkspaceContext) {
       (card == null || !isOnWidgetFrame(event, card)) &&
       target?.closest('[data-dismissable-layer], [role="dialog"]') == null
     ) {
-      workspace.clearSelection()
+      // A press on a picked-out bare widget may start dragging the whole selection, so it lets go
+      // only once the press ends as a click.
+      const id = card?.hasAttribute('data-widget-bare') ? card.getAttribute('data-widget-id') : null
+      if (id != null && workspace.isSelected(id)) {
+        clearOnRelease = true
+      } else {
+        workspace.clearSelection()
+      }
     }
   })
 
@@ -645,7 +1020,9 @@ function createWidgetDrop(workspace: WorkspaceContext) {
     // computed from boxes. A slide taller than its carousel has a box reaching over unrelated
     // workspace rows, and only the page knows where it was really clipped.
     const claim = claimant(event.clientX, event.clientY)
-    if (claim == null) {
+
+    // A flex layout takes only widgets sized by their contents, so it offers nothing to the rest.
+    if (claim == null || !arrangeAccepts(claim.layout.geometry.arrange, workspace.drag.widgets)) {
       // Nothing under the pointer takes a drop so nothing is offered and whatever was drawn for
       // the last place goes away rather than standing there being wrong.
       if (dwell != null) {
@@ -664,9 +1041,20 @@ function createWidgetDrop(workspace: WorkspaceContext) {
     // A layout picked out whole takes the widget at the end of it, that being the only answer a
     // thing standing for a layout can give.
     if (claim.entire) {
-      const ending = { layout: inside.id, row: inside.bounds.length, column: null }
+      const ending = { layout: inside.id, ...endOf(inside.geometry) }
       if (!samePlacement(ending, placement)) {
         hold(ending)
+      }
+
+      return
+    }
+
+    // A bare widget dropped onto another bare widget groups the two, which takes precedence over
+    // the row placements around it.
+    const grouped = groupAt(inside, event.clientX, event.clientY)
+    if (grouped != null) {
+      if (!samePlacement(grouped, placement)) {
+        hold(grouped)
       }
 
       return
@@ -675,8 +1063,8 @@ function createWidgetDrop(workspace: WorkspaceContext) {
     // The box is read again each time so a page that scrolls under the pointer still places it
     // against the same measurements.
     const box = inside.element.getBoundingClientRect()
-    const target = resolveTarget(
-      inside.bounds,
+    const target = targetIn(
+      inside.geometry,
       inside.width,
       event.clientX - box.left,
       event.clientY - box.top,
@@ -745,6 +1133,17 @@ function createWidgetDrop(workspace: WorkspaceContext) {
 
     /** The line saying where the widget lands, until the layout opens for it. Layout-relative. */
     marker: computed(() => marker),
+
+    /** The bare widgets in hand, drawn under the pointer as themselves, or null for any other. */
+    lift: computed(() => lift),
+
+    /** How large the lifted widget with `widgetId` stood, for the room left where it lands. */
+    liftedSize: (widgetId: string) => liftedSizes.get(widgetId) ?? null,
+
+    /** How tall the row with `rowId` stood when the drag began, if it was on screen. A row sized
+    to its contents is held there for the drag, or it would shrink as widgets leave it and every
+    drop target measured below it would drift. */
+    shownHeight: (rowId: string) => shown.get(rowId) ?? null,
   })
 }
 

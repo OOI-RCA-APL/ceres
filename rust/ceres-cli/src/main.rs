@@ -20,7 +20,7 @@ use std::process::ExitCode;
 
 use clap::FromArgMatches;
 
-use crate::cli::{Cli, Command, ConsoleCommand, ServiceCommand};
+use crate::cli::{Cli, Command, ConsoleCommand, EngineCommand, ServiceCommand};
 use crate::client::Client;
 use crate::commands::engine::Operation;
 use crate::error::Result;
@@ -277,9 +277,24 @@ fn run(cli: Cli, arguments: Vec<OsString>, output: &Output) -> Result<()> {
             }
         },
 
-        Command::Reload => {
+        Command::Reload(args) => {
             let project = Project::discover(config)?;
-            commands::engine::reload(&project)
+            commands::reload::reload(&project, output, &args)
+        }
+
+        Command::Engine(args) => {
+            let project = Project::discover(config)?;
+            let client = Client::connect(&project)?;
+            match args.command {
+                None => commands::engine::show(output, &client, args.format),
+                Some(EngineCommand::Metrics(metrics)) => commands::engine::metrics(
+                    output,
+                    &client,
+                    metrics.after.as_deref(),
+                    metrics.before.as_deref(),
+                    args.format,
+                ),
+            }
         }
 
         Command::Status(args) => {

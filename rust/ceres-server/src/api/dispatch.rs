@@ -67,7 +67,6 @@ macro_rules! host_routes {
             $(, params($($field:ident => $host:literal: $kind:ident),+))?
             $(, body: $body:literal)?
             $(, status: $status:literal)?
-            $(, scrub: $scrub:literal)?
         ;
     )*) => {
         $(path_struct!($(#[doc = $doc])* $name, $path, [$($($field),+)?]);)*
@@ -99,7 +98,6 @@ macro_rules! host_routes {
                         parameters: vec![$($(($host, path.$field, Kind::$kind)),+)?],
                         body: (false $(|| $body)?).then_some(bytes),
                         status: 200 $(- 200 + $status)?,
-                        scrub: false $(|| $scrub)?,
                     }
                     .respond(&state, &headers, query)
                     .await
@@ -112,8 +110,14 @@ macro_rules! host_routes {
 }
 
 host_routes! {
-    /// Reload the engine's configuration, which returns it and so scrubs it.
-    ReloadEngine: typed_post "/api/reload" => Gate::Admin, "engine.reload", scrub: true;
+    /// Answer the engine's current state, such as its write backlog.
+    EngineMember: typed_get "/api/engine" => Gate::Admin, "engine.get";
+    /// Answer the engine's metrics between `after` and `before`, each measurement of the
+    /// last hour and one stored summary per period before it.
+    EngineMetrics: typed_get "/api/engine/metrics" => Gate::Admin, "engine.metrics";
+    /// Reload the engine's configuration and answer the changes, or with `dry_run` only plan
+    /// them.
+    ReloadEngine: typed_post "/api/reload" => Gate::Admin, "engine.reload", body: true;
     /// Start matching components.
     StartComponents: typed_post "/api/start" => Gate::Authenticated, "engine.start", body: true;
     /// Stop matching components.
@@ -270,6 +274,10 @@ host_routes! {
     /// List one component's scheduled jobs.
     ComponentsJobs: typed_get "/api/components/{id}/jobs" => Gate::Authenticated,
         "components.jobs", params(id => "address": Raw);
+    /// Answer what one component's connections received and what it ran between `after` and
+    /// `before`, per measurement for the last hour and per stored period before it.
+    ComponentsMetrics: typed_get "/api/components/{id}/metrics" => Gate::Authenticated,
+        "components.metrics", params(id => "address": Raw);
     /// List one component's exporters.
     ExportersCollection: typed_get "/api/components/{id}/exporters" => Gate::Authenticated,
         "exporters.list", params(id => "address": Raw);
@@ -346,8 +354,6 @@ pub(crate) struct Dispatch {
     body: Option<Bytes>,
     /// The success status, 201 on the routes that create.
     status: u16,
-    /// Whether the payload drops credential fields before serving.
-    scrub: bool,
 }
 
 impl Dispatch {
@@ -377,7 +383,6 @@ impl Dispatch {
                 .collect(),
             body: None,
             status: 200,
-            scrub: false,
         }
     }
 
@@ -389,28 +394,15 @@ impl Dispatch {
         query: Option<String>,
     ) -> Result<Response, ApiError> {
         let Self {
-            status,
-            scrub,
-            operation,
-            ..
+            status, operation, ..
         } = self;
         match self.answer(state, headers, query).await? {
-            Answer::Payload(payload) => {
-                // An operation answering with configuration drops its credentials
-                // because reading the configuration is not permission to take the
-                // signing secret.
-                let payload = if scrub {
-                    crate::scrub::scrub_json(&payload)
-                } else {
-                    payload
-                };
-                Ok((
-                    StatusCode::from_u16(status).unwrap_or(StatusCode::OK),
-                    [(header::CONTENT_TYPE, "application/json")],
-                    payload,
-                )
-                    .into_response())
-            }
+            Answer::Payload(payload) => Ok((
+                StatusCode::from_u16(status).unwrap_or(StatusCode::OK),
+                [(header::CONTENT_TYPE, "application/json")],
+                payload,
+            )
+                .into_response()),
             // A described response carries the status the output declared so a route's
             // own created-status override does not apply to it.
             Answer::Served(served) => Ok(served.serve(&state.host).await),

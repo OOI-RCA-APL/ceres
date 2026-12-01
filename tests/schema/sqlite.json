@@ -49,6 +49,28 @@
     ],
     "statement": "CREATE TABLE alerts ( id CHAR(32) NOT NULL, address TEXT NOT NULL, timestamp TIMESTAMP DEFAULT CURRENT_TIMESTAMP NOT NULL, level VARCHAR NOT NULL, type TEXT NOT NULL, data JSON DEFAULT '{}' NOT NULL, CONSTRAINT pk_alerts PRIMARY KEY (id), CONSTRAINT ck_alerts__level CHECK (level IN ('debug', 'info', 'warning', 'error', 'critical')) )"
   },
+  "engine_metrics": {
+    "columns": [
+      {
+        "default": null,
+        "name": "timestamp",
+        "nullable": false,
+        "type": "TIMESTAMP"
+      },
+      {
+        "default": null,
+        "name": "metrics",
+        "nullable": false,
+        "type": "TEXT"
+      }
+    ],
+    "foreign_keys": [],
+    "indexes": [],
+    "primary_key": [
+      "timestamp"
+    ],
+    "statement": "CREATE TABLE engine_metrics ( timestamp TIMESTAMP NOT NULL, metrics TEXT NOT NULL, CONSTRAINT pk_engine_metrics PRIMARY KEY (timestamp) )"
+  },
   "group_memberships": {
     "columns": [
       {

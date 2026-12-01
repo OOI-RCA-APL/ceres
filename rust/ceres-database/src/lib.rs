@@ -9,6 +9,7 @@
 //! of them.
 
 mod backend;
+mod backlog;
 mod binder;
 mod credentials;
 pub mod describe;
@@ -25,6 +26,10 @@ mod turso;
 mod writer;
 
 pub use backend::Writing;
+pub use backlog::{
+    Backlog, BacklogClass, BacklogHead, BacklogLimits, BacklogPlace, BacklogPush, BacklogStatus,
+    CHUNK_RECORDS,
+};
 pub use ceres_entities::OperationKind;
 pub use credentials::{
     Argon2Params, Credentials, Hashing, SPECIAL_USE_DOMAINS, normalize_email, verify_argon2,
@@ -39,5 +44,5 @@ pub use load::{Conflict, LoadFormat, batches, build, build_entity, entity_batche
 pub use records::RecordTable;
 pub use sea_query::Value as BindValue;
 pub use set::insert_compiled;
-pub use store::{Error, GateUser, Parameter, RecordStore};
+pub use store::{Error, GateUser, Parameter, RecordStore, TableSize};
 pub use writer::RecordWriter;

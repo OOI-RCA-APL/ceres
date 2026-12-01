@@ -1,12 +1,12 @@
 from __future__ import annotations
 
 from asyncio import CancelledError
-from datetime import UTC, datetime
-from functools import lru_cache
 from threading import Lock
+from time import perf_counter
 from typing import TYPE_CHECKING
 
 from ceres.__internal__.manager import BaseComponentManager
+from ceres.__internal__.scheduling import add_schedule, create_scheduler
 from ceres.concurrency import sleep
 from ceres.error import trace
 from ceres.event import (
@@ -22,37 +22,16 @@ from ceres.event import (
 )
 
 if TYPE_CHECKING:
+    from datetime import datetime
+
     from apscheduler.job import Job as InternalJob
-    from apscheduler.schedulers.base import BaseScheduler
 
     from ceres.__internal__.protocols import ComponentSource
     from ceres.config import JobConfig
-    from ceres.schedule import Trigger
 
 __all__ = [
     "JobManager",
 ]
-
-
-@lru_cache(maxsize=1)
-def _get_trigger_adapter_class():
-    from apscheduler.job import BaseTrigger
-
-    class TriggerAdapter(BaseTrigger):
-        __slots__ = ("_inner",)
-
-        def __init__(self, inner: Trigger) -> None:
-            super().__init__()
-            self._inner = inner
-
-        def get_next_fire_time(  # type: ignore
-            self,
-            previous_fire_time: datetime | None,
-            now: datetime,
-        ) -> datetime | None:
-            return self._inner.get_next_fire_time(previous_fire_time, now)
-
-    return TriggerAdapter
 
 
 class JobManager(BaseComponentManager):
@@ -71,15 +50,9 @@ class JobManager(BaseComponentManager):
 
     def __init__(self, source: ComponentSource, /) -> None:
         super().__init__(source)
-        self._scheduler = self._create_scheduler()
+        self._scheduler = create_scheduler()
         self._jobs: dict[str, JobConfig] = {}
         self._lock = Lock()
-
-    @classmethod
-    def _create_scheduler(cls) -> BaseScheduler:
-        from apscheduler.schedulers.asyncio import AsyncIOScheduler
-
-        return AsyncIOScheduler(timezone=UTC)
 
     @property
     def count(self) -> int:
@@ -98,7 +71,7 @@ class JobManager(BaseComponentManager):
 
             with self._lock:
                 self._scheduler.remove_all_jobs()
-                self._scheduler = self._create_scheduler()
+                self._scheduler = create_scheduler()
 
     def add(self, job: JobConfig) -> None:
         """Register a job to be executed according to its defined schedule.
@@ -180,35 +153,36 @@ class JobManager(BaseComponentManager):
                 self._scheduler.remove_job(job.id)
 
     def _sync_jobs(self) -> None:
+        grace = self.__node__.get_resolved_grace()
         for name, job in self._jobs.items():
-            internal: InternalJob | None = self._scheduler.get_job(name)
-            if internal is not None:
-                continue
-
-            TriggerAdapter = _get_trigger_adapter_class()
-            trigger = job.schedule.create_trigger()
-            internal = self._scheduler.add_job(
-                self._run_job,
-                args=[job],
-                trigger=TriggerAdapter(trigger),
-                name=name,
-                id=name,
-            )
+            if self._scheduler.get_job(name) is None:
+                add_schedule(
+                    self._scheduler,
+                    name,
+                    job.schedule,
+                    self._run_job,
+                    [job],
+                    job.grace if job.grace is not None else grace,
+                )
 
     async def _run_job(self, job: JobConfig) -> None:
         self.__system__.events.emit(JobStartedEvent, job=job.name)
         retry = 0
+        started = perf_counter()
+        failed = False
 
         try:
             while True:
                 try:
                     await self.__system__.call(job.action, job.arguments)
                     self.__system__.events.emit(JobCompletedEvent, job=job.name)
+                    failed = False
                     break
                 except CancelledError:
                     self.__system__.events.emit(JobCancelledEvent, job=job.name)
                     raise
                 except Exception as exception:
+                    failed = True
                     self.__system__.events.emit(
                         JobExceptionEvent,
                         job=job.name,
@@ -223,5 +197,10 @@ class JobManager(BaseComponentManager):
                     retry += 1
                     await sleep(job.retry_delay)
                     self.__system__.events.emit(JobRetryEvent, job=job.name)
+        except CancelledError:
+            # A cancelled run ends with the engine or the job, so it counts as no run.
+            raise
+        else:
+            self.__system__.metrics.job_ran(job.name, perf_counter() - started, failed)
         finally:
             self.__system__.events.emit(JobEndedEvent, job=job.name)

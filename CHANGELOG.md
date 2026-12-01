@@ -15,16 +15,119 @@ written, and the release workflow refuses a version that has no entry here.
   cancellation emits `ProcedureCancelledEvent`. Cancellation does not undo completed side
   effects or interrupt synchronous work. Clients must keep the connection open until the call
   returns to avoid requesting cancellation.
+- Workspaces store each button as a widget of its own, and a "Controls" widget loads as a section
+  laying its buttons out as flex. A console older than this release drops the widgets of a flex
+  page when it saves the workspace, so reload consoles left open across the upgrade before
+  editing.
+- `POST /api/reload` takes `{dry_run, fingerprint}` and answers the changes it planned or made,
+  with their failures, rather than the scrubbed configuration. A `fingerprint` other than the
+  configuration file's current SHA-256 is refused with `reload-config-changed-error` (409).
+- `ceres reload` exits with a nonzero status when a component, the database or the server fails
+  to come back after the reload.
+- `Node.flush`, and so `Engine.flush`, no longer raises when the database refuses the write. The
+  engine holds the records in its write backlog and writes them once the database takes writes
+  again.
 
 **Engine**
 
+- `Engine.reload` takes `dry_run` and `fingerprint` and returns a `ReloadPlan` listing each
+  change to settings, the database, the server and every component, with any failure.
 - `ceres` and `ceres.concurrency` export `CancelledError`, so a component can catch its own
   cancellation without importing `asyncio`.
 - Logging in to a disabled account is refused with `not-permitted-error`, rather than issuing a
   token every later request refuses.
+- A scheduled job, pruner or exporter run that starts late still runs, once, where it used to be
+  skipped when over a second late. `grace` on the item, or `scheduling.grace` on the engine or a
+  component and inherited by its children, sets how late a run may start.
+- Records the database refuses wait in a write backlog rather than growing memory without limit.
+  It retries the oldest records first with backoff, spills to `.ceres/backlog` past
+  `database.backlog.memory` (256 MiB), writes what spilled after a restart, and past
+  `database.backlog.limit` (2 GiB) drops the oldest debug and info log entries first and alerts
+  last. `GET /api/engine` answers its size to administrators.
+- The engine measures its own CPU and memory, the machine's, a local PostgreSQL server's, the
+  disks it uses and the database's size every `engine.metrics.every` (5 s), keeps the last hour
+  in memory, and stores each minute's average and maximum in the new `engine_metrics` table for
+  `engine.metrics.keep` (24 h). On PostgreSQL it also measures each table. `GET /api/engine`
+  answers the newest measurement with the version and start time, and `GET /api/engine/metrics`
+  the history, both to administrators.
+- Each record table's count route takes `every=hour|day|month` and answers counts per calendar
+  bucket in UTC, log entries per level.
+- The engine counts per component what each connection received (bytes, messages, reconnects,
+  last message) and each routine, job and procedure call it ran (runs, failures, durations), and
+  stores the counts with its own metrics. `GET /api/components/{address}/metrics` answers them to
+  anyone with access to the component. A lost connection's event names its connection.
+
+**CLI**
+
+- `ceres status` shows the write backlog while it holds records or has dropped any.
+- `ceres reload` prints each change it made as a table and its failures, and `--dry-run` lists
+  the changes a reload would make without making them.
+- `ceres engine` shows the engine's version, resources, disks, database and write backlog, and
+  `ceres engine metrics` their history, both with `-f json`.
+- Each record table's `count` takes `--every hour|day|month` to count per calendar bucket.
 
 **Web Console**
 
+- "Reload Configuration" previews the changes before applying them, then shows what changed and
+  what failed. A file changed after the preview is refused and previewed again.
+- A console tab left open across an engine upgrade shows "Ceres Updated" and asks to reload, and
+  saves no workspace draft from then on. It checks when the page comes back into view and when its
+  streams reconnect.
+- The "Engine" page, under "Admin", charts the engine's CPU and memory, shows its disks and
+  database, and charts the records that arrived per hour, day or month. A component's page charts
+  its own records under "Records", and under "Metrics" totals what each connection received and
+  each routine, job and procedure call ran over the last hour or day.
+- A component's page shows its workspace, which scrolls on its own and keeps each tab's place.
+  "Details" opens the component's status, data, controls, storage and setup beside it, so a source
+  is dragged straight onto the workspace, and covers it on a narrow screen. With no workspace
+  open, the details take the page. "Manage Workspaces" in the add menu orders and shares the
+  component's workspaces.
+- Home opens on "Overview", the first tab, with the deployment's workspaces, a searchable list of
+  components and, for an administrator, the engine's version. A workspace link still opens that
+  workspace.
+- Every "Add Widget" opens one composer, titled with the workspace it adds to. "From Data" builds
+  widgets from any component's connections, particle types and fields, or actions, and "By Type"
+  offers the kinds the target layout holds. A widget built from data arrives configured. "Add
+  Selected" builds from the rows picked out in a component's details.
+- A new workspace row holding only procedures, buttons, sections or tab strips opens sized to
+  its contents. Dragging a row's edge fixes its height, and double-clicking the edge or "Fit Row
+  To Content" sizes it to its contents again. A chart or other filling widget in such a row keeps
+  its opening height.
+- A button is a widget. It is dragged, picked out, copied, grouped and deleted like any other,
+  and pressing it still runs it. A section, tab or carousel slide set to "Arrange: Flex" lays its
+  buttons out side by side at their own sizes, wrapping as needed. Creating buttons for several
+  actions makes such a section. A dragged button moves under the pointer as itself while the
+  buttons around it make room, and dropping it onto or beside another button groups the two in
+  such a section, on the side it was dropped.
+- Chart and meter settings open with a live preview and share one data picker, with "Manual
+  Entry" for fields a component does not declare, now with a connection for both.
+- A meter follows a change of its data at once, rather than only after a reload.
+- The data picker lists a type whose records come in on several connections once per connection,
+  by the connection's label, and its search matches every word across component, connection,
+  type and field. A chart or meter built from such an entry reads that connection alone.
+- A meter reading several connections, records naming none counting as one, shows "Choose
+  Connection" with a button per named connection rather than whichever reported last. A viewer's
+  choice holds for that view only.
+- Chart lines and series list entries name a connection by its label. The series list's
+  connection menu is gone, since the picker chooses the connection.
+- A chart carries its range on itself. "Earlier" and "Later" page by the range's length, the
+  range label opens presets from "Last 1 h" to "Last 30 d", a calendar and typed "Start" and
+  "End" times, and "Live" pauses or follows new data. Dragging across the plot zooms to that
+  span and a double click or "Reset Zoom" returns. The range is each viewer's own and never
+  saved, and the chart's settings choose the range it opens with.
+- A chart reloads only the latest range asked for, so paging quickly never shows an earlier
+  page's records under a later range, and a fixed range fetches its window rather than the
+  whole span up to now. A record both loaded and streamed draws once, and a live record from
+  before the window is dropped rather than held on the axis.
+- A chart group reading every connection draws records naming no connection, or a connection
+  found after the chart opened, on lines of their own rather than dropping them.
+- A meter shows the unit its field declares unless "Unit" sets another, colors its value past
+  optional warning and error bounds, and dims once its newest record is older than "Stale
+  After". Its text fits the meter unless "Font Size" sets one, so a stored meter without a font
+  size now fills its widget.
+- A chart or meter added to a workspace opens its settings with the data search focused, and an
+  empty one offers "Choose Data".
+- Chart tooltips escape series names and values.
 - Procedure pages offer "Abort" during a call. Leaving the page also aborts the request.
 - A procedure's "Execute" is disabled for a user whose access cannot invoke it.
 - Schema form labels are tied to their fields, so a screen reader announces a field by its

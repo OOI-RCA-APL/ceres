@@ -29,8 +29,8 @@ const {
   openable = [],
   showPlacement = false,
   bound = false,
-  trailingInset = 0,
-  docked = false,
+  overview = false,
+  managed = false,
   activeActions,
   activeState,
 } = defineProps<{
@@ -52,13 +52,11 @@ const {
   */
   bound?: boolean
 
-  /** Room in pixels the host's own trailing controls take at the strip's right edge, which
-  the anchored picker stays clear of. */
-  trailingInset?: number
+  /** Whether a fixed "Overview" entry leads the tabs, selected while no workspace is. */
+  overview?: boolean
 
-  /** Whether the strip is resting at the bottom edge of the screen, where the picker's menu
-  opens upward and its chevron says so. */
-  docked?: boolean
+  /** Whether the add menu offers "Manage Workspaces". */
+  managed?: boolean
 
   activeActions?: WorkspaceHeaderActions
   activeState?: WorkspaceHeaderState
@@ -66,6 +64,7 @@ const {
 
 const emit = defineEmits<{
   select: [id: string]
+  selectOverview: []
   close: [id: string]
   closeOthers: [id: string]
   closeAll: []
@@ -77,6 +76,7 @@ const emit = defineEmits<{
   share: [ids: string[]]
   create: []
   import: [files: File[]]
+  manage: []
   reorder: [workspaces: Workspace[]]
 }>()
 
@@ -412,6 +412,23 @@ grows and the tabs pass beneath it. -->
     data-workspace-drop="tabs"
     v-bind="canCreate ? fileDrop.handlers : {}"
   >
+    <!-- Fixed ahead of the workspaces and never reordered among them, the way a browser's pinned
+    start page sits ahead of its tabs. -->
+    <div v-if="overview" class="flex flex-none items-stretch pl-2">
+      <div
+        :aria-selected="active == null"
+        :class="[strip.tab, active == null && strip.activeTab]"
+        role="tab"
+        tabindex="0"
+        @click="emit('selectOverview')"
+        @keydown.enter="emit('selectOverview')"
+      >
+        <div class="flex h-full items-center gap-1.5 px-3">
+          <c-icon :name="icons.overview" size="14" />
+          <c-text inline variant="body3">Overview</c-text>
+        </div>
+      </div>
+    </div>
     <div
       ref="scrollerElement"
       class="flex min-w-0 flex-nowrap items-stretch pl-2"
@@ -495,35 +512,26 @@ grows and the tabs pass beneath it. -->
     </div>
     <!-- The picker sits beside the last tab while there is room for it there, takes the middle of
     an empty strip rather than hugging an edge with nothing next to it, and pins to the trailing
-    edge, beside any overlaid host controls, once the tabs have outgrown the strip and begun to
-    scroll under it. -->
+    edge once the tabs have outgrown the strip and begun to scroll under it. -->
     <c-popover
       v-if="canCreate"
       v-model:open="picking"
-      :content="{ side: docked ? 'top' : 'bottom', align: 'center', sideOffset: 4 }"
+      :content="{ side: 'bottom', align: 'center', sideOffset: 4 }"
     >
       <c-tooltip :disabled="opensPicker" text="Create Workspace">
         <button
           class="z-[2] flex w-[34px] flex-none items-center justify-center bg-default text-muted hover:text-default"
           :class="[
-            workspaces.length === 0 && 'mx-auto',
-            workspaces.length > 0 && overflowing ? 'absolute inset-y-0' : 'ml-1 self-stretch',
+            workspaces.length === 0 && !overview && 'mx-auto',
+            workspaces.length > 0 && overflowing
+              ? 'absolute inset-y-0 right-0'
+              : 'ml-1 self-stretch',
           ]"
-          :style="
-            trailingInset > 0
-              ? workspaces.length > 0 && overflowing
-                ? { right: `${trailingInset}px` }
-                : { marginRight: `${trailingInset}px` }
-              : undefined
-          "
           type="button"
           @click.capture="onAddClick"
         >
           <!-- The chevron speaks for itself so only the plus that shift turns it into is named. -->
-          <c-icon
-            :name="opensPicker ? (docked ? icons.chevronUp : icons.chevronDown) : icons.add"
-            size="18"
-          />
+          <c-icon :name="opensPicker ? icons.chevronDown : icons.add" size="18" />
         </button>
       </c-tooltip>
       <template #content>
@@ -596,6 +604,15 @@ grows and the tabs pass beneath it. -->
                 Copy Link{{ workspaces.length === 1 ? '' : 's' }}
                 <template v-if="workspaces.length > 0">({{ workspaces.length }})</template>
               </c-text>
+            </button>
+            <button
+              v-if="managed"
+              class="flex w-full items-center gap-2 px-3 py-1.5 text-left hover:bg-elevated"
+              type="button"
+              @click="((picking = false), emit('manage'))"
+            >
+              <c-icon :name="icons.settings" size="18" />
+              <c-text variant="body2">Manage Workspaces</c-text>
             </button>
           </div>
         </div>

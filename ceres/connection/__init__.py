@@ -499,6 +499,8 @@ class Connection(DataObject, Tasklet, slots=True):
                             connection=self.name,
                             delay=delay,
                         )
+                        if self.name is not None:
+                            self.__system__.metrics.reconnecting(self.name)
 
                         await sleep(delay)
 
@@ -540,7 +542,7 @@ class Connection(DataObject, Tasklet, slots=True):
                     # connection is considered lost.
                     if not received:
                         if self.connected:
-                            self.__system__.events.emit(ConnectionLostEvent)
+                            self.__system__.events.emit(ConnectionLostEvent, connection=self.name)
 
                             await self.disconnect()
 
@@ -562,6 +564,7 @@ class Connection(DataObject, Tasklet, slots=True):
                         )
 
                     address = self.__system__.address
+                    messages = 0
                     for chunk in buffer.drain(self.splitter, linearize=True):
                         message = Message(
                             address=address,
@@ -574,6 +577,10 @@ class Connection(DataObject, Tasklet, slots=True):
                         self.__system__.store(message)
                         self._channel.put(message)
                         self.__system__.events.emit(MessageReceivedEvent, message=message)
+                        messages += 1
+
+                    if self.name is not None:
+                        self.__system__.metrics.received(self.name, len(received), messages)
         finally:
             await self.disconnect()
             self.__system__.events.emit(ConnectionStoppedEvent, connection=self.name)

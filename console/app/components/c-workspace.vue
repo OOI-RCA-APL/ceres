@@ -2,7 +2,6 @@
 import { useElementBounding, useEventListener, useMouse } from '@vueuse/core'
 import { computed, nextTick, reactive, watch, watchEffect } from 'vue'
 
-import { appHeaderHeight, densePageHeaderHeight } from '@/components/c-full-page.vue'
 import CWorkspaceLayout from '@/components/c-workspace-layout.vue'
 import { useDialogs } from '@/dialogs'
 import { Failure } from '@/errors'
@@ -16,27 +15,14 @@ import {
   provideWorkspace,
   rootLayoutId,
   type Widget,
-  widgetInfos,
   type WidgetPlacement,
   type WorkspaceData,
   type WorkspaceHeaderActions,
   type WorkspaceHeaderState,
 } from '@/workspace'
 
-const {
-  id,
-  stickyTop,
-  stripDocked = false,
-} = defineProps<{
+const { id } = defineProps<{
   id: string
-
-  /** Where the host's tab strip pins, which the scroll room below the widgets is measured
-  from. */
-  stickyTop?: number
-
-  /** Whether the host's tab strip is resting at the bottom edge, where the floating action
-  bar would sit, so the bar yields to it. */
-  stripDocked?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -103,7 +89,7 @@ function startInsertDrag(widgets: Widget[], drop: (placement: WidgetPlacement | 
 }
 
 /** Select widgets a host just landed and scroll the first into view, which is the feedback
-for the insert. */
+for the insert. Looked up inside this workspace, since another one may be mounted beside it. */
 async function revealWidgets(ids: string[]) {
   const [first, ...rest] = ids
   if (first == null) {
@@ -116,19 +102,14 @@ async function revealWidgets(ids: string[]) {
   }
 
   await nextTick()
-  document
-    .querySelector(`[data-widget-id="${first}"]`)
+  contentElement
+    ?.querySelector(`[data-widget-id="${first}"]`)
     ?.scrollIntoView({ behavior: 'smooth', block: 'center' })
 }
 
 void workspace.load()
 
-// One viewport below where the tab strip pins. That is the least this component can be and still
-// let the strip reach its pinned position, and it does not depend on how tall any one workspace
-// is so every workspace on a strip can be scrolled the same distance.
-const bottomRoom = $computed(
-  () => `calc(100vh - ${(stickyTop ?? appHeaderHeight) + densePageHeaderHeight + 1}px)`,
-)
+let contentElement = $ref<HTMLElement | null>(null)
 
 const layoutView = $ref<InstanceType<typeof CWorkspaceLayout> | null>(null)
 
@@ -325,14 +306,10 @@ const draggedWidgetIconStyle = $computed(() => ({
   transform: 'translate(-50%, -50%)',
 }))
 
-const addWidgetItems = $computed(() =>
-  Object.values(widgetInfos).map((info) => ({
-    label: info.name,
-    onSelect: () => {
-      workspace.addWidget(info.type, data?.layout.length ?? 0)
-    },
-  })),
-)
+/** Open the widget composer on a new row under everything in the workspace. */
+function composeAtEnd() {
+  workspace.compose({ layout: rootLayoutId, row: data?.layout.length ?? 0, column: null })
+}
 
 function duplicate() {
   dialogs.duplicateWorkspace(id, data as WorkspaceData).onOk((created) => {
@@ -478,8 +455,15 @@ function promptRevert() {
 
 <template>
   <c-full-page no-header>
+    <c-workspace-widget-lift
+      v-if="drop.active && drop.lift != null"
+      key="dragged-widget-lift"
+      :lift="drop.lift"
+      :x="mouse.x"
+      :y="mouse.y"
+    />
     <div
-      v-if="drop.active && workspace.drag != null"
+      v-else-if="drop.active && workspace.drag != null"
       key="dragged-widget-icon"
       class="pointer-events-none fixed z-[5000]"
       :style="draggedWidgetIconStyle"
@@ -499,6 +483,7 @@ function promptRevert() {
     </div>
     <div
       :key="key"
+      ref="contentElement"
       class="overflow-x-hidden px-2"
       :style="isViewingOriginal ? { border: '1px dashed var(--ui-warning)' } : undefined"
     >
@@ -520,16 +505,19 @@ function promptRevert() {
       v-if="!isViewingOriginal && data != null && data.layout.length > 0"
       class="mt-2 flex items-center justify-center py-1"
     >
-      <c-dropdown-menu :items="addWidgetItems">
-        <c-tooltip text="Add Widget">
-          <c-button aria-label="Add Widget" class="rounded-full" :icon="icons.add" size="xs" />
-        </c-tooltip>
-      </c-dropdown-menu>
+      <c-tooltip text="Add Widget">
+        <c-button
+          aria-label="Add Widget"
+          class="rounded-full"
+          :icon="icons.add"
+          size="xs"
+          @click="composeAtEnd"
+        />
+      </c-tooltip>
     </div>
-    <!-- Room below the widgets so the tab strip can always be scrolled to where it pins. A
-    shorter workspace could not pin the strip, and switching to it from a taller one would drop
-    the strip back down the page as the document shrank. -->
-    <div class="h-[250px]" :style="{ minHeight: bottomRoom }" />
+    <c-widget-composer />
+    <!-- Room below the widgets, so the floating action bar never covers the last of them. -->
+    <div class="h-12" />
     <!-- A working copy is normally an ongoing personal state rather than a staging area so the
     bar reads as neutral status. It appears only while one exists, and the same actions stay in the
     tab's menu since this is a shortcut rather than the only route to them. A shared workspace's bar
@@ -539,7 +527,7 @@ function promptRevert() {
     the fold exactly when there is least reason to hunt for it. Its horizontal position is set
     inline, from the widgets it acts on. -->
     <div
-      v-if="workspace.edited && !stripDocked"
+      v-if="workspace.edited"
       :class="[
         'fixed bottom-0 z-4 flex w-fit -translate-x-1/2 items-center gap-1 rounded-t-lg px-2.5',
         'py-1 shadow-[0_2px_10px_#00000033] backdrop-blur-[6px] transition-opacity',

@@ -51,6 +51,7 @@ import anyio
 from pydantic import Field
 
 from ceres.__internal__.manager import BaseComponentManager
+from ceres.__internal__.scheduling import add_schedule, create_scheduler
 from ceres.alert import Alert
 from ceres.concurrency import cancel, sleep, spawn
 from ceres.config import ExporterPeriod
@@ -72,7 +73,6 @@ from ceres.paths import PathTemplate
 
 if TYPE_CHECKING:
     from apscheduler.job import Job as InternalJob
-    from apscheduler.schedulers.base import BaseScheduler
     from pydantic.fields import FieldInfo
 
     from ceres.__internal__.database.writer import FlushSummary
@@ -1526,7 +1526,7 @@ class ExporterManager(BaseComponentManager):
 
     def __init__(self, source: ComponentSource, /) -> None:
         super().__init__(source)
-        self.__scheduler = self.__create_scheduler()
+        self.__scheduler = create_scheduler()
         self.__exporters: dict[str, _Exporter] = {}
         # Keyed by every name ever registered, so a run of a replaced config and a run of its
         # successor share one lock.
@@ -1536,12 +1536,6 @@ class ExporterManager(BaseComponentManager):
         self.__runs: deque[ExportRunRecord] = deque(maxlen=_RUN_RING_SIZE)
         self.__scope: Callable[[Address], bool] | None = None
         self.__tasks: dict[UUID, Task[None]] = {}
-
-    @classmethod
-    def __create_scheduler(cls) -> BaseScheduler:
-        from apscheduler.schedulers.asyncio import AsyncIOScheduler
-
-        return AsyncIOScheduler(timezone=UTC)
 
     @property
     def count(self) -> int:
@@ -1562,7 +1556,7 @@ class ExporterManager(BaseComponentManager):
             if self.__scheduler.running:
                 self.__scheduler.shutdown(wait=False)
 
-            self.__scheduler = self.__create_scheduler()
+            self.__scheduler = create_scheduler()
             live, self.__live = self.__live, {}
             await cancel(
                 *self.__tasks.values(), *(state.task for state in live.values() if state.task)
@@ -1922,20 +1916,19 @@ class ExporterManager(BaseComponentManager):
         return oldest.timestamp if oldest is not None else None
 
     def __sync_schedules(self) -> None:
-        from ceres.job import _get_trigger_adapter_class
-
-        TriggerAdapter = _get_trigger_adapter_class()
+        grace = self.__node__.get_resolved_grace()
         for name, registered in self.__exporters.items():
-            schedule = registered.config.schedule
-            if schedule is None or self.__scheduler.get_job(name) is not None:
+            config = registered.config
+            if config.schedule is None or self.__scheduler.get_job(name) is not None:
                 continue
 
-            self.__scheduler.add_job(
+            add_schedule(
+                self.__scheduler,
+                name,
+                config.schedule,
                 self.__scheduled,
-                args=[name],
-                trigger=TriggerAdapter(schedule.create_trigger()),
-                name=name,
-                id=name,
+                [name],
+                config.grace if config.grace is not None else grace,
             )
 
     def __sync_live(self) -> None:

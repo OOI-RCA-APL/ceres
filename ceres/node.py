@@ -25,9 +25,10 @@ from ceres.tasklet import Tasklet
 from ceres.timing import utc
 
 if TYPE_CHECKING:
-    from datetime import datetime
+    from datetime import datetime, timedelta
 
-    from ceres.__internal__.database.writer import FlushSubscriber
+    from ceres.__internal__.core import RecordBacklogStatus
+    from ceres.__internal__.database.writer import BacklogSettings, FlushSubscriber, WriterReport
     from ceres.component import Component, ComponentFilter, ComponentFilterArgs, ComponentSystem
     from ceres.config import ComponentConfig, Config, LoggingConfig
     from ceres.database import Database
@@ -184,7 +185,57 @@ class Node(Tasklet, NodeSource):
     def __writer(self):
         from ceres.__internal__.database.writer import Writer
 
-        return Writer(lambda: self.database)
+        return Writer(lambda: self.database, self.__backlog_settings, self.__writer_report)
+
+    def __backlog_settings(self) -> BacklogSettings | None:
+        # Only the tree's root writes, so only it holds a backlog and opens the spool.
+        engine = self.engine
+        if self.__container__ is not None or engine is None:
+            return None
+
+        from ceres.__internal__.database.writer import BacklogSettings
+
+        config = engine.config.database.backlog
+        project = engine.project
+        return BacklogSettings(
+            memory=config.memory,
+            limit=config.limit,
+            directory=project.state_directory / "backlog" if project is not None else None,
+        )
+
+    def __writer_report(self, report: WriterReport) -> None:
+        from ceres.__internal__.database.writer import (
+            BacklogDropped,
+            SpoolFailed,
+            SpoolSkipped,
+            WriteFailed,
+            WriteRecovered,
+        )
+
+        match report:
+            case WriteFailed(error=error):
+                self.events.emit(DatabaseExceptionEvent, exception=trace(error))
+            case WriteRecovered(held=held):
+                self.log.info(f"The database is writable again, {held} held records to write.")
+            case BacklogDropped(dropped=dropped):
+                counts = ", ".join(f"{count} {name}" for name, count in dropped)
+                self.log.critical(
+                    f"Dropped unwritten records to stay under the memory limit: {counts}."
+                )
+            case SpoolFailed(error=error):
+                self.log.critical(
+                    f"Unwritten records stay in memory, the backlog spool failed: {error}"
+                )
+            case SpoolSkipped(path=path, error=error):
+                self.log.critical(f"Skipped unreadable backlog file {path}: {error}")
+
+    def _persist_backlog(self) -> None:
+        """Move unwritten records held in memory to the spool, for a later run to write."""
+        self.__writer.persist()
+
+    def _backlog_status(self) -> RecordBacklogStatus | None:
+        """The size of the write backlog, `None` for a node that holds none."""
+        return self.__writer.backlog
 
     def get_resolved_logging_config(self) -> LoggingConfig | None:
         """Return the effective logging configuration for this node.
@@ -206,6 +257,20 @@ class Node(Tasklet, NodeSource):
                 return inherited.merged(local) if local is not None else inherited
 
         return local
+
+    def get_resolved_grace(self) -> timedelta | None:
+        """Return how late this node's scheduled runs may start.
+
+        Returns:
+            The nearest `scheduling.grace` set on this node or a container, or `None` for
+            however late.
+        """
+        local = self.config.scheduling if self.config is not None else None
+        if local is not None and local.grace is not None:
+            return local.grace
+
+        container = self.__container__
+        return container.get_resolved_grace() if container is not None else None
 
     def store(self, item: Item, /) -> None:
         """Enqueue an item to be persisted by the owning tree's writer.
@@ -273,6 +338,8 @@ class Node(Tasklet, NodeSource):
             try:
                 if not self.__writer.flushing and not self.__writer.empty:
                     await self.__writer.flush()
+
+                await self.__writer.drain()
             except Exception as exception:
                 self.events.emit(DatabaseExceptionEvent, exception=trace(exception))
                 await sleep(1)

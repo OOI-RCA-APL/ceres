@@ -6,13 +6,20 @@ import { useAlerts } from '@/api/alerts'
 import { useAuth } from '@/api/auth'
 import { useClient } from '@/api/client'
 import { useComponents } from '@/api/components'
-import { type Config, ConfigModel, useConfig } from '@/api/config'
+import { useConfig } from '@/api/config'
+import {
+  type EngineMetricsHistory,
+  EngineMetricsHistoryModel,
+  type EngineSnapshot,
+  EngineSnapshotModel,
+} from '@/api/engine-metrics'
 import { useFiles } from '@/api/files'
 import { useGroups } from '@/api/groups'
 import { useLogs } from '@/api/logs'
 import { useMessages } from '@/api/messages'
 import { useParticles } from '@/api/particles'
 import { usePermissions } from '@/api/permissions'
+import { type ReloadPlan, ReloadPlanModel, type ReloadRequest } from '@/api/reload'
 import { useStatistics } from '@/api/statistics'
 import { useStatuses } from '@/api/statuses'
 import { useUsers } from '@/api/users'
@@ -75,15 +82,31 @@ export const useEngine = defineStore('engine', () => {
     })
   }
 
-  async function reload(): Promise<Config> {
-    const result = await client.post('/api/reload', {
-      parse: ConfigModel,
+  /** Plan a reload of the configuration file, or apply one. An applied reload that names the
+  `fingerprint` of a dry run refuses a file changed since, with `reload-config-changed-error`.
+  */
+  async function reload(request: ReloadRequest): Promise<ReloadPlan> {
+    const plan = await client.post('/api/reload', { data: request, parse: ReloadPlanModel })
+    if (plan.applied) {
+      await auth.refresh()
+      await components.refetch()
+    }
+
+    return plan
+  }
+
+  /** The engine's current state: version, start time, newest metrics and write backlog. */
+  async function snapshot(): Promise<EngineSnapshot> {
+    return await client.get('/api/engine', { parse: EngineSnapshotModel })
+  }
+
+  /** The engine's metrics from `after` on, each measurement of the last hour and one stored
+  summary per period before it. */
+  async function metrics(after?: string): Promise<EngineMetricsHistory> {
+    return await client.get('/api/engine/metrics', {
+      query: after == null ? {} : { after },
+      parse: EngineMetricsHistoryModel,
     })
-
-    await auth.refresh()
-    await components.refetch()
-
-    return result
   }
 
   return {
@@ -109,5 +132,7 @@ export const useEngine = defineStore('engine', () => {
     up,
     down,
     reload,
+    snapshot,
+    metrics,
   }
 })

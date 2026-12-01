@@ -1,7 +1,8 @@
 //! Record queries and row decoding.
 
 use ceres_entities::{
-    Address, Alert, Level, LogEntry, Message, MessageDirection, Particle, Records, Timestamp,
+    Address, Alert, Level, LogEntry, Message, MessageDirection, Particle, RecordCountBucket,
+    Records, Timestamp,
 };
 use chrono::{DateTime, NaiveDateTime, Utc};
 use sea_query::{Alias, Asterisk, Order, Query, SelectStatement};
@@ -11,7 +12,36 @@ use sqlx::postgres::PgRow;
 use sqlx::sqlite::SqliteRow;
 use uuid::Uuid;
 
+use crate::SqlDialect;
 use crate::store::Error;
+
+/// The start of each row's `bucket`, as ISO 8601 text in UTC so every backend answers the
+/// same value.
+pub(crate) fn bucket_start_sql(bucket: RecordCountBucket, dialect: SqlDialect) -> &'static str {
+    match (dialect, bucket) {
+        (SqlDialect::SqliteText, RecordCountBucket::Hour) => {
+            "strftime('%Y-%m-%dT%H:00:00Z', timestamp)"
+        }
+        (SqlDialect::SqliteText, RecordCountBucket::Day) => {
+            "strftime('%Y-%m-%dT00:00:00Z', timestamp)"
+        }
+        (SqlDialect::SqliteText, RecordCountBucket::Month) => {
+            "strftime('%Y-%m-01T00:00:00Z', timestamp)"
+        }
+        (SqlDialect::Postgres, RecordCountBucket::Hour) => {
+            "to_char(date_trunc('hour', timestamp AT TIME ZONE 'UTC'), \
+             'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"')"
+        }
+        (SqlDialect::Postgres, RecordCountBucket::Day) => {
+            "to_char(date_trunc('day', timestamp AT TIME ZONE 'UTC'), \
+             'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"')"
+        }
+        (SqlDialect::Postgres, RecordCountBucket::Month) => {
+            "to_char(date_trunc('month', timestamp AT TIME ZONE 'UTC'), \
+             'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"')"
+        }
+    }
+}
 
 /// One of the record tables.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

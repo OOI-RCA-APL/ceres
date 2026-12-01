@@ -1,0 +1,165 @@
+<script lang="ts" setup>
+import { useAccess } from '@/api/access'
+import { Address } from '@/api/address'
+import type { ActionInfo } from '@/api/components'
+import { useEngine } from '@/api/engine'
+import { useNotify } from '@/notify'
+import {
+  addableWidgetInfos,
+  createWidget,
+  useWorkspace,
+  type Widget,
+  type WidgetType,
+} from '@/workspace'
+
+type ComposerSource = 'data' | 'type'
+
+const access = useAccess()
+const engine = useEngine()
+const notify = useNotify()
+const workspace = useWorkspace()
+
+const sources = [
+  { label: 'From Data', value: 'data' },
+  { label: 'By Type', value: 'type' },
+] satisfies { label: string; value: ComposerSource }[]
+
+let source = $ref<ComposerSource>('data')
+
+const arrange = $computed(() => workspace.compositionArrange ?? 'rows')
+const kinds = $computed(() => addableWidgetInfos(arrange))
+
+// A workspace on a component starts on that component's data, and one on the engine root on the
+// first component, since the root itself declares nothing.
+const scopeAddress = $computed(() => {
+  const scope = workspace.scope
+  if (scope != null && !scope.isEngine) {
+    return scope.toString()
+  }
+
+  return engine.components.topLevel[0]?.address.toString() ?? null
+})
+
+let chosenAddress = $ref<string | null>(null)
+const address = $computed(() => chosenAddress ?? scopeAddress)
+const addresses = $computed(() =>
+  engine.components.all.map((component) => component.address.toString()),
+)
+
+const component = $computed(() =>
+  address == null ? null : (engine.components.get(Address.parse(address)) ?? null),
+)
+const running = $computed(() =>
+  address == null ? false : (engine.statuses.get(Address.parse(address))?.running ?? false),
+)
+const actions = $computed(
+  () =>
+    component?.procedures.filter(
+      (procedure): procedure is ActionInfo => procedure.type === 'action',
+    ) ?? [],
+)
+
+// Each list opens on its own here, since the composer is opened to pick one source.
+let connectionsExpanded = $ref(true)
+let particlesExpanded = $ref(true)
+let actionsExpanded = $ref(true)
+
+/** Land `widgets` where the composer was opened and select them. */
+function add(widgets: Widget[], configure: boolean) {
+  const result = workspace.addComposed(widgets, configure)
+  if (result === 'refused') {
+    notify.error('This layout holds only widgets sized to their contents, such as buttons.')
+    return
+  }
+
+  if (result === 'stale') {
+    notify.error('The workspace changed, so nothing was added.')
+    return
+  }
+
+  for (const [index, widget] of widgets.entries()) {
+    workspace.selectWidget(widget.id, index === 0 ? 'replace' : 'toggle')
+  }
+}
+
+function addKind(type: WidgetType) {
+  add([createWidget(type)], true)
+}
+</script>
+
+<template>
+  <c-modal
+    :open="workspace.composition != null"
+    :title="`Add to ${workspace.name ?? 'Workspace'}`"
+    :ui="{ content: 'w-[560px] max-w-[95vw]' }"
+    @update:open="(open: boolean) => open || workspace.closeComposer()"
+  >
+    <template #body>
+      <div class="flex flex-col gap-3" data-no-drop>
+        <c-tabs
+          v-model="source"
+          color="primary"
+          :content="false"
+          :items="sources"
+          size="xs"
+          :ui="{ list: 'w-full', trigger: 'flex-1 justify-center data-[state=active]:text-white' }"
+          variant="pill"
+        />
+
+        <div v-if="source === 'type'" class="grid grid-cols-2 gap-1">
+          <c-button
+            v-for="kind in kinds"
+            :key="kind.type"
+            block
+            color="neutral"
+            :label="kind.name"
+            :ui="{ label: 'grow text-left' }"
+            variant="ghost"
+            @click="addKind(kind.type)"
+          />
+        </div>
+
+        <template v-else>
+          <c-select-menu
+            aria-label="Component"
+            class="w-full font-mono"
+            :items="addresses"
+            :model-value="address ?? undefined"
+            :search-input="{ placeholder: 'Filter...' }"
+            size="sm"
+            @update:model-value="(value: string) => (chosenAddress = value)"
+          />
+          <c-text v-if="component == null" variant="description">
+            No component to build from.
+          </c-text>
+          <!-- The same lists the component's details show, so a source turns into the same
+          widgets wherever it is picked. Right click or "Add Selected" builds from a selection. -->
+          <template v-else>
+            <c-list :key="address ?? ''">
+              <c-component-connections-section
+                v-model:expanded="connectionsExpanded"
+                :address="component.address"
+                :connections="component.connections"
+                :running
+                @create="(widgets: Widget[]) => add(widgets, false)"
+              />
+              <c-component-actions-section
+                v-model:expanded="actionsExpanded"
+                :access="access.levelFor(component.address.toString())"
+                :actions
+                :address="component.address"
+                @create="(widgets: Widget[]) => add(widgets, false)"
+              />
+            </c-list>
+            <c-component-particles-section
+              :key="`particles-${address}`"
+              v-model:expanded="particlesExpanded"
+              :address="component.address"
+              @create="(widgets: Widget[]) => add(widgets, false)"
+            />
+          </template>
+        </template>
+      </div>
+    </template>
+  </c-modal>
+</template>

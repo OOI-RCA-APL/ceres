@@ -8,7 +8,10 @@ use crate::database::{DatabaseConfig, RawDatabaseConfig};
 use crate::error::{Problem, Problems};
 use crate::logging::{LoggingConfig, RawLoggingConfig};
 use crate::server::{RawServerConfig, ServerConfig};
-use crate::types::{ConsoleConfig, RawConsoleConfig, RawServiceConfig, ServiceConfig};
+use crate::types::{
+    ConsoleConfig, EngineConfig, RawConsoleConfig, RawEngineConfig, RawSchedulingConfig,
+    RawServiceConfig, SchedulingConfig, ServiceConfig,
+};
 
 /// The engine-level sections of a project configuration.
 ///
@@ -21,6 +24,8 @@ pub struct ConfigMeta {
     pub server: ServerConfig,
     pub logging: LoggingConfig,
     pub database: DatabaseConfig,
+    pub scheduling: SchedulingConfig,
+    pub engine: EngineConfig,
 }
 
 /// The raw deserialized form of [`ConfigMeta`].
@@ -32,6 +37,8 @@ struct RawConfigMeta {
     server: Option<yaml_serde::Value>,
     logging: Option<yaml_serde::Value>,
     database: Option<yaml_serde::Value>,
+    scheduling: Option<yaml_serde::Value>,
+    engine: Option<yaml_serde::Value>,
 }
 
 impl ConfigMeta {
@@ -82,6 +89,13 @@ impl ConfigMeta {
             "database",
             &mut problems,
         );
+        let scheduling = validate_section::<RawSchedulingConfig, SchedulingConfig>(
+            raw.scheduling,
+            "scheduling",
+            &mut problems,
+        );
+        let engine =
+            validate_section::<RawEngineConfig, EngineConfig>(raw.engine, "engine", &mut problems);
 
         problems.into_result(Self {
             service,
@@ -89,6 +103,8 @@ impl ConfigMeta {
             server,
             logging,
             database,
+            scheduling,
+            engine,
         })
     }
 }
