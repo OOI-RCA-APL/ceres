@@ -58,8 +58,21 @@ const option: Option = $computed(() => ({
     data: line.data,
   })),
 }))
+
+const chartRef = $ref<{ setOption: (option: Option) => void } | null>(null)
+
+defineExpose({
+  /** Shows only the series named in `names`, or every series for `null`. The legend still
+  toggles the rest back on, since the selection lives in the chart rather than the option. */
+  show(names: string[] | null) {
+    const selected = Object.fromEntries(
+      engineUsers.map((user) => [user.name, names == null || names.includes(user.name)]),
+    )
+    chartRef?.setOption({ legend: { selected } })
+  },
+})
 </script>
 
 <template>
-  <c-chart height="220px" :loading="history == null" :option />
+  <c-chart ref="chartRef" height="220px" :loading="history == null" :option />
 </template>

@@ -121,6 +121,7 @@ const icons = {
   switchRight: 'i-mdi-transfer-right',
   keyboardTab: 'i-mdi-keyboard-tab',
   tab: 'i-mdi-tab',
+  table: 'i-mdi-table',
   tabAdd: 'i-mdi-tab-plus',
   tabUnselected: 'i-mdi-tab-unselected',
   trust: 'i-mdi-shield-lock-outline',

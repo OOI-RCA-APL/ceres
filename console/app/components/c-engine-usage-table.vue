@@ -12,6 +12,8 @@ const { history, resource } = defineProps<{
   resource: EngineResource
 }>()
 
+const emit = defineEmits<{ pick: [name: string] }>()
+
 const rows = $computed(() => engineUsageSums(history, resource))
 
 function format(value: number | null) {
@@ -35,13 +37,19 @@ const columns: TableColumn<EngineUsageSums>[] = [
 <template>
   <c-table :columns :data="rows">
     <template #user-cell="{ row }">
-      <span class="flex items-center gap-2">
-        <span
-          class="size-2 rounded-full"
-          :style="{ background: defaultSeriesColor(row.original.user.series) }"
-        />
-        {{ row.original.user.name }}
-      </span>
+      <c-tooltip :text="`Chart ${row.original.user.name} Alone`">
+        <button
+          class="hover:text-primary flex cursor-pointer items-center gap-2"
+          type="button"
+          @click="emit('pick', row.original.user.name)"
+        >
+          <span
+            class="size-2 rounded-full"
+            :style="{ background: defaultSeriesColor(row.original.user.series) }"
+          />
+          {{ row.original.user.name }}
+        </button>
+      </c-tooltip>
     </template>
     <template #now-cell="{ row }">{{ format(row.original.now) }}</template>
     <template #average-cell="{ row }">{{ format(row.original.average) }}</template>

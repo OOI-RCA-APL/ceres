@@ -64,16 +64,13 @@ function percent(part: number, whole: number) {
     </template>
 
     <div class="grid grid-cols-12 gap-4 p-4">
-      <section class="border-default col-span-12 rounded-md border lg:col-span-6">
-        <c-text class="px-3 pt-2" element="h2" variant="title3">CPU</c-text>
-        <c-engine-usage-table :history resource="cpu" />
-        <c-engine-metrics-chart :history resource="cpu" />
-      </section>
-      <section class="border-default col-span-12 rounded-md border lg:col-span-6">
-        <c-text class="px-3 pt-2" element="h2" variant="title3">Memory</c-text>
-        <c-engine-usage-table :history resource="memory" />
-        <c-engine-metrics-chart :history resource="memory" />
-      </section>
+      <c-engine-usage-card class="col-span-12 lg:col-span-6" :history resource="cpu" title="CPU" />
+      <c-engine-usage-card
+        class="col-span-12 lg:col-span-6"
+        :history
+        resource="memory"
+        title="Memory"
+      />
 
       <section
         class="border-default col-span-12 flex flex-col gap-3 rounded-md border p-3 lg:col-span-6"

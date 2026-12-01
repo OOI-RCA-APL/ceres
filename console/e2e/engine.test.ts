@@ -21,6 +21,20 @@ test.describe('engine page', () => {
     await expect(page.getByText(/Size: \d/)).toBeVisible()
     await expect(page.getByRole('heading', { name: 'Records' })).toBeVisible()
   })
+
+  test('picking a user in a usage table charts it', async ({ admin, page }) => {
+    await login(page, admin)
+    await page.goto('/engine')
+
+    const cpu = page.locator('section').filter({ has: page.getByRole('heading', { name: 'CPU' }) })
+    await cpu.getByRole('button', { name: 'Engine' }).click()
+
+    await expect(cpu.getByRole('tab', { name: 'Chart' })).toHaveAttribute('aria-selected', 'true')
+    // The table slides out of reach once the chart shows.
+    await expect(cpu.locator('[inert]').getByRole('button', { name: 'Engine' })).toHaveCount(1)
+    await cpu.getByRole('tab', { name: 'Table' }).click()
+    await expect(cpu.locator('[inert]').getByRole('button', { name: 'Engine' })).toHaveCount(0)
+  })
 })
 
 test.describe('component metrics', () => {
