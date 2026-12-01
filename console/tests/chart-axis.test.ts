@@ -1,6 +1,26 @@
 import { describe, expect, it } from 'vitest'
 
-import { anchoredAtZero } from '@/chart'
+import { anchoredAtZero, oneValuePerInstant } from '@/chart'
+
+describe('oneValuePerInstant', () => {
+  it('keeps the last value given for one millisecond', () => {
+    const points: [string, number][] = [
+      ['2026-12-01T20:00:00.000100Z', 1],
+      ['2026-12-01T20:00:00.000900Z', 2],
+    ]
+
+    expect(oneValuePerInstant(points)).toEqual([[Date.parse('2026-12-01T20:00:00Z'), 2]])
+  })
+
+  it('orders instants by time', () => {
+    const points: [string, number][] = [
+      ['2026-12-01T20:01:00Z', 2],
+      ['2026-12-01T20:00:00Z', 1],
+    ]
+
+    expect(oneValuePerInstant(points).map(([, value]) => value)).toEqual([1, 2])
+  })
+})
 
 describe('anchoredAtZero', () => {
   it('drops the bottom to zero for data above it', () => {

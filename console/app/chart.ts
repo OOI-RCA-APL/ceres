@@ -24,6 +24,23 @@ const seriesTokens = [
   '--console-series-7',
 ]
 
+/** One line point: an instant in epoch milliseconds and its value. */
+export type TimePoint = [time: number, value: number]
+
+/** `points` with one value per millisecond, the last given for each, in time order.
+
+An axis tooltip lists every point a series has at the hovered instant, so two points that parse
+to one millisecond read as two values of one series.
+*/
+export function oneValuePerInstant(points: Iterable<[time: string, value: number]>): TimePoint[] {
+  const values = new Map<number, number>()
+  for (const [time, value] of points) {
+    values.set(Date.parse(time), value)
+  }
+
+  return [...values].sort(([left], [right]) => left - right)
+}
+
 /** One end of a value axis, pulled out to include zero.
 
 Which end moves is whichever one the data leaves free, so an all-negative series hangs from a

@@ -1,6 +1,7 @@
 <script lang="ts" setup>
 import type { EngineMetricsHistory, EngineUsage } from '@/api/engine-metrics'
 import type { Option } from '@/chart'
+import { oneValuePerInstant } from '@/chart'
 import { formatByteSize } from '@/utilities'
 
 const { history, resource } = defineProps<{
@@ -35,9 +36,9 @@ const lines = $computed(() => {
   }
 
   return [
-    { name: 'Engine', data: engine },
-    { name: 'Database Server', data: server },
-    { name: 'System', data: system },
+    { name: 'Engine', data: oneValuePerInstant(engine) },
+    { name: 'Database Server', data: oneValuePerInstant(server) },
+    { name: 'System', data: oneValuePerInstant(system) },
   ].filter((line) => line.data.length > 0)
 })
 
