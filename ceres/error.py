@@ -635,5 +635,20 @@ class ReloadConfigInvalidError(_ReloadError, slots=True):
     """The underlying configuration error that caused the reload to fail."""
 
 
-ReloadError: TypeAlias = ReloadConfigPathUnsetError | ReloadConfigInvalidError
+class ReloadConfigChangedError(_ReloadError, slots=True):
+    """Raised when a reload names the fingerprint of a configuration file that has since
+    changed, so applying it would apply something nobody reviewed."""
+
+    __error_status_code__: ClassVar[int] = HTTPStatus.CONFLICT
+    type: Literal["reload-config-changed-error"] = "reload-config-changed-error"
+    expected: str
+    """The fingerprint the reload named."""
+
+    actual: str | None
+    """The fingerprint of the file now, or `None` when the engine has no file."""
+
+
+ReloadError: TypeAlias = (
+    ReloadConfigPathUnsetError | ReloadConfigInvalidError | ReloadConfigChangedError
+)
 """Discriminated union of all reload-related errors."""

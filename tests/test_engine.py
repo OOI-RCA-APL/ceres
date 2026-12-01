@@ -1,14 +1,21 @@
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from typing import TYPE_CHECKING, Any
 
 import pytest
 from pydantic import ValidationError, model_validator
 
-from ceres.address import AddressSelector
+from ceres.address import Address, AddressSelector
 from ceres.component import Component, action
 from ceres.config import Config, ConfigCheckType
 from ceres.data import validate
-from ceres.engine import Engine
-from ceres.error import ComponentCombinedError, ConfigCombinedError
+from ceres.engine import (
+    Engine,
+    ReloadComponentAction,
+    ReloadComponentChange,
+    ReloadSettingsChange,
+)
+from ceres.error import ComponentCombinedError, ConfigCombinedError, ReloadConfigChangedError
 from ceres.project import Project
 from ceres.reference import Ref, unref
 
@@ -289,26 +296,109 @@ async def test_checking_a_configuration_logs_nothing_about_what_it_built(
 
 
 async def test_engine_names_the_project_of_a_loaded_file(tmp_path: Path) -> None:
-    path = tmp_path / "ceres.yaml"
-    path.write_text(
-        "components: [{name: alpha}]\n"
-        f"database:\n  type: sqlite\n  path: {tmp_path / 'records.sqlite'}\n"
-    )
-    engine = Engine()
-    await engine.load(path, checks=())
-    try:
+    path = _project(tmp_path, {"alpha": "ceres.component:Component"})
+    async with _loaded(path) as engine:
         assert engine.project == Project(path)
         alpha = engine.get_component("alpha")
 
         # Each component configuration holds the project outside its comparison, so an
         # unchanged file reloads without rebuilding anything.
-        await engine.reload(checks=())
+        plan = await engine.reload(checks=())
+        assert plan.changes == []
         assert engine.get_component("alpha") is alpha
+
+
+def _project(directory: Path, components: dict[str, str], title: str = "One") -> Path:
+    """Write a configuration file naming `components` by class, its console titled `title`."""
+    path = directory / "ceres.yaml"
+    entries = "".join(f"  - {{name: {name}, class: '{cls}'}}\n" for name, cls in components.items())
+    path.write_text(
+        f"components:\n{entries or '  []\n'}"
+        f"console:\n  title: {title}\n"
+        f"database:\n  type: sqlite\n  path: {directory / 'records.sqlite'}\n"
+    )
+    return path
+
+
+@asynccontextmanager
+async def _loaded(path: Path) -> AsyncIterator[Engine]:
+    engine = Engine()
+    await engine.load(path, checks=())
+    try:
+        yield engine
     finally:
         if engine.server is not None:
             await engine.server.stop()
 
         await engine.database.dispose()
+
+
+def _actions(changes: list[ReloadComponentChange]) -> list[tuple[str, str]]:
+    return [(change.action, str(change.address)) for change in changes]
+
+
+async def test_a_dry_run_reload_plans_without_changing_anything(tmp_path: Path) -> None:
+    path = _project(
+        tmp_path, {"alpha": "ceres.component:Component", "beta": "ceres.component:Component"}
+    )
+    async with _loaded(path) as engine:
+        alpha = engine.get_component("alpha")
+        _project(
+            tmp_path,
+            {"alpha": "tests.test_engine:JobbedComponent", "gamma": "ceres.component:Component"},
+            title="Two",
+        )
+
+        plan = await engine.reload(checks=(), dry_run=True)
+
+        assert not plan.applied
+        assert plan.find(ReloadSettingsChange) == ReloadSettingsChange(changed=["console.title"])
+        assert _actions(plan.components) == [
+            (ReloadComponentAction.RECREATE, "@alpha"),
+            (ReloadComponentAction.REMOVE, "@beta"),
+            (ReloadComponentAction.CREATE, "@gamma"),
+        ]
+        assert plan.components[0].changed == ["class"]
+        assert engine.get_component("alpha") is alpha
+        assert engine.get_component("beta") is not None
+        assert engine.get_component("gamma") is None
+        assert engine.config.console.title == "One"
+
+
+async def test_a_reload_answers_the_changes_it_made(tmp_path: Path) -> None:
+    path = _project(tmp_path, {"alpha": "ceres.component:Component"})
+    async with _loaded(path) as engine:
+        _project(
+            tmp_path,
+            {"alpha": "ceres.component:Component", "broken": "tests.test_engine:BrokenComponent"},
+        )
+
+        plan = await engine.reload(checks=())
+
+        assert plan.applied
+        assert plan.failed
+        [broken] = plan.components
+        assert (broken.action, broken.address) == (ReloadComponentAction.CREATE, Address("@broken"))
+        assert broken.errors != []
+        assert engine.get_component("broken") is None
+
+
+async def test_a_reload_refuses_a_file_changed_since_its_plan(tmp_path: Path) -> None:
+    path = _project(tmp_path, {"alpha": "ceres.component:Component"})
+    async with _loaded(path) as engine:
+        _project(tmp_path, {"alpha": "ceres.component:Component"}, title="Two")
+        plan = await engine.reload(checks=(), dry_run=True)
+        _project(tmp_path, {"alpha": "ceres.component:Component"}, title="Three")
+
+        with pytest.raises(ReloadConfigChangedError):
+            await engine.reload(checks=(), fingerprint=plan.fingerprint)
+
+        assert engine.config.console.title == "One"
+
+        _project(tmp_path, {"alpha": "ceres.component:Component"}, title="Two")
+        applied = await engine.reload(checks=(), fingerprint=plan.fingerprint)
+        assert applied.changes == plan.changes
+        assert engine.config.console.title == "Two"
 
 
 async def test_engine_has_no_project_for_a_mapping() -> None:

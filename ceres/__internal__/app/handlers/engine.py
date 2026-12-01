@@ -39,6 +39,16 @@ async def _filter_operable(
     ]
 
 
+class ReloadRequest(DataObject):
+    """A configuration reload, or with `dry_run` the plan of one."""
+
+    dry_run: bool = False
+    """Answer the plan without changing anything."""
+
+    fingerprint: str | None = None
+    """The `fingerprint` of a reviewed plan, refused when the file changed since."""
+
+
 class StartResult(DataObject):
     started: list[Address]
 
