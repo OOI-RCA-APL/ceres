@@ -29,6 +29,7 @@ __all__ = [
     "RtspNotice",
     "RtspStream",
     "SQLiteDatabaseConfig",
+    "SchedulingConfig",
     "ServerAuthenticationConfig",
     "ServerCORSConfig",
     "ServerCompressionConfig",
@@ -851,6 +852,41 @@ class SQLiteDatabaseConfig:
         hashing: BCryptHashingConfig | Argon2HashingConfig | dict[str, Any] | None = None,
         query: dict[str, str | list[str]] | None = None,
     ) -> Self: ...
+    def __to_dict__(self) -> dict[str, Any]:
+        r"""
+        Return the configuration as a plain dictionary of JSON-compatible values.
+
+        Called through `ceres.data.to_dict` rather than directly.
+        """
+    def __replace__(self, **changes: Any) -> Self:
+        r"""
+        Return a copy of this configuration with the given fields replaced.
+
+        Called through `copy.replace` and `ceres.data.replace` rather than
+        directly. The replacement is built through the constructor, so a change
+        that does not validate is refused here rather than later.
+        """
+    @staticmethod
+    def __json_schema__() -> dict[str, Any]:
+        r"""
+        Return the JSON Schema describing this configuration section.
+
+        Called through `ceres.data.to_json_schema` rather than directly.
+        """
+    def __eq__(self, other: Any) -> bool: ...
+    def __repr__(self) -> str: ...
+
+class SchedulingConfig:
+    r"""
+    How late a scheduled job, pruner, or exporter run may still start.
+    """
+    @property
+    def grace(self) -> timedelta | None:
+        r"""
+        How late a scheduled run may start, unset for however late. A later run is skipped,
+        and runs missed together start once.
+        """
+    def __new__(cls, *, grace: timedelta | int | float | str | None = None) -> Self: ...
     def __to_dict__(self) -> dict[str, Any]:
         r"""
         Return the configuration as a plain dictionary of JSON-compatible values.

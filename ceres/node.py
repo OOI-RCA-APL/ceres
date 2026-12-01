@@ -25,7 +25,7 @@ from ceres.tasklet import Tasklet
 from ceres.timing import utc
 
 if TYPE_CHECKING:
-    from datetime import datetime
+    from datetime import datetime, timedelta
 
     from ceres.__internal__.database.writer import FlushSubscriber
     from ceres.component import Component, ComponentFilter, ComponentFilterArgs, ComponentSystem
@@ -206,6 +206,20 @@ class Node(Tasklet, NodeSource):
                 return inherited.merged(local) if local is not None else inherited
 
         return local
+
+    def get_resolved_grace(self) -> timedelta | None:
+        """Return how late this node's scheduled runs may start.
+
+        Returns:
+            The nearest `scheduling.grace` set on this node or a container, or `None` for
+            however late.
+        """
+        local = self.config.scheduling if self.config is not None else None
+        if local is not None and local.grace is not None:
+            return local.grace
+
+        container = self.__container__
+        return container.get_resolved_grace() if container is not None else None
 
     def store(self, item: Item, /) -> None:
         """Enqueue an item to be persisted by the owning tree's writer.

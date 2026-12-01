@@ -37,6 +37,7 @@ from ceres.__internal__.core import ConsoleConfig as _CoreConsoleConfig
 from ceres.__internal__.core import DatabaseConfigHooks as _CoreDatabaseConfigHooks
 from ceres.__internal__.core import LoggingConfig as _CoreLoggingConfig
 from ceres.__internal__.core import PostgresDatabaseConfig as _CorePostgresDatabaseConfig
+from ceres.__internal__.core import SchedulingConfig as _CoreSchedulingConfig
 from ceres.__internal__.core import ServerAuthenticationConfig as _CoreServerAuthenticationConfig
 from ceres.__internal__.core import ServerCompressionConfig as _CoreServerCompressionConfig
 from ceres.__internal__.core import ServerConfig as _CoreServerConfig
@@ -175,6 +176,14 @@ class LoggingConfig(RustConfigModel, _CoreLoggingConfig):
         return type(self)(**{**self.provided(), **other.provided()})
 
 
+class SchedulingConfig(RustConfigModel, _CoreSchedulingConfig):
+    """How late the scheduled jobs, pruners and exporter runs of a component tree may start.
+
+    The fields and their validation live in the native `ceres.__internal__.core.SchedulingConfig`,
+    this subclass only wires the class into Pydantic.
+    """
+
+
 class JobConfig(DataObject):
     """Configuration for a scheduled job that invokes a component action.
 
@@ -200,6 +209,9 @@ class JobConfig(DataObject):
 
     retry_delay: PositiveTimeDelta = timedelta(seconds=5)
     """Delay between retry attempts."""
+
+    grace: PositiveTimeDelta | None = None
+    """How late a scheduled run may start, the component's `scheduling.grace` when omitted."""
 
     @model_validator(mode="before")
     @to_kwargs
@@ -272,6 +284,8 @@ class _PrunerConfig[TFilter](DataObject):
     prunes: EntityType
     schedule: ScheduleExpr
     filter: TFilter
+    grace: PositiveTimeDelta | None = None
+    """How late a scheduled run may start, the component's `scheduling.grace` when omitted."""
 
 
 class MessagePrunerConfig(_PrunerConfig[MessageFilter]):
@@ -408,6 +422,9 @@ class _ExporterConfig[TFilter: MessageFilter | ParticleFilter | AlertFilter | Lo
 
     schedule: ScheduleExpr | None = None
     """When to write the recent periods' files from the database, never when omitted."""
+
+    grace: PositiveTimeDelta | None = None
+    """How late a scheduled run may start, the component's `scheduling.grace` when omitted."""
 
     lookback: PositiveInt | None = None
     """Periods before the current one each scheduled run covers, 1 when omitted."""
@@ -860,6 +877,9 @@ class ComponentConfig(DataObject):
 
     logging: LoggingConfig | None = None
     """Per-component logging overrides, falls back to the engine config when omitted."""
+
+    scheduling: SchedulingConfig | None = None
+    """Scheduling options of this component and its children, the container's when omitted."""
 
     tags: list[str] = Field(default_factory=list)
     """Arbitrary labels for cross-cutting permission grants."""
@@ -1438,6 +1458,7 @@ class ConfigMeta(DataObject, config=ConfigDict(extra="allow")):
         Discriminator(_database_config_type),
     ] = Field(default_factory=SQLiteDatabaseConfig)
     logging: LoggingConfig = Field(default_factory=LoggingConfig)
+    scheduling: SchedulingConfig = Field(default_factory=SchedulingConfig)
 
     @field_validator("server")
     def _validate_mount_layouts(cls, server: ServerConfig) -> ServerConfig:

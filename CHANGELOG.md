@@ -33,6 +33,9 @@ written, and the release workflow refuses a version that has no entry here.
   cancellation without importing `asyncio`.
 - Logging in to a disabled account is refused with `not-permitted-error`, rather than issuing a
   token every later request refuses.
+- A scheduled job, pruner or exporter run that starts late still runs, once, where it used to be
+  skipped when over a second late. `grace` on the item, or `scheduling.grace` on the engine or a
+  component and inherited by its children, sets how late a run may start.
 
 **CLI**
 

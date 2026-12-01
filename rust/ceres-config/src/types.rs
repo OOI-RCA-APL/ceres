@@ -13,6 +13,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::error::{Problem, Problems};
+use crate::values::TimeDelta;
 
 /// The pattern every name-like configuration value must match.
 pub const NAME_PATTERN: &str = r"[a-zA-Z_\-][a-zA-Z0-9_\-]*";
@@ -135,6 +136,33 @@ impl TryFrom<RawConsoleConfig> for ConsoleConfig {
     }
 }
 
+/// How late a scheduled job, pruner, or exporter run may still start.
+///
+/// The engine and every component may set it, and a component inherits what it leaves unset
+/// from its container.
+#[derive(Debug, Clone, Default, PartialEq, Deserialize, JsonSchema)]
+#[serde(default, deny_unknown_fields)]
+#[schemars(title = "SchedulingConfig")]
+pub struct RawSchedulingConfig {
+    /// How late a scheduled run may start, unset for however late. A later run is skipped, and
+    /// runs missed together start once.
+    pub grace: Option<TimeDelta>,
+}
+
+/// Validated scheduling options, `grace` unset where the configuration left it out.
+#[derive(Debug, Clone, Default, PartialEq, Serialize)]
+pub struct SchedulingConfig {
+    pub grace: Option<TimeDelta>,
+}
+
+impl TryFrom<RawSchedulingConfig> for SchedulingConfig {
+    type Error = Problems;
+
+    fn try_from(raw: RawSchedulingConfig) -> Result<Self, Problems> {
+        Ok(Self { grace: raw.grace })
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -168,6 +196,14 @@ mod tests {
             .map(|problem| problem.location.as_str())
             .collect();
         assert_eq!(locations, ["name", "user"]);
+    }
+
+    #[test]
+    fn scheduling_sections_read_grace() {
+        let raw: RawSchedulingConfig = yaml_serde::from_str("grace: 10m\n").unwrap();
+        let config = SchedulingConfig::try_from(raw).unwrap();
+        assert_eq!(config.grace, Some(TimeDelta::from_secs(600)));
+        assert_eq!(SchedulingConfig::default().grace, None);
     }
 
     #[test]

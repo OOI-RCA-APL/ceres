@@ -60,6 +60,13 @@ python_config! {
         favicon: Option<PathBuf>,
     }
 
+    /// How late a scheduled job, pruner, or exporter run may still start.
+    SchedulingConfig(ceres_config::SchedulingConfig, ceres_config::RawSchedulingConfig) {
+        /// How late a scheduled run may start, unset for however late. A later run is skipped,
+        /// and runs missed together start once.
+        grace: Option<TimeDelta>,
+    }
+
     /// The HTTPS listener of the engine's HTTP server.
     ServerHTTPSConfig(ceres_config::ServerHttpsConfig, ceres_config::RawServerHttpsConfig) {
         /// Port the HTTPS listener binds.
@@ -213,6 +220,7 @@ fn ceres_core(module: &Bound<'_, PyModule>) -> PyResult<()> {
     logging::install_logger();
     module.add_class::<ServiceConfig>()?;
     module.add_class::<ConsoleConfig>()?;
+    module.add_class::<SchedulingConfig>()?;
     module.add_class::<ServerHTTPSConfig>()?;
     module.add_class::<ServerHTTPConfig>()?;
     module.add_class::<ServerAuthenticationConfig>()?;

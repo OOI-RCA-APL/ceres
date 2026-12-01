@@ -14,6 +14,7 @@ spelling of any multi-word key is accepted too.
 | `console` | [`console`](#console) |
 | `database` | [`database` with `type: sqlite`](#database-with-type-sqlite), [`database` with `type: turso`](#database-with-type-turso), [`database` with `type: postgres`](#database-with-type-postgres) |
 | `logging` | [`logging`](#logging) |
+| `scheduling` | [`scheduling`](#scheduling) |
 | `components` | [`components`](#components) |
 | `tags` | list of string |
 | `access` | `deny` or `view` or `operate` or `manage` |
@@ -231,6 +232,14 @@ Per-component or per-engine logging configuration. `output` and `store` set mini
 | `particles` | boolean or `debug` or `info` or `warning` or `error` or `critical` |  | Whether to log parsed particles, or the minimum severity to log them at. |
 | `alerts` | boolean or `debug` or `info` or `warning` or `error` or `critical` |  | Whether to log alerts, or the minimum severity to log them at. |
 
+## `scheduling`
+
+How late a scheduled job, pruner, or exporter run may still start. The engine and every component may set it, and a component inherits what it leaves unset from its container.
+
+| Key | Type | Default | Description |
+| --- | --- | --- | --- |
+| `grace` | number or string |  | How late a scheduled run may start, unset for however late. A later run is skipped, and runs missed together start once. |
+
 ## `components`
 
 Configuration tree for a single component and any nested child components. A `ComponentConfig` is the unit users edit in YAML, it selects the component class to instantiate, supplies constructor arguments, and declares the component's connections, sieves, jobs, pruners, and child components.
@@ -248,6 +257,7 @@ Configuration tree for a single component and any nested child components. A `Co
 | `components` | list of [`ComponentConfig`](#componentconfig) |  | Nested child component configurations. |
 | `name` | string | required | Component name, unique within its parent and used to build the component address. |
 | `logging` | object |  | Per-component logging overrides, falls back to the engine config when omitted. |
+| `scheduling` | object |  | Scheduling options of this component and its children, the container's when omitted. |
 | `access` | `deny` or `view` or `operate` or `manage` |  | Default access level for this component, inherited by children when not overridden. |
 
 ### `ConnectionConfig`
@@ -308,6 +318,7 @@ Configuration for a scheduled job that invokes a component action. A job names t
 | `schedule` | [`CronSchedule`](#cronschedule) or [`IntervalSchedule`](#intervalschedule) or [`OrSchedule`](#orschedule) | required | Schedule controlling when the job runs. |
 | `retries` | integer | `0` | Number of additional attempts if the action raises. |
 | `retry-delay` | string | `'PT5S'` | Delay between retry attempts. |
+| `grace` | string |  | How late a scheduled run may start, the component's `scheduling.grace` when omitted. |
 
 ### `MessagePrunerConfig`
 
@@ -319,6 +330,7 @@ Pruner configuration that periodically deletes matching `Message` records.
 | `prunes` | string | `'message'` |  |
 | `schedule` | [`CronSchedule`](#cronschedule) or [`IntervalSchedule`](#intervalschedule) or [`OrSchedule`](#orschedule) | required |  |
 | `filter` | [`MessageFilter`](#messagefilter) | required |  |
+| `grace` | string |  |  |
 
 ### `ParticlePrunerConfig`
 
@@ -330,6 +342,7 @@ Pruner configuration that periodically deletes matching `Particle` records.
 | `prunes` | string | `'particle'` |  |
 | `schedule` | [`CronSchedule`](#cronschedule) or [`IntervalSchedule`](#intervalschedule) or [`OrSchedule`](#orschedule) | required |  |
 | `filter` | [`ParticleFilter`](#particlefilter) | required |  |
+| `grace` | string |  |  |
 
 ### `AlertPrunerConfig`
 
@@ -341,6 +354,7 @@ Pruner configuration that periodically deletes matching `Alert` records.
 | `prunes` | string | `'alert'` |  |
 | `schedule` | [`CronSchedule`](#cronschedule) or [`IntervalSchedule`](#intervalschedule) or [`OrSchedule`](#orschedule) | required |  |
 | `filter` | [`AlertFilter`](#alertfilter) | required |  |
+| `grace` | string |  |  |
 
 ### `LogEntryPrunerConfig`
 
@@ -352,6 +366,7 @@ Pruner configuration that periodically deletes matching `LogEntry` records.
 | `prunes` | string | `'log-entry'` |  |
 | `schedule` | [`CronSchedule`](#cronschedule) or [`IntervalSchedule`](#intervalschedule) or [`OrSchedule`](#orschedule) | required |  |
 | `filter` | [`LogEntryFilter`](#logentryfilter) | required |  |
+| `grace` | string |  |  |
 
 ### `MessageExporterConfig`
 
@@ -370,6 +385,7 @@ Exporter configuration that writes stored `Message` records to files.
 | `path` | string |  |  |
 | `live` | boolean |  |  |
 | `schedule` | [`CronSchedule`](#cronschedule) or [`IntervalSchedule`](#intervalschedule) or [`OrSchedule`](#orschedule) |  |  |
+| `grace` | string |  |  |
 | `lookback` | integer |  |  |
 
 ### `ParticleExporterConfig`
@@ -389,6 +405,7 @@ Exporter configuration that writes stored `Particle` records to files.
 | `path` | string |  |  |
 | `live` | boolean |  |  |
 | `schedule` | [`CronSchedule`](#cronschedule) or [`IntervalSchedule`](#intervalschedule) or [`OrSchedule`](#orschedule) |  |  |
+| `grace` | string |  |  |
 | `lookback` | integer |  |  |
 | `type` | string |  | Particle class to export, whose data fields become columns. A format whose columns are fixed, such as `csv`, needs it. |
 
@@ -409,6 +426,7 @@ Exporter configuration that writes stored `Alert` records to files.
 | `path` | string |  |  |
 | `live` | boolean |  |  |
 | `schedule` | [`CronSchedule`](#cronschedule) or [`IntervalSchedule`](#intervalschedule) or [`OrSchedule`](#orschedule) |  |  |
+| `grace` | string |  |  |
 | `lookback` | integer |  |  |
 
 ### `LogEntryExporterConfig`
@@ -428,6 +446,7 @@ Exporter configuration that writes stored `LogEntry` records to files.
 | `path` | string |  |  |
 | `live` | boolean |  |  |
 | `schedule` | [`CronSchedule`](#cronschedule) or [`IntervalSchedule`](#intervalschedule) or [`OrSchedule`](#orschedule) |  |  |
+| `grace` | string |  |  |
 | `lookback` | integer |  |  |
 
 ### `ComponentConfig`
@@ -447,6 +466,7 @@ Configuration tree for a single component and any nested child components. A `Co
 | `components` | list of [`ComponentConfig`](#componentconfig) |  | Nested child component configurations. |
 | `name` | string | required | Component name, unique within its parent and used to build the component address. |
 | `logging` | object |  | Per-component logging overrides, falls back to the engine config when omitted. |
+| `scheduling` | object |  | Scheduling options of this component and its children, the container's when omitted. |
 | `access` | `deny` or `view` or `operate` or `manage` |  | Default access level for this component, inherited by children when not overridden. |
 
 ### `MessageFilter`

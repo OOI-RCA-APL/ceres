@@ -1,9 +1,9 @@
 from asyncio import CancelledError
-from datetime import UTC
 from threading import Lock
 from typing import TYPE_CHECKING, Any, cast
 
 from ceres.__internal__.manager import BaseComponentManager
+from ceres.__internal__.scheduling import add_schedule, create_scheduler
 from ceres.concurrency import sleep
 from ceres.config import PrunerConfig  # noqa: TC001 (APScheduler reads `__run` annotations)
 from ceres.entity import EntityType
@@ -20,7 +20,6 @@ from ceres.event import (
 
 if TYPE_CHECKING:
     from apscheduler.job import Job as InternalJob
-    from apscheduler.schedulers.base import BaseScheduler
 
     from ceres.__internal__.protocols import ComponentSource
 
@@ -42,15 +41,9 @@ class PrunerManager(BaseComponentManager):
 
     def __init__(self, source: ComponentSource, /) -> None:
         super().__init__(source)
-        self.__scheduler = self.__create_scheduler()
+        self.__scheduler = create_scheduler()
         self.__pruners: dict[str, PrunerConfig] = {}
         self.__lock = Lock()
-
-    @classmethod
-    def __create_scheduler(cls) -> BaseScheduler:
-        from apscheduler.schedulers.asyncio import AsyncIOScheduler
-
-        return AsyncIOScheduler(timezone=UTC)
 
     @property
     def count(self) -> int:
@@ -69,7 +62,7 @@ class PrunerManager(BaseComponentManager):
 
             with self.__lock:
                 self.__scheduler.remove_all_jobs()
-                self.__scheduler = self.__create_scheduler()
+                self.__scheduler = create_scheduler()
 
     def add(self, pruner: PrunerConfig) -> None:
         """Register a pruner to be executed according to its defined schedule.
@@ -133,22 +126,17 @@ class PrunerManager(BaseComponentManager):
                 self.__scheduler.remove_job(job.id)
 
     def __sync_pruners(self) -> None:
-        for name, job in self.__pruners.items():
-            internal: InternalJob | None = self.__scheduler.get_job(name)
-            if internal is not None:
-                continue
-
-            from ceres.job import _get_trigger_adapter_class
-
-            TriggerAdapter = _get_trigger_adapter_class()
-            trigger = job.schedule.create_trigger()
-            internal = self.__scheduler.add_job(
-                self.__run,
-                args=[job],
-                trigger=TriggerAdapter(trigger),
-                name=name,
-                id=name,
-            )
+        grace = self.__node__.get_resolved_grace()
+        for name, pruner in self.__pruners.items():
+            if self.__scheduler.get_job(name) is None:
+                add_schedule(
+                    self.__scheduler,
+                    name,
+                    pruner.schedule,
+                    self.__run,
+                    [pruner],
+                    pruner.grace if pruner.grace is not None else grace,
+                )
 
     async def __run(self, pruner: PrunerConfig) -> None:
         self.__system__.events.emit(PruneStartedEvent, pruner=pruner.name)
