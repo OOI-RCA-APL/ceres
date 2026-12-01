@@ -13,6 +13,7 @@ const {
   visibility = 'always',
   readout = true,
   label,
+  leading = false,
 } = defineProps<{
   direction: 'vertical' | 'horizontal'
 
@@ -37,6 +38,10 @@ const {
 
   /** What the grip sizes, for a screen reader. */
   label?: string
+
+  /** Whether the grip sits on the leading edge of what it sizes, such as a panel docked to the
+  right, so dragging toward the start grows it. */
+  leading?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -71,6 +76,11 @@ function clamp(size: number) {
 const isVertical = $computed(() => direction == 'vertical')
 const axis = isVertical ? 'y' : 'x'
 
+function sizeAt(current: Drag): number {
+  const moved = current.end[axis] - current.start[axis]
+  return clamp(current.startModelValue + (leading ? -moved : moved))
+}
+
 let drag = $ref<Drag | null>(null)
 
 // Where the readout sits while a size is being dragged out. Kept in viewport terms, since it is
@@ -100,8 +110,7 @@ function onPointerMove(event: PointerEvent) {
   drag.end.x = Math.max(event.pageX, 0)
   drag.end.y = Math.max(event.pageY, 0)
   pointer = { x: event.clientX, y: event.clientY }
-  const size = clamp(drag.startModelValue + drag.end[axis] - drag.start[axis])
-  emit('update:modelValue', size)
+  emit('update:modelValue', sizeAt(drag))
 }
 
 function onPointerUp(event: PointerEvent) {
@@ -116,7 +125,7 @@ function onPointerUp(event: PointerEvent) {
   // A click without movement sizes nothing, so a row sized to its contents stays so and a
   // double click can reset it.
   if (drag.end[axis] !== drag.start[axis]) {
-    emit('update:modelValue', clamp(drag.startModelValue + drag.end[axis] - drag.start[axis]))
+    emit('update:modelValue', sizeAt(drag))
   }
 
   drag = null

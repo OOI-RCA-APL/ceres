@@ -11,8 +11,8 @@ const drawer = useDrawer()
 const navigation = useNavigation()
 </script>
 
-<!-- The window is the scroll container, which is what lets page headers and the workspace tab
-strip pin with `position: sticky` and the scroll-memory helpers read `window.scrollY`. -->
+<!-- The window is the scroll container, which lets page headers pin with `position: sticky`. A
+workspace page fills the screen below its header and scrolls its canvas and details itself. -->
 <template>
   <div>
     <header

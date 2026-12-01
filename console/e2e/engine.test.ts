@@ -45,6 +45,7 @@ test.describe('component metrics', () => {
         { timeout: 20_000 },
       )
       .toContain('"echo"')
+    await page.getByRole('button', { name: 'Details' }).click()
     await page.getByRole('button', { name: 'Metrics' }).click()
 
     const row = page.getByRole('row').filter({ hasText: 'echo' })

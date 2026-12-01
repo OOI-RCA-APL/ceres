@@ -1,5 +1,4 @@
 <script lang="ts" setup>
-import { until, useMediaQuery } from '@vueuse/core'
 import { upperFirst } from 'lodash-es'
 import { computed, watch } from 'vue'
 import { stringify } from 'yaml'
@@ -59,20 +58,15 @@ const canManage = $computed(() => access.canManage(address.toString()))
 // which nobody else sees.
 const canCreate = $computed(() => access.canView(address.toString()))
 
-// Below this width the overview's two columns stack into one, which makes it roughly twice as
-// tall. A height dragged on a wide screen then clips it mid-item so there it sizes to its own
-// content instead and the drag handle goes away with the drag.
-const overviewColumnsMin = 720
-const overviewStacks = useMediaQuery(`(max-width: ${overviewColumnsMin - 1}px)`)
-
-// Persist each section's open state per component address. The page remounts on navigation
-// between components so this re-reads for the new address.
+// Persist the details' open state, width and each section's expansion per component address.
+// The page remounts on navigation between components so this re-reads for the new address.
 const persisted = usePersisted({
   schema: ({ object, boolean, number, record, string }) =>
     object({
-      configuration: boolean().default(true),
-      workspaces: boolean().default(true),
-      connections: boolean().default(false),
+      details: boolean().default(false),
+      detailsSize: number().default(380),
+      configuration: boolean().default(false),
+      connections: boolean().default(true),
       jobs: boolean().default(false),
       metrics: boolean().default(false),
       files: boolean().default(true),
@@ -82,38 +76,30 @@ const persisted = usePersisted({
       particleTypes: record(string(), boolean()).default({}),
       queries: boolean().default(false),
       actions: boolean().default(false),
-      overviewCollapsed: boolean().default(false),
-      overviewSize: number().nullable().default(null),
-      workspaceCollapsed: boolean().default(false),
     }),
   methods: computed(() => [
-    { type: 'local-storage' as const, key: ['component-detail-drawers', address] },
+    { type: 'local-storage' as const, key: ['component-details', address] },
   ]),
 })
-
-// A collapsed configuration leaves its column as one closed bar with the rest of the panel empty
-// beside it so the workspaces move under it and the reference lists get the width to themselves.
-// Stacked there is only one column, and expanded the configuration fills its own.
-const workspacesUnderConfig = $computed(
-  () => configHighlighted != null && !overviewStacks.value && !persisted.configuration,
-)
 
 // The shared default set for this component, in standard order.
 let placedWorkspaces = $ref<Workspace[]>([])
 
-// What this user's strip actually shows. The defaults are what someone who has never touched this
-// strip sees, and their own set takes over from there.
+// What this user's tabs actually show. The defaults are what someone who has never touched these
+// tabs sees, and their own set takes over from there.
 const scopedWorkspaces = $computed(() =>
   resolveTabs(placedWorkspaces, tabs.setFor(address.toString()), (workspace) => workspace.id),
 )
 
-// Placed here but not in the strip, which the add button offers before creating one.
+// Placed here but not on the tabs, which the add button offers before creating one.
 const openableWorkspaces = $computed(() => {
   const shown = new Set(scopedWorkspaces.map((workspace) => workspace.id))
   return placedWorkspaces.filter((workspace) => !shown.has(workspace.id))
 })
 
 let hostRef = $ref<InstanceType<typeof CWorkspaceHost> | null>(null)
+
+let managing = $ref(false)
 
 function shareScoped(ids: string[]) {
   void workspaces.copyLink(address.toString(), ids)
@@ -125,7 +111,7 @@ async function refreshScoped() {
 
 // Scoped workspaces are fetched separately from the store's own list so the tabs are refetched
 // whenever that list changes. The store refreshes it after every create, update, and delete,
-// which covers a workspace being renamed or deleted from the tab shown below.
+// which covers a workspace being renamed or deleted from the open tab.
 watch(
   () => workspaces.all,
   () => {
@@ -133,26 +119,30 @@ watch(
   },
 )
 
+/** Show a workspace that just joined this component. The details were the whole page while
+nothing was open, so they stay open beside it rather than vanishing under the new canvas. */
+function showCreated(id: string) {
+  if (hostRef?.activeWorkspaceId == null) {
+    persisted.details = true
+  }
+
+  hostRef?.showWorkspace(id)
+}
+
 function createScoped() {
   dialogs.createWorkspace(address.toString()).onOk(async (created: Workspace) => {
     await refreshScoped()
-    hostRef?.reveal(created.id)
+    showCreated(created.id)
   })
 }
 
-/** Land widgets the particles section built on the workspace open on this component's strip,
-through its live editing session so they show immediately as uncommitted changes. With none
-open, a private workspace is created and opened to carry them. */
+/** Land widgets a details section built on the open workspace, through its live editing session
+so they show immediately as uncommitted changes. With none open, a private workspace is created
+and opened to carry them. */
 async function createWidgetsScoped(widgets: Widget[]) {
   const [first, ...rest] = widgets
   if (first == null) {
     return
-  }
-
-  // Hidden workspace content comes back first, since the widgets land through the mounted page.
-  if (hostRef?.activeWorkspaceId != null && persisted.workspaceCollapsed) {
-    persisted.workspaceCollapsed = false
-    await until(() => hostRef?.workspace != null).toBeTruthy({ timeout: 5000 })
   }
 
   // A missing workspace ref with one open means it failed to mount, and falling through would
@@ -184,13 +174,13 @@ async function createWidgetsScoped(widgets: Widget[]) {
       },
     })
     await refreshScoped()
-    hostRef?.reveal(created.id)
+    showCreated(created.id)
   } catch {
     notify.error('Failed to add the widgets.')
   }
 }
 
-// A file dropped on this component's strip belongs to this component, and is shared or private on
+// A file dropped on this component's tabs belongs to this component, and is shared or private on
 // the same terms as one created here.
 async function importScoped(files: File[]) {
   const imported = await workspaces.importWorkspaces(files, {
@@ -199,7 +189,7 @@ async function importScoped(files: File[]) {
   })
   await refreshScoped()
   if (imported.length > 0) {
-    hostRef?.reveal((imported[0] as Workspace).id)
+    showCreated((imported[0] as Workspace).id)
   }
 }
 
@@ -227,10 +217,12 @@ const accessIcon = $computed(() => {
 })
 
 // The endpoint rejects callers with no access to the component, in which case the failure is
-// expected and simply hides the section.
+// expected and simply hides the section. Fetched only once the section is opened, since the YAML
+// is reference rather than status.
 const configQuery = useQuery({
   queryKey: computed(() => ['component-config', address.toString()]),
   queryFn: () => engine.components.getConfig(address),
+  enabled: computed(() => persisted.configuration),
   retry: false,
 })
 
@@ -275,19 +267,14 @@ function jobLabel(job: JobInfo): string {
   return `${schedule}, next run at ${utc(job.next_run).format('YYYY-MM-DD HH:mm')} UTC.`
 }
 
-const configText = $computed(() => {
+// Shown as YAML to match how the configuration is written in `ceres.yaml`.
+const configHighlighted = $computed(() => {
   const config = configQuery.data.value
-  if (config == null) {
-    return null
-  }
-
-  // Shown as YAML to match how the configuration is written in `ceres.yaml`.
-  return stringify(config)
+  return config == null ? null : highlight(stringify(config), 'yaml')
 })
 
-const configHighlighted = $computed(() =>
-  configText == null ? null : highlight(configText, 'yaml'),
-)
+const insertAt = $computed(() => hostRef?.workspace?.insertWidgetsAt)
+const insertDrag = $computed(() => hostRef?.workspace?.startInsertDrag)
 </script>
 
 <template>
@@ -295,18 +282,17 @@ const configHighlighted = $computed(() =>
     <template #header-append>
       <c-status-badge v-if="component" :address class="ml-2" :scale="0.65" />
       <div class="flex-1" />
-      <c-tooltip :text="`${persisted.overviewCollapsed ? 'Show' : 'Hide'} Details`">
-        <c-button
-          class="mr-2"
-          :color="persisted.overviewCollapsed ? 'neutral' : 'primary'"
-          :icon="persisted.overviewCollapsed ? icons.menuDown : icons.menuUp"
-          size="xs"
-          :trailing-icon="icons.overview"
-          variant="ghost"
-          @click="persisted.overviewCollapsed = !persisted.overviewCollapsed"
-        />
-      </c-tooltip>
-      <!-- Flush with the right edge of the widgets below, whose cards sit half a gutter in. -->
+      <c-button
+        v-if="component != null && hostRef?.activeWorkspaceId != null"
+        :aria-pressed="persisted.details"
+        class="mr-2"
+        :color="persisted.details ? 'primary' : 'neutral'"
+        :icon="icons.overview"
+        label="Details"
+        size="xs"
+        :variant="persisted.details ? 'soft' : 'ghost'"
+        @click="persisted.details = !persisted.details"
+      />
       <c-tooltip
         v-if="effectiveAccess != null"
         :text="`You have permissions to ${effectiveAccess} this component.`"
@@ -321,86 +307,34 @@ const configHighlighted = $computed(() =>
     <c-workspace-host
       v-else
       ref="hostRef"
-      v-model:overview-collapsed="persisted.overviewCollapsed"
-      v-model:overview-size="persisted.overviewSize"
-      v-model:workspace-collapsed="persisted.workspaceCollapsed"
+      v-model:inspector-open="persisted.details"
+      v-model:inspector-size="persisted.detailsSize"
       :adoptable="placedWorkspaces"
       bound
       :can-create="canCreate"
       :can-manage="canManage"
+      managed
       :openable="openableWorkspaces"
       :placement="address.toString()"
       :refresh="refreshScoped"
-      :resizable="!overviewStacks"
       :workspaces="scopedWorkspaces"
       @create="createScoped"
       @import="importScoped"
+      @manage="managing = true"
       @share="shareScoped"
     >
-      <template #overview="{ openListed }">
-        <div class="grid min-h-full grid-cols-12 gap-4 p-4">
-          <div
-            v-if="configHighlighted != null"
-            class="col-span-12 min-h-0 min-[720px]:col-span-5"
-            :class="persisted.configuration && 'flex flex-col'"
-          >
-            <div class="border-default flex min-h-0 flex-col rounded-md border">
-              <c-detail-section v-model:expanded="persisted.configuration" title="Configuration">
-                <!-- eslint-disable vue/no-v-html -->
-                <!-- prettier-ignore -->
-                <pre
-                  class="m-0 overflow-x-auto px-3 pb-3 text-[12px] leading-normal"
-                ><code v-html="configHighlighted" /></pre>
-                <!-- eslint-enable vue/no-v-html -->
-              </c-detail-section>
-            </div>
-            <c-component-workspaces-section
-              v-if="workspacesUnderConfig"
-              v-model:expanded="persisted.workspaces"
-              :can-manage="canManage"
-              class="mt-2"
-              collapsible
-              :open-ids="scopedWorkspaces.map((workspace) => workspace.id)"
-              :placement="address.toString()"
-              title="Workspaces"
-              :workspaces="placedWorkspaces"
-              @close="(id: string) => hostRef?.close(id)"
-              @open="openListed"
-              @open-beside="(afterId: string, id: string) => hostRef?.openBeside(afterId, id)"
-              @share="shareScoped"
-            />
-          </div>
-
-          <div
-            :class="
-              configHighlighted != null ? 'col-span-12 min-[720px]:col-span-7' : 'col-span-12'
-            "
-          >
-            <!-- Workspaces lead the column rather than sitting under the procedure lists, since
-            they are what the page is usually opened for and the rest is reference. -->
-            <c-component-workspaces-section
-              v-if="!workspacesUnderConfig"
-              v-model:expanded="persisted.workspaces"
-              :can-manage="canManage"
-              class="mb-2"
-              collapsible
-              :open-ids="scopedWorkspaces.map((workspace) => workspace.id)"
-              :placement="address.toString()"
-              title="Workspaces"
-              :workspaces="placedWorkspaces"
-              @close="(id: string) => hostRef?.close(id)"
-              @open="openListed"
-              @open-beside="(afterId: string, id: string) => hostRef?.openBeside(afterId, id)"
-              @share="shareScoped"
-            />
-
+      <!-- Grouped by what the details are opened for, status first since it is what changes. -->
+      <template #inspector>
+        <div class="flex flex-col gap-3 p-3">
+          <section>
+            <c-text class="mb-1" variant="th">Status</c-text>
             <c-list>
               <c-component-connections-section
                 v-model:expanded="persisted.connections"
                 :address
                 :connections
-                :insert-at="hostRef?.workspace?.insertWidgetsAt"
-                :insert-drag="hostRef?.workspace?.startInsertDrag"
+                :insert-at
+                :insert-drag
                 :running
                 @create="createWidgetsScoped"
               />
@@ -416,20 +350,38 @@ const configHighlighted = $computed(() =>
                 </c-list-item>
               </c-detail-section>
               <c-component-metrics-section v-model:expanded="persisted.metrics" :address />
-              <c-detail-section
-                v-if="component.mounts.length > 0"
-                v-model:expanded="persisted.files"
-                :title="`Files (${component.mounts.length})`"
-              >
-                <c-file-mount v-for="mount in component.mounts" :key="mount.id" :mount />
-              </c-detail-section>
-              <c-component-exporters-section v-model:expanded="persisted.exporters" :address />
+            </c-list>
+          </section>
+
+          <section>
+            <c-text class="mb-1" variant="th">Data</c-text>
+            <c-component-particles-section
+              v-model:expanded="persisted.particles"
+              v-model:expanded-types="persisted.particleTypes"
+              :address
+              :insert-at
+              :insert-drag
+              @create="createWidgetsScoped"
+            />
+            <c-list class="mt-2">
               <c-detail-section v-model:expanded="persisted.records" title="Records">
-                <c-record-counts-chart :address />
+                <c-record-counts-chart v-if="persisted.records" :address />
               </c-detail-section>
             </c-list>
+          </section>
 
-            <c-list class="mt-2">
+          <section>
+            <c-text class="mb-1" variant="th">Controls</c-text>
+            <c-list>
+              <c-component-actions-section
+                v-model:expanded="persisted.actions"
+                :access="effectiveAccess"
+                :actions
+                :address
+                :insert-at
+                :insert-drag
+                @create="createWidgetsScoped"
+              />
               <c-detail-section
                 v-model:expanded="persisted.queries"
                 :title="`Queries (${queries.length})`"
@@ -452,44 +404,53 @@ const configHighlighted = $computed(() =>
                   </c-tooltip>
                 </c-list-item>
               </c-detail-section>
-              <c-component-actions-section
-                v-model:expanded="persisted.actions"
-                :access="effectiveAccess"
-                :actions
-                :address
-                :insert-at="hostRef?.workspace?.insertWidgetsAt"
-                :insert-drag="hostRef?.workspace?.startInsertDrag"
-                @create="createWidgetsScoped"
-              />
             </c-list>
+          </section>
 
-            <c-component-particles-section
-              v-model:expanded="persisted.particles"
-              v-model:expanded-types="persisted.particleTypes"
-              :address
-              class="mt-2"
-              :insert-at="hostRef?.workspace?.insertWidgetsAt"
-              :insert-drag="hostRef?.workspace?.startInsertDrag"
-              @create="createWidgetsScoped"
-            />
+          <section>
+            <c-text class="mb-1" variant="th">Storage</c-text>
+            <c-list>
+              <c-detail-section
+                v-if="component.mounts.length > 0"
+                v-model:expanded="persisted.files"
+                :title="`Files (${component.mounts.length})`"
+              >
+                <c-file-mount v-for="mount in component.mounts" :key="mount.id" :mount />
+              </c-detail-section>
+              <c-component-exporters-section v-model:expanded="persisted.exporters" :address />
+            </c-list>
+          </section>
 
-            <div v-if="component.tags.length > 0" class="mt-2">
-              <c-text class="mb-1" variant="th">Tags</c-text>
-              <div class="flex flex-wrap gap-1">
-                <c-badge
-                  v-for="tag in component.tags"
-                  :key="tag"
-                  color="neutral"
-                  size="sm"
-                  variant="outline"
-                >
-                  {{ tag }}
-                </c-badge>
-              </div>
+          <section>
+            <c-text class="mb-1" variant="th">Setup</c-text>
+            <c-list>
+              <c-detail-section v-model:expanded="persisted.configuration" title="Configuration">
+                <c-text v-if="configHighlighted == null" class="px-3" variant="description">
+                  Not available with your access.
+                </c-text>
+                <!-- eslint-disable vue/no-v-html -->
+                <!-- prettier-ignore -->
+                <pre
+                  v-else
+                  class="m-0 overflow-x-auto px-3 pb-3 text-[12px] leading-normal"
+                ><code v-html="configHighlighted" /></pre>
+                <!-- eslint-enable vue/no-v-html -->
+              </c-detail-section>
+            </c-list>
+            <div v-if="component.tags.length > 0" class="mt-2 flex flex-wrap gap-1">
+              <c-badge
+                v-for="tag in component.tags"
+                :key="tag"
+                color="neutral"
+                size="sm"
+                variant="outline"
+              >
+                {{ tag }}
+              </c-badge>
             </div>
-          </div>
+          </section>
 
-          <div v-if="component.components.length > 0" class="col-span-12">
+          <section v-if="component.components.length > 0">
             <c-text class="mb-1" variant="th">Subcomponents</c-text>
             <c-list>
               <c-list-item
@@ -497,16 +458,29 @@ const configHighlighted = $computed(() =>
                 :key="child.name"
                 :to="`/components/${child.address}`"
               >
-                <div class="grow">
-                  <c-text variant="body3">{{ child.name }}</c-text>
-                  <c-text variant="description">{{ child.address }}</c-text>
-                </div>
+                <c-text class="grow" variant="body3">{{ child.name }}</c-text>
                 <c-status-badge :address="child.address" />
               </c-list-item>
             </c-list>
-          </div>
+          </section>
         </div>
       </template>
     </c-workspace-host>
+
+    <c-modal v-model:open="managing" title="Manage Workspaces" :ui="{ content: 'w-[560px]' }">
+      <template #body>
+        <c-component-workspaces-section
+          :can-manage="canManage"
+          :open-ids="scopedWorkspaces.map((workspace) => workspace.id)"
+          :placement="address.toString()"
+          title="Workspaces"
+          :workspaces="placedWorkspaces"
+          @close="(id: string) => hostRef?.close(id)"
+          @open="(id: string) => ((managing = false), hostRef?.showWorkspace(id))"
+          @open-beside="(afterId: string, id: string) => hostRef?.openBeside(afterId, id)"
+          @share="shareScoped"
+        />
+      </template>
+    </c-modal>
   </c-full-page>
 </template>

@@ -1,14 +1,12 @@
 <script lang="ts" setup>
-import { useResizeObserver } from '@vueuse/core'
-import { watch } from 'vue'
+import { useElementSize } from '@vueuse/core'
+import { useSlots, watch } from 'vue'
 
-import CComponentWorkspaceStrip, {
-  overviewFillHeight,
-} from '@/components/c-component-workspace-strip.vue'
 import { appHeaderHeight, pageHeaderHeight } from '@/components/c-full-page.vue'
 import CWorkspace from '@/components/c-workspace.vue'
+import icons from '@/icons'
 import { useNavigation } from '@/navigation'
-import { peekAt, useScrollMemory } from '@/scroll'
+import { useScrollMemory } from '@/scroll'
 import { useLastWorkspace, useRequestedWorkspaces, useTabs } from '@/tabs'
 import type { Workspace } from '@/workspace'
 
@@ -21,16 +19,17 @@ const {
   canManage = false,
   bound = false,
   showPlacement = false,
-  resizable = true,
+  overview = false,
+  managed = false,
   refresh = null,
 } = defineProps<{
-  /** The address the strip's tabs are kept under, and the scroll memory's key. */
+  /** The address the tabs are kept under, and the scroll memory's key. */
   placement: string
 
-  /** The workspaces on the strip, resolved by the hosting page. */
+  /** The workspaces on the tab row, resolved by the hosting page. */
   workspaces: Workspace[]
 
-  /** Workspaces not on the strip that the add button offers. */
+  /** Workspaces not on the tab row that the add button offers. */
   openable: Workspace[]
 
   /** The workspaces an address request may open. Empty means the page's list has not landed
@@ -40,19 +39,22 @@ const {
   canCreate?: boolean
   canManage?: boolean
 
-  /** Forwarded to the tabs, which draw a bound strip differently. */
+  /** Forwarded to the tabs, which draw a bound tab row differently. */
   bound?: boolean
 
-  /** Whether each tab names where its workspace came from, for a strip spanning several
+  /** Whether each tab names where its workspace came from, for a tab row spanning several
   placements. */
   showPlacement?: boolean
 
-  /** Whether the overview keeps a dragged height. A page whose overview reflows to one column
-  turns this off so the drag never clips it mid-item. */
-  resizable?: boolean
+  /** Whether an "Overview" entry leads the tabs. Showing no workspace then means showing the
+  overview, so the host never picks a remembered tab on its own. */
+  overview?: boolean
 
-  /** Refetches the page's placed workspaces, awaited before a copy joins the strip so the
-  strip can resolve it. Pages whose lists follow the store need none. */
+  /** Whether the add menu offers "Manage Workspaces". */
+  managed?: boolean
+
+  /** Refetches the page's placed workspaces, awaited before a copy joins the tabs so they can
+  resolve it. Pages whose lists follow the store need none. */
   refresh?: (() => Promise<void>) | null
 }>()
 
@@ -60,23 +62,27 @@ const emit = defineEmits<{
   create: []
   import: [files: File[]]
   share: [ids: string[]]
+  manage: []
 }>()
 
-/** Whether the overview shows at all, toggled from the page header. */
-let overviewCollapsed = $(defineModel<boolean>('overviewCollapsed', { default: false }))
+/** Whether the inspector shows beside the open workspace. */
+let inspectorOpen = $(defineModel<boolean>('inspectorOpen', { default: false }))
 
-/** The overview's dragged height, null while it still sizes to the fill. */
-let overviewSize = $(defineModel<number | null>('overviewSize', { default: null }))
+/** The inspector's width in pixels. */
+let inspectorSize = $(defineModel<number>('inspectorSize', { default: 380 }))
 
-/** Whether workspace content below the strip is hidden. */
-let workspaceCollapsed = $(defineModel<boolean>('workspaceCollapsed', { default: false }))
-
+const slots = useSlots()
 const navigation = useNavigation()
 const tabs = useTabs()
 
-// The tab strip pins under the page's own header so scrolling the overview away leaves the
-// tabs directly beneath it.
-const workspaceStickyTop = appHeaderHeight + pageHeaderHeight
+/** The narrowest the canvas gets beside the inspector. Narrower than this the inspector opens
+as a sheet over the canvas instead, which keeps the canvas mounted and scrolled where it was. */
+const canvasMinimum = 560
+
+// The host fills what the page header leaves of the screen so the canvas and the inspector each
+// own their scroll, and neither moves when the other is scrolled. The extra pixel is the rule
+// under the page header.
+const height = `calc(100dvh - ${appHeaderHeight + pageHeaderHeight + 1}px)`
 
 const lastWorkspace = useLastWorkspace(() => placement)
 
@@ -89,64 +95,28 @@ let activeWorkspaceId = $ref<string | null>(null)
 const requested = useRequestedWorkspaces(navigation.router)
 const requestedIds = $computed(() => requested.workspace)
 
-let overviewElement = $ref<HTMLElement | null>(null)
+let rootElement = $ref<HTMLElement | null>(null)
+let canvasElement = $ref<HTMLElement | null>(null)
 
-// Unsized, the overview reaches to where the strip rests on the bottom edge. Dragged, it is
-// that height exactly, so shortening it takes effect rather than being floored back to the
-// fill.
-const overviewHeightStyle = $computed(() => ({
-  height: overviewSize != null ? `${overviewSize}px` : overviewFillHeight(workspaceStickyTop),
-}))
+const { width } = useElementSize($$(rootElement))
 
-// What a drag starts from while the overview is still unsized, read off the box rather than
-// recomputed, so the first move carries on from the height already on screen.
-let overviewMeasuredHeight = $ref(0)
-useResizeObserver($$(overviewElement), ([entry]) => {
-  if (entry != null) {
-    overviewMeasuredHeight = entry.contentRect.height
-  }
-})
+const hasInspector = $computed(() => slots.inspector != null)
+const showingOverview = $computed(() => overview && activeWorkspaceId == null)
 
-// Zero until the box has been measured, and the handle waits for a real size rather than
-// mounting on that and storing the minimum it clamps up to.
-const overviewDragSize = $computed(() => overviewSize ?? overviewMeasuredHeight)
+// With nothing open the details are the page, so they take the whole width.
+const inspectorFills = $computed(() => hasInspector && !overview && activeWorkspaceId == null)
 
-// Whether the dragged height applies, which is also when the handle shows.
-const sized = $computed(() => activeWorkspaceId != null && !workspaceCollapsed && resizable)
+const inspectorFits = $computed(() => width.value >= inspectorSize + canvasMinimum)
+const inspectorBeside = $computed(
+  () => hasInspector && inspectorOpen && activeWorkspaceId != null && inspectorFits,
+)
+const inspectorSheet = $computed(
+  () => hasInspector && inspectorOpen && activeWorkspaceId != null && !inspectorFits,
+)
 
-/** How far the page must be scrolled for the tab strip to have pinned under the header.
-
-Measured from the overview, which sits above the strip and is never itself pinned, so its box
-is reliable. The strip's own box stops moving once it pins. With no overview showing, the strip
-is at the top from the start and there is nothing to scroll past.
-*/
-function pinnedAt(): number {
-  if (overviewCollapsed || overviewElement == null) {
-    return 0
-  }
-
-  const bottom = overviewElement.getBoundingClientRect().bottom + window.scrollY
-  return Math.max(0, bottom - workspaceStickyTop)
-}
-
-/** Whether moving the page on a tab switch would be welcome.
-
-With the overview showing and the page still above the pin, the overview is what is being read,
-so jumping to wherever another workspace was left moves all of that out from under. Past the
-pin the overview is out of view and the page is the workspace, which is when returning to where
-it was left is the helpful thing.
-*/
-function isScrollSettled(): boolean {
-  return window.scrollY >= pinnedAt()
-}
-
-// Switching tabs returns to where each workspace was left, the way switching browser tabs
-// does, and never above the pin so a strip that was stuck to the header stays exactly where it
-// was rather than dropping back down the page.
-useScrollMemory(
-  () => (activeWorkspaceId == null ? null : `${placement}/${activeWorkspaceId}`),
-  isScrollSettled,
-  pinnedAt,
+// Switching tabs returns to where each workspace was left, the way switching browser tabs does.
+useScrollMemory($$(canvasElement), () =>
+  activeWorkspaceId == null ? null : `${placement}/${activeWorkspaceId}`,
 )
 
 // Whatever is showing is what the page reopens on so it is recorded here rather than at each
@@ -156,67 +126,20 @@ function showWorkspace(id: string) {
   lastWorkspace.id = id
 }
 
-// Followed reactively so the floating action bar can yield while the strip rests at the
-// bottom edge.
-let stripRef = $ref<InstanceType<typeof CComponentWorkspaceStrip> | null>(null)
-const stripDocked = $computed(() => stripRef?.docked ?? false)
+function showOverview() {
+  activeWorkspaceId = null
+}
 
-// Reached for the tab strip's active workspace actions and state, and exposed so a page can
-// land widgets on the open workspace's live working copy.
+// Reached for the tabs' active workspace actions and state, and exposed so a page can land
+// widgets on the open workspace's live working copy.
 let workspaceRef = $ref<InstanceType<typeof CWorkspace> | null>(null)
-
-/** Show a workspace the user explicitly chose, bringing hidden content back and scrolling to
-it when the strip is stuck at the bottom edge. The fallback selections after a close keep to
-`showWorkspace` so a context menu action or a drag never unhides anything. */
-function reveal(id: string) {
-  workspaceCollapsed = false
-  showWorkspace(id)
-  if (stripRef == null) {
-    return
-  }
-
-  // Resting at the bottom edge, the workspace is still below the fold and a peek is enough to
-  // show it has opened. Anywhere else the strip is already up the page and the choice is a
-  // request to see the workspace itself.
-  const target = stripRef.docked ? peekAt(workspaceTop(), pinnedAt()) : pinnedAt()
-  if (window.scrollY < target) {
-    void stripRef.scrollTo(target)
-  }
-}
-
-/** Where the workspace starts, which is directly under the strip.
-
-Derived from the overview rather than read off the strip, whose own box stops describing its
-place in the page the moment it sticks to either edge.
-*/
-function workspaceTop(): number {
-  if (overviewElement == null) {
-    return 0
-  }
-
-  const bottom = overviewElement.getBoundingClientRect().bottom + window.scrollY
-  return bottom + (stripRef?.element?.getBoundingClientRect().height ?? 0)
-}
-
-/** Show a workspace picked from the page's own list, peeking it into view.
-
-Only ever downwards. Past the pin the workspace is already what fills the screen, and
-scrolling back to the pin from there would carry off whatever the user had scrolled to.
-*/
-function openListed(id: string) {
-  workspaceCollapsed = false
-  showWorkspace(id)
-  if (!isScrollSettled()) {
-    void stripRef?.scrollTo(peekAt(workspaceTop(), pinnedAt()))
-  }
-}
 
 async function open(id: string) {
   await tabs.open(placement, id)
-  reveal(id)
+  showWorkspace(id)
 }
 
-// A copy belongs next to its original so the strip reads as the original followed by its copy.
+// A copy belongs next to its original so the tabs read as the original followed by its copy.
 async function openBeside(afterId: string, id: string) {
   await refresh?.()
   await tabs.openBeside(
@@ -225,15 +148,15 @@ async function openBeside(afterId: string, id: string) {
     afterId,
     workspaces.map((workspace) => workspace.id),
   )
-  reveal(id)
+  showWorkspace(id)
 }
 
 /** Give the address what it asked for, then take the request back out of it.
 
-Workspaces named there join the strip if they were not already on it so a link behaves the same
-as opening them from the strip itself, and the first of them is what ends up showing. Only what
-`adoptable` carries can join, and nothing is done until that list has landed since a link can
-arrive before it does.
+Workspaces named there join the tabs if they were not already there so a link behaves the same
+as opening them from the tabs themselves, and the first of them is what ends up showing. Only
+what `adoptable` carries can join, and nothing is done until that list has landed since a link
+can arrive before it does.
 */
 async function adoptRequested() {
   if (requestedIds.length === 0) {
@@ -266,7 +189,7 @@ async function close(id: string) {
     return
   }
 
-  activeWorkspaceId = remaining.length > 0 ? (remaining[0]?.id ?? null) : null
+  activeWorkspaceId = remaining[0]?.id ?? null
   if (activeWorkspaceId != null) {
     lastWorkspace.id = activeWorkspaceId
   }
@@ -282,7 +205,6 @@ async function closeOthers(id: string) {
   showWorkspace(id)
 }
 
-// Closing everything leaves the page showing nothing, which is its own empty state.
 async function closeAll() {
   await tabs.closeMany(
     placement,
@@ -302,8 +224,8 @@ async function openAll() {
   }
 }
 
-// Dragging positions this user's own tabs. A shared standard order is edited from the overview
-// so one user arranging their strip does not rearrange everyone else's.
+// Dragging positions this user's own tabs. A shared standard order is edited under "Manage
+// Workspaces" so one user arranging their tabs does not rearrange everyone else's.
 async function reorder(ordered: Workspace[]) {
   await tabs.reorder(
     placement,
@@ -322,13 +244,14 @@ watch(
 )
 
 // With nothing showing, the page opens on whichever workspace it last showed, falling back to
-// the first tab when that one is gone. An empty strip has nothing to open on, and a request
+// the first tab when that one is gone. An empty tab row has nothing to open on, and a request
 // still pending is about to name one itself. The remembered workspace may only appear once the
-// adoptable list has landed, so an empty one is waited for rather than guessed past.
+// adoptable list has landed, so an empty one is waited for rather than guessed past. A page with
+// an overview shows that instead.
 watch(
   () => [activeWorkspaceId, workspaces, requestedIds] as const,
   ([active, listed, pending]) => {
-    if (active != null || listed.length === 0 || pending.length > 0) {
+    if (overview || active != null || listed.length === 0 || pending.length > 0) {
       return
     }
 
@@ -347,81 +270,154 @@ defineExpose({
   copy. */
   workspace: $$(workspaceRef),
   activeWorkspaceId: $$(activeWorkspaceId),
-  reveal,
-  openListed,
+  showWorkspace,
+  showOverview,
   openBeside,
   close,
-  showWorkspace,
 })
 </script>
 
 <template>
-  <div v-if="!overviewCollapsed" ref="overviewElement" class="relative">
-    <!-- The dragged height only applies while workspace content shows below, and never less
-    than what puts the strip at the bottom edge, where it rests until the page is scrolled.
-    With workspace content hidden the overview is the page and takes its full height. -->
-    <div
-      class="max-h-[calc(100vh-92px)] overflow-x-hidden overflow-y-auto"
-      :style="sized ? overviewHeightStyle : undefined"
-    >
-      <slot name="overview" :open-listed="openListed" />
+  <div ref="rootElement" class="relative flex min-h-0" :style="{ height }">
+    <div class="flex min-w-0 flex-1 flex-col">
+      <div v-if="overview || workspaces.length > 0 || canCreate" class="flex-none">
+        <div class="flex h-8 flex-nowrap items-center">
+          <c-component-workspace-tabs
+            :active="activeWorkspaceId"
+            :active-actions="workspaceRef?.headerActions"
+            :active-state="workspaceRef?.headerState"
+            :bound="bound"
+            :can-create="canCreate"
+            :can-manage="canManage"
+            :managed="managed"
+            :openable="openable"
+            :overview="overview"
+            :show-placement="showPlacement"
+            :workspaces="workspaces"
+            @close="close"
+            @close-all="closeAll"
+            @close-others="closeOthers"
+            @create="emit('create')"
+            @import="(files: File[]) => emit('import', files)"
+            @manage="emit('manage')"
+            @open="open"
+            @open-all="openAll"
+            @open-beside="openBeside"
+            @reorder="reorder"
+            @select="showWorkspace"
+            @select-overview="showOverview"
+            @share="(ids: string[]) => emit('share', ids)"
+          />
+        </div>
+        <c-separator />
+      </div>
+
+      <div v-if="showingOverview" class="min-h-0 flex-1 overflow-y-auto">
+        <slot name="overview" />
+      </div>
+      <!-- The canvas owns its scroll. Deliberately not keyed on the workspace ID, since the
+      workspace context follows its ID and switching tabs updates this in place. -->
+      <div
+        v-else-if="activeWorkspaceId != null"
+        ref="canvasElement"
+        class="min-h-0 flex-1 overflow-y-auto"
+      >
+        <c-workspace :id="activeWorkspaceId" ref="workspaceRef" @duplicated="openBeside" />
+      </div>
+      <div v-else class="min-h-0 flex-1 overflow-y-auto">
+        <div class="flex items-center gap-2 px-4 pt-3">
+          <c-text variant="description">No workspace is open.</c-text>
+          <c-button
+            v-if="canCreate"
+            :icon="icons.add"
+            label="Create Workspace"
+            size="xs"
+            variant="soft"
+            @click="emit('create')"
+          />
+          <c-dropdown-menu
+            v-if="openable.length > 0"
+            :items="
+              openable.map((workspace) => ({
+                label: workspace.name,
+                onSelect: () => void open(workspace.id),
+              }))
+            "
+          >
+            <c-button
+              color="neutral"
+              :icon="icons.tabAdd"
+              label="Open Workspace"
+              size="xs"
+              :trailing-icon="icons.chevronDown"
+              variant="soft"
+            />
+          </c-dropdown-menu>
+        </div>
+        <slot v-if="inspectorFills" name="inspector" />
+      </div>
     </div>
-    <c-resize-handle
-      v-if="sized && overviewDragSize > 0"
-      class="absolute bottom-0 left-0"
-      direction="vertical"
-      :max="800"
-      :min="120"
-      :model-value="overviewDragSize"
-      @update:model-value="(value: number) => (overviewSize = value)"
-    />
-  </div>
 
-  <!-- The strip sits in flow between the overview and the workspace, and sticks at both edges
-  so it is always on screen, pinning under the header the way it always has and resting at the
-  bottom while its own place is still below the fold. -->
-  <c-component-workspace-strip
-    v-if="workspaces.length > 0 || canCreate"
-    ref="stripRef"
-    v-model:collapsed="workspaceCollapsed"
-    :sticky-top="workspaceStickyTop"
-  >
-    <template #default="{ docked, trailingInset }">
-      <c-component-workspace-tabs
-        :active="activeWorkspaceId"
-        :active-actions="workspaceRef?.headerActions"
-        :active-state="workspaceRef?.headerState"
-        :bound="bound"
-        :can-create="canCreate"
-        :can-manage="canManage"
-        :docked="docked"
-        :openable="openable"
-        :show-placement="showPlacement"
-        :trailing-inset="trailingInset"
-        :workspaces="workspaces"
-        @close="close"
-        @close-all="closeAll"
-        @close-others="closeOthers"
-        @create="emit('create')"
-        @import="(files: File[]) => emit('import', files)"
-        @open="open"
-        @open-all="openAll"
-        @open-beside="openBeside"
-        @reorder="reorder"
-        @select="reveal"
-        @share="(ids: string[]) => emit('share', ids)"
+    <!-- Beside the canvas so a source in the details can be dragged straight onto it. Never a
+    drop target itself, so a drag passing over it offers no placement on the workspace. -->
+    <aside
+      v-if="inspectorBeside"
+      aria-label="Details"
+      class="relative flex flex-none flex-col border-l border-default"
+      data-no-drop
+      :style="{ width: `${inspectorSize}px` }"
+    >
+      <c-resize-handle
+        v-model="inspectorSize"
+        class="absolute inset-y-0 left-0"
+        direction="horizontal"
+        label="Details Width"
+        leading
+        :max="720"
+        :min="300"
+        visibility="hidden"
       />
-    </template>
-  </c-component-workspace-strip>
+      <div class="flex h-8 flex-none items-center pl-3 pr-1">
+        <c-text class="grow" variant="th">Details</c-text>
+        <c-tooltip text="Hide Details">
+          <c-button
+            aria-label="Hide Details"
+            color="neutral"
+            :icon="icons.close"
+            size="xs"
+            variant="ghost"
+            @click="inspectorOpen = false"
+          />
+        </c-tooltip>
+      </div>
+      <c-separator />
+      <div class="min-h-0 flex-1 overflow-y-auto">
+        <slot name="inspector" />
+      </div>
+    </aside>
 
-  <!-- Deliberately not keyed on the workspace ID. The workspace context follows its ID, so
-  switching tabs updates this in place. -->
-  <c-workspace
-    v-if="activeWorkspaceId != null && !workspaceCollapsed"
-    :id="activeWorkspaceId"
-    ref="workspaceRef"
-    :sticky-top="workspaceStickyTop"
-    :strip-docked="stripDocked"
-    @duplicated="openBeside"
-  />
+    <!-- Too narrow for both, the details cover the canvas, which stays mounted underneath. -->
+    <aside
+      v-if="inspectorSheet"
+      aria-label="Details"
+      class="absolute inset-0 z-[6] flex flex-col bg-default"
+      data-no-drop
+    >
+      <div class="flex h-8 flex-none items-center pl-3 pr-1">
+        <c-text class="grow" variant="th">Details</c-text>
+        <c-button
+          color="neutral"
+          :icon="icons.close"
+          label="Close"
+          size="xs"
+          variant="ghost"
+          @click="inspectorOpen = false"
+        />
+      </div>
+      <c-separator />
+      <div class="min-h-0 flex-1 overflow-y-auto">
+        <slot name="inspector" />
+      </div>
+    </aside>
+  </div>
 </template>
