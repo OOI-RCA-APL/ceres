@@ -448,6 +448,17 @@ async def components_jobs(host: Host, arguments: dict[str, Any]) -> Any:
     )
 
 
+@operation("components.metrics")
+async def components_metrics(host: Host, arguments: dict[str, Any]) -> Any:
+    actor = await _actor(host, arguments)
+    request = validate(engine_handlers.MetricsRequest, _pairs(arguments))
+    return _serialize(
+        await component_handlers.get_component_metrics(
+            engine=host.engine, actor=actor, address=_address(arguments), request=request
+        )
+    )
+
+
 @operation("components.send")
 async def components_send(host: Host, arguments: dict[str, Any]) -> Any:
     actor = await _actor(host, arguments)

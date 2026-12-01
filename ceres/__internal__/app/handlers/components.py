@@ -44,9 +44,10 @@ from ceres.particle import Particle, _get_cls_particle_type
 if TYPE_CHECKING:
     from collections.abc import AsyncIterator
 
+    from ceres.__internal__.app.handlers.engine import MetricsRequest
     from ceres.__internal__.app.shared import Actor
     from ceres.config import ComponentConfig
-    from ceres.engine import Engine
+    from ceres.engine import ComponentMetricsHistory, Engine
 
 
 class ConnectionInfo(DataObject):
@@ -358,6 +359,24 @@ async def get_component_connections(
         for connection in component.system.connections.all()
         if connection.name is not None
     ]
+
+
+async def get_component_metrics(
+    engine: Engine,
+    actor: Actor,
+    address: Address,
+    request: MetricsRequest,
+) -> ComponentMetricsHistory:
+    """Return what the component's connections received and what it ran over a range.
+
+    Available to anyone who can access the component at all.
+
+    Raises:
+        NotFoundError: If no component matches the given address.
+        NotPermittedError: If the caller has no access to the component.
+    """
+    component = await _resolve_component(engine, actor, address)
+    return await engine.component_metrics(component.system.address, request.after, request.before)
 
 
 class JobInfo(DataObject):

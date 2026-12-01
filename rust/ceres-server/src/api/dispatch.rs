@@ -274,6 +274,10 @@ host_routes! {
     /// List one component's scheduled jobs.
     ComponentsJobs: typed_get "/api/components/{id}/jobs" => Gate::Authenticated,
         "components.jobs", params(id => "address": Raw);
+    /// Answer what one component's connections received and what it ran between `after` and
+    /// `before`, per measurement for the last hour and per stored period before it.
+    ComponentsMetrics: typed_get "/api/components/{id}/metrics" => Gate::Authenticated,
+        "components.metrics", params(id => "address": Raw);
     /// List one component's exporters.
     ExportersCollection: typed_get "/api/components/{id}/exporters" => Gate::Authenticated,
         "exporters.list", params(id => "address": Raw);
