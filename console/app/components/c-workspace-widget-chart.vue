@@ -509,7 +509,9 @@ async function fetchParticles(
     type: particle.type,
     connection,
     after: utc(window.start).toISOString(),
-    before: live ? null : utc(window.end).toISOString(),
+    // Subsampling buckets a closed range, so a live load closes it at the moment it loads and the
+    // stream carries on from there.
+    before: utc(live ? Date.now() : window.end).toISOString(),
     // Subsampling buckets by time and keeps one record per bucket, so a query covering several
     // connections would thin them against each other. One query per drawn line keeps each whole.
     subsample: 5000,

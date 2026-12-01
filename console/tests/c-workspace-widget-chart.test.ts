@@ -10,10 +10,17 @@ import { ChartWidgetModel } from '@/workspace/models'
 
 /** The chart's fetches in the order it makes them, each answered when its test resolves it. */
 const fetches = vi.hoisted(() => [] as ((particles: unknown[]) => void)[])
+/** The filter each fetch asked with, in the same order. */
+const filters = vi.hoisted(() => [] as Record<string, unknown>[])
 vi.mock('@/api/engine', () => ({
   useEngine: () => ({
     components: { get: () => null, getConnection: () => null },
-    particles: { getAll: () => new Promise((resolve) => fetches.push(resolve)) },
+    particles: {
+      getAll: (filter: Record<string, unknown>) => {
+        filters.push(filter)
+        return new Promise((resolve) => fetches.push(resolve))
+      },
+    },
   }),
 }))
 
@@ -101,6 +108,7 @@ beforeEach(() => {
   vi.useFakeTimers()
   setActivePinia(createPinia())
   fetches.length = 0
+  filters.length = 0
   lines.clear()
 })
 
@@ -109,6 +117,11 @@ afterEach(() => {
 })
 
 describe('a chart widget', () => {
+  it('closes the range of a live load, which subsampling needs', async () => {
+    await render()
+
+    expect(filters[0]).toMatchObject({ subsample: 5000, before: expect.any(String) })
+  })
   it('draws nothing from a load whose range changed before it answered', async () => {
     await render()
     useTimeRangeViews().get('chart')!.range = fixedRange(
