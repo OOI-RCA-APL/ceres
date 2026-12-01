@@ -158,6 +158,10 @@ test.describe('buttons', () => {
     await overPong(page, 'after')
 
     await expect(group(page)).toHaveCount(1)
+    const room = group(page).locator('[data-widget-room]')
+    await expect
+      .poll(async () => (await room.boundingBox())!.x > (await leftOf(group(page), 'Pong')))
+      .toBe(true)
     await page.mouse.up()
 
     await expect(group(page)).toHaveCount(1)
@@ -172,6 +176,10 @@ test.describe('buttons', () => {
     await besidePong(page, 'before')
 
     await expect(group(page)).toHaveCount(1)
+    const room = group(page).locator('[data-widget-room]')
+    await expect
+      .poll(async () => (await room.boundingBox())!.x < (await leftOf(group(page), 'Pong')))
+      .toBe(true)
     await page.mouse.up()
 
     await expect
@@ -217,20 +225,26 @@ async function liftPing(page: Page) {
   await page.mouse.move(box!.x + 4, box!.y + 24, { steps: 5 })
 }
 
-/** "Pong" as it stands once "Ping" has left its row. */
+/** "Pong" once it stands still after "Ping" has left its row. */
 async function pongBox(page: Page) {
-  const box = await page
-    .locator('[data-widget-bare]')
-    .getByRole('button', { name: 'Pong', exact: true })
-    .boundingBox()
-  expect(box).not.toBeNull()
+  const pong = page.locator('[data-widget-bare]').getByRole('button', { name: 'Pong', exact: true })
+  let box = await pong.boundingBox()
+  await expect
+    .poll(async () => {
+      const previous = box
+      box = await pong.boundingBox()
+      return box != null && previous != null && box.x === previous.x && box.y === previous.y
+    })
+    .toBe(true)
   return box!
 }
 
-/** Moves the pointer onto one half of "Pong". */
+/** Moves the pointer onto one half of "Pong", coming up from below so it never crosses the other
+half, which would open the room on that side first and shift "Pong" under the pointer. */
 async function overPong(page: Page, side: 'before' | 'after') {
   const box = await pongBox(page)
   const x = side === 'before' ? box.x + box.width * 0.25 : box.x + box.width * 0.75
+  await page.mouse.move(x, box.y + box.height + 60, { steps: 10 })
   await page.mouse.move(x, box.y + box.height / 2, { steps: 10 })
 }
 
