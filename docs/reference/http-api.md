@@ -80,6 +80,7 @@ caller themselves against the resource they name.
 | `POST` | `/api/down` | required | Disable and stop matching components. |
 | `POST` | `/api/enable` | required | Enable matching components. |
 | `GET` | `/api/engine` | required | Answer the engine's current state, such as its write backlog. |
+| `GET` | `/api/engine/metrics` | required | Answer the engine's metrics between `after` and `before`, each measurement of the last hour and one stored summary per period before it. |
 | `GET` | `/api/openapi.json` | optional | Serve the OpenAPI document. |
 | `POST` | `/api/reload` | required | Reload the engine's configuration and answer the changes, or with `dry_run` only plan them. |
 | `POST` | `/api/start` | required | Start matching components. |

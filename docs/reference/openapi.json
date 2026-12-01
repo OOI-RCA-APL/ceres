@@ -1275,6 +1275,27 @@
         ]
       }
     },
+    "/api/engine/metrics": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "The request succeeded."
+          },
+          "default": {
+            "description": "The request failed, carrying an error."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Answer the engine's metrics between `after` and `before`, each measurement of the last hour and one stored summary per period before it.",
+        "tags": [
+          "engine"
+        ]
+      }
+    },
     "/api/exports/pending": {
       "post": {
         "responses": {

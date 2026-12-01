@@ -49,6 +49,28 @@
       "CREATE UNIQUE INDEX pk_alerts ON alerts USING btree (id)"
     ]
   },
+  "engine_metrics": {
+    "columns": [
+      {
+        "default": null,
+        "name": "timestamp",
+        "nullable": false,
+        "type": "timestamp with time zone"
+      },
+      {
+        "default": null,
+        "name": "metrics",
+        "nullable": false,
+        "type": "jsonb"
+      }
+    ],
+    "constraints": [
+      "PRIMARY KEY (\"timestamp\")"
+    ],
+    "indexes": [
+      "CREATE UNIQUE INDEX pk_engine_metrics ON engine_metrics USING btree (\"timestamp\")"
+    ]
+  },
   "group_memberships": {
     "columns": [
       {

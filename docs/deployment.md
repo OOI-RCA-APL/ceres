@@ -197,6 +197,37 @@ ceres console open    # Open in browser.
 ceres console url     # Print the URL.
 ```
 
+### Engine Resources
+
+The engine measures its own process, the machine, the disks holding the project, the SQLite database file and each engine mount, and the database every 5 seconds. When the database is a PostgreSQL server on the same machine, the measurement includes that server's processes, and on PostgreSQL it lists each table's size with the planner's row estimate. The SQLite family reports no per-table sizes, since measuring them reads the whole file. The last hour of measurements stays in memory. Once a minute the engine stores that minute's average and maximum in the `engine_metrics` table, and it deletes stored rows older than a day. `engine.metrics` sets all three intervals:
+
+```yaml
+engine:
+  metrics:
+    every: 5s
+    stored-every: 1m
+    keep: 24h
+```
+
+The console's "Engine" page, under "Admin", charts CPU and memory for the engine, the database server and the machine, shows each disk's use and the database's size, and charts how many messages, particles, alerts and log entries arrived per hour, day or month. A component's page charts its own records the same way under "Records". `ceres engine` prints the same state and `ceres engine metrics` the history, one row per stored minute and then the newest measurement of each minute since, both with `-f json` for the API's own answer:
+
+```text
+Resources
+╭─────────────────┬──────┬──────────────────────╮
+│ Resource        │ CPU  │ Memory               │
+├─────────────────┼──────┼──────────────────────┤
+│ Engine          │ 0.3% │ 111.3 MiB            │
+│ Database Server │ 0.1% │ 241.9 MiB            │
+│ System          │ 3.1% │ 18.2 GiB of 36.0 GiB │
+╰─────────────────┴──────┴──────────────────────╯
+```
+
+CPU is a share of the machine's whole capacity, every core counted. Each record table's `count` command takes `--every hour`, `day` or `month` to count per calendar bucket in UTC, log entries per level:
+
+```sh
+ceres logs count --every day --after 2026-11-01
+```
+
 ### Files
 
 The console's "Files" page browses, previews, downloads, and changes the files a deployment keeps. It lists every mount a component declares with `Mount.Field` (see [Mounts](components.md#mounts)), and anyone who may view the component may browse its mounts. The component's page links each of its mounts, and a "Files View" widget puts one mount in a workspace, each browser keeping its own open directory.

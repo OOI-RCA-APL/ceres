@@ -15,6 +15,7 @@ spelling of any multi-word key is accepted too.
 | `database` | [`database` with `type: sqlite`](#database-with-type-sqlite), [`database` with `type: turso`](#database-with-type-turso), [`database` with `type: postgres`](#database-with-type-postgres) |
 | `logging` | [`logging`](#logging) |
 | `scheduling` | [`scheduling`](#scheduling) |
+| `engine` | [`engine`](#engine) |
 | `components` | [`components`](#components) |
 | `tags` | list of string |
 | `access` | `deny` or `view` or `operate` or `manage` |
@@ -251,6 +252,24 @@ How late a scheduled job, pruner, or exporter run may still start. The engine an
 | Key | Type | Default | Description |
 | --- | --- | --- | --- |
 | `grace` | number or string |  | How late a scheduled run may start, unset for however late. A later run is skipped, and runs missed together start once. |
+
+## `engine`
+
+Settings for the engine itself rather than its components.
+
+| Key | Type | Default | Description |
+| --- | --- | --- | --- |
+| `metrics` | [`EngineMetricsConfig`](#enginemetricsconfig) |  | How often the engine measures the resources it uses and how long it keeps their metrics. |
+
+### `EngineMetricsConfig`
+
+How often the engine measures the resources it uses and how long it keeps their metrics.
+
+| Key | Type | Default | Description |
+| --- | --- | --- | --- |
+| `every` | number or string |  | How often to measure, `5s` when omitted. The engine page shows the last hour of metrics at this interval. |
+| `stored-every` | number or string |  | How often to store the average and maximum of the metrics measured since the last stored row, `1m` when omitted. |
+| `keep` | number or string |  | How long stored rows stay before the engine deletes them, `24h` when omitted. |
 
 ## `components`
 

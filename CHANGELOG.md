@@ -44,12 +44,23 @@ written, and the release workflow refuses a version that has no entry here.
   `database.backlog.memory` (256 MiB), writes what spilled after a restart, and past
   `database.backlog.limit` (2 GiB) drops the oldest debug and info log entries first and alerts
   last. `GET /api/engine` answers its size to administrators.
+- The engine measures its own CPU and memory, the machine's, a local PostgreSQL server's, the
+  disks it uses and the database's size every `engine.metrics.every` (5 s), keeps the last hour
+  in memory, and stores each minute's average and maximum in the new `engine_metrics` table for
+  `engine.metrics.keep` (24 h). On PostgreSQL it also measures each table. `GET /api/engine`
+  answers the newest measurement with the version and start time, and `GET /api/engine/metrics`
+  the history, both to administrators.
+- Each record table's count route takes `every=hour|day|month` and answers counts per calendar
+  bucket in UTC, log entries per level.
 
 **CLI**
 
 - `ceres status` shows the write backlog while it holds records or has dropped any.
 - `ceres reload` prints each change it made as a table and its failures, and `--dry-run` lists
   the changes a reload would make without making them.
+- `ceres engine` shows the engine's version, resources, disks, database and write backlog, and
+  `ceres engine metrics` their history, both with `-f json`.
+- Each record table's `count` takes `--every hour|day|month` to count per calendar bucket.
 
 **Web Console**
 
@@ -58,6 +69,9 @@ written, and the release workflow refuses a version that has no entry here.
 - A console tab left open across an engine upgrade shows "Ceres Updated" and asks to reload, and
   saves no workspace draft from then on. It checks when the page comes back into view and when its
   streams reconnect.
+- The "Engine" page, under "Admin", charts the engine's CPU and memory, shows its disks and
+  database, and charts the records that arrived per hour, day or month. A component's page charts
+  its own records under "Records".
 - A new workspace row holding only procedures, buttons, sections or tab strips opens sized to
   its contents. Dragging a row's edge fixes its height, and double-clicking the edge or "Fit Row
   To Content" sizes it to its contents again. A chart or other filling widget in such a row keeps
