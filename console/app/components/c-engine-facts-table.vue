@@ -2,14 +2,16 @@
 import type { TableColumn } from '@nuxt/ui'
 
 import type { EngineSnapshot } from '@/api/engine-metrics'
-import { utc } from '@/time'
+import { displayDuration, useTime, utc } from '@/time'
 import { formatByteSize, formatNumber } from '@/utilities'
 
 const { snapshot } = defineProps<{ snapshot: EngineSnapshot | null }>()
 
-type EngineFact = { name: string; value: string; error?: boolean }
+const time = useTime()
 
-/** The engine's own state as rows, with the write backlog only while it holds records. */
+type EngineFact = { name: string; value: string; tone?: 'warning' | 'error' }
+
+/** The engine's own state as rows, with dropped records only once the backlog dropped some. */
 const facts = $computed((): EngineFact[] => {
   if (snapshot == null) {
     return []
@@ -23,27 +25,37 @@ const facts = $computed((): EngineFact[] => {
       name: 'Started',
       value: started == null ? 'Starting' : `${started.format('YYYY-MM-DD HH:mm:ss')} UTC`,
     },
+    {
+      name: 'Uptime',
+      value: started == null ? '' : displayDuration(time.now.diff(started) / 1000),
+    },
   ]
   const backlog = snapshot.backlog
-  if (backlog != null && backlog.records > 0) {
+  if (backlog == null || backlog.records === 0) {
+    rows.push({ name: 'Write Backlog', value: 'None' })
+  } else {
     const held = [
       `${formatNumber(backlog.records, 0)} records`,
       `${formatByteSize(backlog.memory_bytes)} in memory`,
       `${formatByteSize(backlog.spool_bytes)} spooled`,
     ]
-    rows.push({ name: 'Write Backlog', value: held.join(', ') })
-    const dropped = Object.entries(backlog.dropped)
-    if (dropped.length > 0) {
-      rows.push({
-        name: 'Dropped',
-        value: dropped.map(([name, count]) => `${formatNumber(count, 0)} ${name}`).join(', '),
-        error: true,
-      })
-    }
+    rows.push({ name: 'Write Backlog', value: held.join(', '), tone: 'warning' })
+  }
+
+  const dropped = Object.entries(backlog?.dropped ?? {})
+  if (dropped.length > 0) {
+    rows.push({
+      name: 'Dropped',
+      value: dropped.map(([name, count]) => `${formatNumber(count, 0)} ${name}`).join(', '),
+      tone: 'error',
+    })
   }
 
   return rows
 })
+
+// Written out so the Tailwind scanner sees each class.
+const toneText = { warning: 'text-warning', error: 'text-error' }
 
 const columns: TableColumn<EngineFact>[] = [
   { accessorKey: 'name', header: 'Property', meta: { class: { td: 'text-muted w-0' } } },
@@ -54,7 +66,9 @@ const columns: TableColumn<EngineFact>[] = [
 <template>
   <c-table :columns :data="facts" :ui="{ thead: 'hidden' }">
     <template #value-cell="{ row }">
-      <span :class="row.original.error && 'text-error'">{{ row.original.value }}</span>
+      <span :class="row.original.tone != null && toneText[row.original.tone]">{{
+        row.original.value
+      }}</span>
     </template>
   </c-table>
 </template>
