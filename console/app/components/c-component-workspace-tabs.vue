@@ -520,7 +520,7 @@ grows and the tabs pass beneath it. -->
     >
       <c-tooltip :disabled="opensPicker" text="Create Workspace">
         <button
-          class="z-[2] flex w-[34px] flex-none items-center justify-center bg-default text-muted hover:text-default"
+          class="z-[2] flex w-[34px] flex-none items-center justify-center bg-shell text-muted hover:text-default"
           :class="[
             workspaces.length === 0 && !status && 'mx-auto',
             workspaces.length > 0 && overflowing

@@ -282,7 +282,7 @@ defineExpose({
 <template>
   <div ref="rootElement" class="relative flex min-h-0" :style="{ height }">
     <div class="flex min-w-0 flex-1 flex-col">
-      <div v-if="status || workspaces.length > 0 || canCreate" class="flex-none">
+      <div v-if="status || workspaces.length > 0 || canCreate" class="flex-none bg-shell">
         <div class="flex h-8 flex-nowrap items-center">
           <c-component-workspace-tabs
             :active="activeWorkspaceId"

@@ -41,6 +41,13 @@ units are drawn zoomed like every other length, so a box sized to the window div
 pointed at that class rather than at Tailwind's default media query. */
 @custom-variant dark (&:where(.dark, .dark *));
 
+/* Content rests on the canvas tone. Cards, widgets and chrome each paint their own layer. */
+@layer base {
+  body {
+    background-color: var(--console-page);
+  }
+}
+
 /* Set on the body for as long as something is being dragged. The pointer travels off the item it
 carries, so the cursor is held everywhere rather than on the item alone. */
 .reordering,

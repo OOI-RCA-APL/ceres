@@ -10,8 +10,11 @@ the rest, from `app.config.ts`). Retuning the tint or a color is a single value.
 Nuxt UI's own roles (`--ui-bg*`, `--ui-text*`, `--ui-border*`) carry the neutral surfaces. The
 console adds the roles below, each a Tailwind color named after its role:
 
-- `page`, `card`: the surface a page sits on and a card raised off it.
-- `shell`: the app header and the drawer around every page.
+- `shell`: the chrome around every page, the drawer, the app header, page header bands and tab
+  rows, the darkest layer.
+- `page`: the canvas a page's content rests on, one step lighter.
+- `card`: a card or widget raised off the canvas, lighter again. `muted` (Nuxt UI's `bg-muted`)
+  raises a band inside a card, such as a table's header row.
 - `hover`, `selected`: state layers drawn over any surface, the text color at rising strength.
 - `primary-container`, `on-primary-container`, `primary-wash`, and the same for `success`,
   `warning`, `error` and `info`: a quiet fill in the color, the text on it, and a faint tint.
@@ -98,11 +101,11 @@ Tailwind would otherwise tree-shake it as unused. */
     --console-neutral-hue: 250;
     --console-neutral-chroma: 0.006;
 
-    --console-tone-page: 0.968;
-    --console-tone-shell: 0.982;
+    --console-tone-shell: 0.952;
+    --console-tone-page: 0.97;
     --console-tone-card: 1;
-    --console-tone-muted: 0.978;
-    --console-tone-elevated: 0.956;
+    --console-tone-muted: 0.982;
+    --console-tone-elevated: 0.958;
     --console-tone-accented: 0.92;
     --console-tone-inverted: 0.2;
     --console-tone-text-highlighted: 0.2;
@@ -139,12 +142,14 @@ Tailwind would otherwise tree-shake it as unused. */
   .dark {
     --console-neutral-chroma: 0.008;
 
-    --console-tone-page: 0.18;
-    --console-tone-shell: 0.195;
-    --console-tone-card: 0.215;
-    --console-tone-muted: 0.23;
-    --console-tone-elevated: 0.25;
-    --console-tone-accented: 0.3;
+    /* Each layer a clear step from the next, shell darkest and cards lightest, so a card, the
+    canvas it rests on and the chrome around both read apart without leaning on borders. */
+    --console-tone-shell: 0.16;
+    --console-tone-page: 0.185;
+    --console-tone-card: 0.228;
+    --console-tone-muted: 0.25;
+    --console-tone-elevated: 0.265;
+    --console-tone-accented: 0.31;
     --console-tone-inverted: 0.96;
     --console-tone-text-highlighted: 0.97;
     --console-tone-text: 0.9;

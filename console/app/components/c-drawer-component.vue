@@ -222,7 +222,7 @@ function toggleExpanded() {
       component with no connections and no alerts hides that much less of its own address. -->
       <div
         :class="[
-          'bg-default absolute inset-y-0 right-0 flex items-center',
+          'bg-shell absolute inset-y-0 right-0 flex items-center',
           'justify-end rounded-l-md pr-3 pl-2',
         ]"
       >

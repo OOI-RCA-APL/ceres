@@ -25,6 +25,7 @@ export default defineAppConfig({
     // Dense, like the console's menus and selects, since tables here summarize rather than browse.
     table: {
       slots: {
+        thead: 'bg-muted',
         th: 'px-3 py-1.5 text-xs font-medium text-muted',
         td: 'px-3 py-1.5 text-sm text-default',
       },
