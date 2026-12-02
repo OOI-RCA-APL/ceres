@@ -29,8 +29,10 @@ const colorModeItems = $computed((): DropdownMenuItem[] =>
 </script>
 
 <template>
+  <!-- The right inset lines the last item up with the right side of the page's content, inside
+  the canvas scroll bar, rather than with the window edge. -->
   <footer
-    class="border-default bg-shell text-muted flex h-(--console-footer-height) items-center justify-end gap-3 border-t px-2 text-2xs"
+    class="border-default bg-shell text-muted flex h-(--console-footer-height) items-center justify-end gap-3 border-t pr-6 pl-2 text-2xs"
   >
     <span class="hidden tabular-nums sm:inline">{{ localTime }}</span>
     <span class="tabular-nums">{{ time.now.format('H:mm') }} UTC</span>
@@ -41,7 +43,11 @@ const colorModeItems = $computed((): DropdownMenuItem[] =>
         class="hover:text-highlighted flex cursor-pointer items-center"
         type="button"
       >
-        <c-icon class="size-3.5" :name="preferences.isDark ? icons.darkMode : icons.lightMode" />
+        <!-- Raised a pixel, since the glyphs sit low in their box against the time text. -->
+        <c-icon
+          class="size-3.5 -translate-y-px"
+          :name="preferences.isDark ? icons.darkMode : icons.lightMode"
+        />
       </button>
     </c-dropdown-menu>
   </footer>
