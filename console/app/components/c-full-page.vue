@@ -7,6 +7,7 @@ import { usePageBar } from '@/page-bar'
 const {
   title,
   trail = [],
+  root = false,
   fill = false,
 } = defineProps<{
   /** The page's own crumb in the application bar, after `trail`. */
@@ -15,6 +16,9 @@ const {
   /** The crumbs above the page, each a link back up. */
   trail?: BreadcrumbItem[]
 
+  /** The landing page, which the project crumb names, so the bar shows no crumb for it. */
+  root?: boolean
+
   fill?: boolean
 }>()
 
@@ -22,9 +26,12 @@ const pageBar = usePageBar()
 const owner = Symbol('page')
 
 watchEffect(() => {
-  // A page drawn inside another, such as a workspace on a component's page, has no crumb of its
-  // own and leaves the trail to the page around it.
-  if (title != null) {
+  // The landing page is the one the project crumb leads to, so it adds no crumb. A page drawn
+  // inside another, such as a workspace on a component's page, leaves the trail to the page
+  // around it.
+  if (root) {
+    pageBar.show(owner, [])
+  } else if (title != null) {
     pageBar.show(owner, [...trail, { label: title }])
   }
 })

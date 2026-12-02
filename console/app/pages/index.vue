@@ -112,7 +112,7 @@ watch(
 </script>
 
 <template>
-  <c-full-page fill title="Workspaces">
+  <c-full-page fill root>
     <div
       v-if="auth.user == null"
       class="flex flex-1 flex-col items-center justify-center gap-4 text-muted"
