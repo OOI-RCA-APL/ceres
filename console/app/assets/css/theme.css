@@ -177,7 +177,9 @@ Tailwind would otherwise tree-shake it as unused. */
   :root,
   .light,
   .dark {
-    --ui-bg: oklch(var(--console-tone-card) var(--console-neutral-chroma) var(--console-neutral-hue));
+    --ui-bg: oklch(
+      var(--console-tone-card) var(--console-neutral-chroma) var(--console-neutral-hue)
+    );
     --ui-bg-muted: oklch(
       var(--console-tone-muted) var(--console-neutral-chroma) var(--console-neutral-hue)
     );
