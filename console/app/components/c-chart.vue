@@ -84,6 +84,7 @@ const preferences = usePreferences()
 let container = $shallowRef<HTMLElement | null>(null)
 let instance = $shallowRef<ECharts | null>(null)
 let element = $shallowRef<HTMLDivElement | null>(null)
+let isDrawn = $ref(false)
 
 const isVisible = $(useElementVisibility(() => container))
 
@@ -175,10 +176,16 @@ watchEffect(
 watch(
   [() => merged, () => instance],
   () => {
+    if (merged == null) {
+      return
+    }
+
+    isDrawn = false
     requestAnimationFrame(() => {
       if (merged != null && instance != null) {
         instance.setOption(merged)
         takeBrush(instance)
+        isDrawn = true
       }
     })
   },
@@ -217,6 +224,8 @@ defineExpose({
       if (settings?.withDefaults) {
         takeBrush(instance)
       }
+
+      isDrawn = true
     }
   },
   resize(...args: Parameters<ECharts['resize']>) {
@@ -248,8 +257,10 @@ const containerStyle = $computed(() => {
 </script>
 
 <template>
+  <!-- Busy until the canvas holds the current option, which nothing else in the DOM shows. -->
   <div
     ref="container"
+    :aria-busy="loading || !isDrawn"
     class="relative max-w-full min-w-full overflow-hidden transition-opacity duration-250"
     :class="loading ? 'opacity-50' : 'opacity-100'"
     :style="containerStyle"

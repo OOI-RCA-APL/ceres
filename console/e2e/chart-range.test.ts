@@ -2,13 +2,12 @@ import type { Locator, Page } from '@playwright/test'
 
 import { expect, login, test } from './fixtures'
 
-/** Opens `@device` and returns its "Readings" chart once it has asked for its records. */
+/** Opens `@device` and returns its "Readings" chart once it has drawn its first load. */
 async function openChart(page: Page): Promise<Locator> {
-  const loaded = page.waitForRequest(/\/api\/particles\?/)
   await page.goto('/components/@device')
   const chart = page.locator('[data-widget-id]').filter({ hasText: 'Readings' })
   await chart.scrollIntoViewIfNeeded()
-  await loaded
+  await expect(chart.locator('[aria-busy]')).toHaveAttribute('aria-busy', 'false')
   return chart
 }
 
