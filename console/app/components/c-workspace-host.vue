@@ -2,7 +2,7 @@
 import { useElementSize } from '@vueuse/core'
 import { useSlots, watch } from 'vue'
 
-import { appHeaderHeight, pageHeaderHeight } from '@/components/c-full-page.vue'
+import { appHeaderHeight } from '@/components/c-full-page.vue'
 import CWorkspace from '@/components/c-workspace.vue'
 import icons from '@/icons'
 import { useNavigation } from '@/navigation'
@@ -82,7 +82,9 @@ const canvasMinimum = 560
 // The host fills what the page header leaves of the screen so the canvas and the inspector each
 // own their scroll, and neither moves when the other is scrolled. The extra pixel is the rule
 // under the page header.
-const height = `calc(var(--console-viewport-height) - ${appHeaderHeight + pageHeaderHeight + 1}px)`
+const height = `calc(
+  var(--console-viewport-height) - var(--spacing-row) - ${appHeaderHeight + 1}px
+)`
 
 const lastWorkspace = useLastWorkspace(() => placement)
 

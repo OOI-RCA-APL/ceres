@@ -1,24 +1,16 @@
 <script lang="ts">
 /** Height of the application header, which every page header pins beneath. */
 export const appHeaderHeight = 50
-
-/** Height of a page header, mirroring the header band below. */
-export const pageHeaderHeight = 42
-
-/** Height of a dense page header, mirroring the dense band below. */
-export const densePageHeaderHeight = 32
 </script>
 
 <script lang="ts" setup>
 const {
   title,
-  dense = false,
   fill = false,
   noHeader = false,
   stickyTop = appHeaderHeight,
 } = defineProps<{
   title?: string
-  dense?: boolean
   fill?: boolean
 
   /** Renders no header band at all, for a page whose chrome lives on its host. */
@@ -42,10 +34,7 @@ const {
     beneath the header it belongs to. Pinned rather than fixed, so a page nested in another still
     lays its header out in flow and only pins once it reaches the one above. -->
     <div v-if="!noHeader" class="sticky z-[3] bg-default" :style="{ top: `${stickyTop}px` }">
-      <div
-        class="flex items-center"
-        :style="{ height: `${dense ? densePageHeaderHeight : pageHeaderHeight}px` }"
-      >
+      <div class="flex h-row items-center">
         <c-text v-if="title != null" class="ml-4" variant="title2">
           {{ title }}
         </c-text>

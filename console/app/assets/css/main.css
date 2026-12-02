@@ -24,6 +24,10 @@
   --text-lg--line-height: 24px;
   --text-xl: 18px;
   --text-xl--line-height: 28px;
+
+  /* A page header band and a drawer row share one height, so the first drawer row ends where the
+  rule under every page header starts. */
+  --spacing-row: 40px;
 }
 
 /* The console's zoom, which the preferences set on the root together with its `zoom`. Viewport

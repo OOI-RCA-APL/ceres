@@ -143,8 +143,7 @@ async function stopImpersonating() {
   await adoptIdentity(engine.auth.stopImpersonating())
 }
 
-const footerRowClass =
-  'hover:bg-hover flex w-full cursor-pointer items-center gap-3 px-3 py-2 text-sm'
+const rowClass = 'hover:bg-hover flex w-full cursor-pointer items-center gap-3 px-3 text-sm h-row'
 </script>
 
 <template>
@@ -167,7 +166,7 @@ const footerRowClass =
       <!-- A workspace row dropped here is made global, the same as one dropped on a component
       below is associated with it. -->
       <nuxt-link
-        :class="footerRowClass"
+        :class="rowClass"
         data-workspace-drop-placement="~"
         exact-active-class="bg-selected text-primary"
         to="/"
@@ -178,7 +177,7 @@ const footerRowClass =
       <nuxt-link
         v-if="engine.auth.user != null"
         active-class="bg-selected text-primary"
-        :class="footerRowClass"
+        :class="rowClass"
         to="/files"
       >
         <c-icon class="size-5" :name="icons.files" />
@@ -187,7 +186,7 @@ const footerRowClass =
       <nuxt-link
         v-if="engine.auth.isAdmin"
         active-class="bg-selected text-primary"
-        :class="footerRowClass"
+        :class="rowClass"
         to="/engine"
       >
         <c-icon class="size-5" :name="icons.engine" />
@@ -218,7 +217,7 @@ const footerRowClass =
         :content="{ side: 'right', align: 'start' }"
         :items="adminItems"
       >
-        <div :class="footerRowClass">
+        <div :class="rowClass">
           <c-icon class="size-5" :name="icons.admin" />
           <span class="grow text-left">Admin</span>
           <c-icon class="size-5" :name="icons.menuRight" />
@@ -242,7 +241,7 @@ const footerRowClass =
         </template>
       </c-modal>
 
-      <nuxt-link active-class="bg-selected text-primary" :class="footerRowClass" to="/preferences">
+      <nuxt-link active-class="bg-selected text-primary" :class="rowClass" to="/preferences">
         <c-icon class="size-5" :name="icons.preferences" />
         <span class="grow text-left">Preferences</span>
       </nuxt-link>
@@ -253,7 +252,7 @@ const footerRowClass =
       <template v-if="isDeveloperMode">
         <c-separator />
         <c-dropdown-menu :content="{ side: 'right', align: 'end' }" :items="developerItems">
-          <div :class="footerRowClass">
+          <div :class="rowClass">
             <c-icon class="size-5" :name="icons.developer" />
             <span class="grow text-left">Developer</span>
             <c-icon class="size-5" :name="icons.menuRight" />
@@ -265,7 +264,7 @@ const footerRowClass =
       top level rather than inside the menu that started it. -->
       <template v-if="engine.auth.isImpersonating">
         <c-separator />
-        <button :class="footerRowClass" @click="stopImpersonating">
+        <button :class="rowClass" @click="stopImpersonating">
           <c-icon class="text-warning size-5" :name="icons.viewer" />
           <span class="grow text-left">
             Impersonating {{ engine.auth.user?.username }}
@@ -275,7 +274,7 @@ const footerRowClass =
       </template>
 
       <c-separator />
-      <nuxt-link :class="footerRowClass" :to="engine.auth.user == null ? '/login' : '/account'">
+      <nuxt-link :class="rowClass" :to="engine.auth.user == null ? '/login' : '/account'">
         <c-icon class="size-5" :name="icons.user" />
         <span class="grow text-left">
           {{ engine.auth.user != null ? engine.auth.user.username : 'Login' }}
