@@ -140,16 +140,14 @@ let sample = $ref<ComponentPublicInstance | null>(null)
 const { width: boxWidth, height: boxHeight } = useElementSize(() => box)
 const { width: sampleWidth, height: sampleHeight } = useElementSize(() => sample)
 
-/** The size the text is drawn at, the setting or else the largest that fits the box, read from
-the text drawn once at `sampleSize` out of sight. */
+/** The size the text is drawn at: "Font Size" or else 24 px, and with "Fit To Meter" the largest
+that fits the box up to that, read from the text drawn once at `sampleSize` out of sight. */
 const sampleSize = 100
+const defaultFontSize = 24
 const fontSize = $computed(() => {
-  if (widget.fontSize != null) {
-    return widget.fontSize
-  }
-
-  if (sampleWidth.value === 0 || sampleHeight.value === 0) {
-    return 18
+  const size = widget.fontSize ?? defaultFontSize
+  if (!widget.fitText || sampleWidth.value === 0 || sampleHeight.value === 0) {
+    return size
   }
 
   // The age line takes the bottom of the box, so the value keeps clear of it.
@@ -157,7 +155,7 @@ const fontSize = $computed(() => {
     (boxWidth.value * 0.9) / sampleWidth.value,
     (boxHeight.value * 0.75) / sampleHeight.value,
   )
-  return Math.max(8, Math.floor(sampleSize * scale))
+  return Math.min(size, Math.max(8, Math.floor(sampleSize * scale)))
 })
 </script>
 

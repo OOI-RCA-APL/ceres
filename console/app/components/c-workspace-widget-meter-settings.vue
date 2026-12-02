@@ -131,11 +131,19 @@ function useSource(address: string, type: string, field: string, connection: str
           }"
         />
         <c-schema-form-value
+          v-model="widget.fitText"
+          :schema="{
+            type: 'boolean',
+            title: 'Fit To Meter',
+            description: 'Shrinks the value to fit the meter.',
+          }"
+        />
+        <c-schema-form-value
           v-model="widget.fontSize"
           :schema="{
             type: 'integer',
-            title: 'Font Size (px)',
-            description: 'Blank fits the text to the meter.',
+            title: widget.fitText ? 'Maximum Font Size (px)' : 'Font Size (px)',
+            description: 'Blank draws the value at 24 px.',
             optional: true,
             minimum: 1,
             maximum: 60,

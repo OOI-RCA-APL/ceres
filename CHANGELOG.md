@@ -137,8 +137,8 @@ written, and the release workflow refuses a version that has no entry here.
   found after the chart opened, on lines of their own rather than dropping them.
 - A meter shows the unit its field declares unless "Unit" sets another, colors its value past
   optional warning and error bounds, and dims once its newest record is older than "Stale
-  After". Its text fits the meter unless "Font Size" sets one, so a stored meter without a font
-  size now fills its widget.
+  After". Its value draws at 24 px unless "Font Size" sets another size, and "Fit To Meter"
+  shrinks it to fit the meter.
 - A chart or meter added to a workspace opens its settings with the data search focused, and an
   empty one offers "Choose Data".
 - Chart tooltips escape series names and values.

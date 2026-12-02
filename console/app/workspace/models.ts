@@ -162,6 +162,8 @@ export const MeterWidgetModel = BaseWidgetModel.extend({
   particleConnection: z.string().nullish(),
   decimals: DecimalsModel,
   fontSize: z.number().min(1).max(60).nullish(),
+  /** Shrinks the value to fit the meter, never past "Font Size". */
+  fitText: z.boolean().default(false).catch(false),
   fontWeight: TextWeightModel.default('normal').catch('normal'),
   prefix: z.string().nullish(),
   suffix: z.string().nullish(),
