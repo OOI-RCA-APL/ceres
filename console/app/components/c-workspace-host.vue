@@ -130,6 +130,7 @@ function showWorkspace(id: string) {
 
 function showStatus() {
   activeWorkspaceId = null
+  lastWorkspace.id = null
 }
 
 // Reached for the tabs' active workspace actions and state, and exposed so a page can land
@@ -245,15 +246,15 @@ watch(
   { immediate: true },
 )
 
-// With nothing showing, the page opens on whichever workspace it last showed, falling back to
-// the first tab when that one is gone. An empty tab row has nothing to open on, and a request
-// still pending is about to name one itself. The remembered workspace may only appear once the
-// adoptable list has landed, so an empty one is waited for rather than guessed past. A page with
-// a status entry shows that instead.
+// With nothing showing, the page opens on whichever workspace it last showed. A page with a
+// status entry otherwise stays on that entry, and one without falls back to the first tab when
+// the remembered workspace is gone. An empty tab row has nothing to open on, and a request still
+// pending is about to name one itself. The remembered workspace may only appear once the
+// adoptable list has landed, so an empty one is waited for rather than guessed past.
 watch(
   () => [activeWorkspaceId, workspaces, requestedIds] as const,
   ([active, listed, pending]) => {
-    if (status || active != null || listed.length === 0 || pending.length > 0) {
+    if (active != null || listed.length === 0 || pending.length > 0) {
       return
     }
 
@@ -262,7 +263,10 @@ watch(
     }
 
     const remembered = listed.find((workspace) => workspace.id === lastWorkspace.id)
-    showWorkspace((remembered ?? (listed[0] as Workspace)).id)
+    const reopening = remembered ?? (status ? null : listed[0])
+    if (reopening != null) {
+      showWorkspace(reopening.id)
+    }
   },
   { immediate: true },
 )
