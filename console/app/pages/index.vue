@@ -43,9 +43,9 @@ async function refreshPlaced() {
   placedWorkspaces = inStandardOrder(await workspaces.listScoped(placementAddress))
 }
 
-// Home may hold a workspace placed on any component so its tabs resolve against everything the
-// user can see rather than against the engine root's own list.
-const homeWorkspaces = $computed(() =>
+// The Overview may hold a workspace placed on any component so its tabs resolve against
+// everything the user can see rather than against the engine root's own list.
+const overviewWorkspaces = $computed(() =>
   resolveTabs(
     defaults,
     tabs.setFor(placement),
@@ -55,22 +55,24 @@ const homeWorkspaces = $computed(() =>
 )
 
 // Tabs holding workspaces from more than one placement need each tab to say where it came from.
-const showPlacement = $computed(() => homeWorkspaces.some((workspace) => !workspace.scope.isEngine))
+const showPlacement = $computed(() =>
+  overviewWorkspaces.some((workspace) => !workspace.scope.isEngine),
+)
 
 // Anything the user can see that is not already on the tabs, which the add button offers. Home
 // is not limited to one placement so this spans every workspace they have access to.
 const openableWorkspaces = $computed(() => {
-  const shown = new Set(homeWorkspaces.map((workspace) => workspace.id))
+  const shown = new Set(overviewWorkspaces.map((workspace) => workspace.id))
   return (workspaces.all as Workspace[]).filter((workspace) => !shown.has(workspace.id))
 })
 
 let hostRef = $ref<InstanceType<typeof CWorkspaceHost> | null>(null)
 
-function shareHome(ids: string[]) {
+function shareOverview(ids: string[]) {
   void workspaces.copyLink(placement, ids)
 }
 
-function createHome() {
+function createOverview() {
   dialogs.createWorkspace(placement).onOk(async (created) => {
     await tabs.open(placement, created.id)
     await refreshPlaced()
@@ -78,7 +80,7 @@ function createHome() {
   })
 }
 
-async function importHome(files: File[]) {
+async function importOverview(files: File[]) {
   const imported = await workspaces.importWorkspaces(files, {
     scope: placementAddress,
     owner_id: canManage ? null : auth.user?.id,
@@ -129,9 +131,9 @@ const listedComponents = $computed(() => {
   )
 })
 
-type HomeComponent = (typeof engine.components.all)[number]
+type OverviewComponent = (typeof engine.components.all)[number]
 
-const componentColumns: TableColumn<HomeComponent>[] = [
+const componentColumns: TableColumn<OverviewComponent>[] = [
   { id: 'address', header: 'Component' },
   { id: 'status', header: 'Status', meta: { class: { th: 'text-right', td: 'w-0' } } },
 ]
@@ -149,7 +151,7 @@ const snapshot = $computed(() => snapshotQuery.data.value ?? null)
 </script>
 
 <template>
-  <c-full-page fill title="Home">
+  <c-full-page fill title="Overview">
     <div
       v-if="auth.user == null"
       class="flex flex-1 flex-col items-center justify-center gap-4 text-muted"
@@ -164,15 +166,15 @@ const snapshot = $computed(() => snapshotQuery.data.value ?? null)
       :can-create="canCreate"
       :can-manage="canManage"
       :openable="openableWorkspaces"
-      overview
       :placement="placement"
       :show-placement="showPlacement"
-      :workspaces="homeWorkspaces"
-      @create="createHome"
-      @import="importHome"
-      @share="shareHome"
+      status
+      :workspaces="overviewWorkspaces"
+      @create="createOverview"
+      @import="importOverview"
+      @share="shareOverview"
     >
-      <template #overview>
+      <template #status>
         <div class="grid grid-cols-12 items-start gap-4 p-4">
           <!-- The engine root's own workspaces, which are the deployment's rather than any one
           component's. A workspace placed on a component is reached from that component, and
@@ -181,13 +183,13 @@ const snapshot = $computed(() => snapshotQuery.data.value ?? null)
             <div class="px-2 pb-2">
               <c-component-workspaces-section
                 :can-manage="canManage"
-                :open-ids="homeWorkspaces.map((workspace) => workspace.id)"
+                :open-ids="overviewWorkspaces.map((workspace) => workspace.id)"
                 :placement="placement"
                 :workspaces="placedWorkspaces"
                 @close="(id: string) => hostRef?.close(id)"
                 @open="(id: string) => hostRef?.showWorkspace(id)"
                 @open-beside="(afterId: string, id: string) => hostRef?.openBeside(afterId, id)"
-                @share="shareHome"
+                @share="shareOverview"
               />
             </div>
           </c-section-card>

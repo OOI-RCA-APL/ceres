@@ -57,9 +57,9 @@ a deleted one is ignored.
 
 `identify` reads an item's identifier, keeping this independent of the tab type.
 
-`pool` is what identifiers resolve against, defaulting to the defaults themselves. The home strip
-passes every workspace the user can see because a workspace placed on a component may be opened
-there while never belonging to the engine root's defaults.
+`pool` is what identifiers resolve against, defaulting to the defaults themselves. The Overview's
+strip passes every workspace the user can see because a workspace placed on a component may be
+opened there while never belonging to the engine root's defaults.
 */
 export function resolveTabs<T>(
   defaults: T[],

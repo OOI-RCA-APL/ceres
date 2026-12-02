@@ -29,7 +29,7 @@ const {
   openable = [],
   showPlacement = false,
   bound = false,
-  overview = false,
+  status = false,
   managed = false,
   activeActions,
   activeState,
@@ -47,13 +47,13 @@ const {
 
   /** Whether this strip belongs to one component.
 
-  "Open all" is only offered on a bound strip since home draws from every workspace the caller
-  can see and opening all of those is never intended.
+  "Open all" is only offered on a bound strip since the Overview draws from every workspace the
+  caller can see and opening all of those is never intended.
   */
   bound?: boolean
 
-  /** Whether a fixed "Overview" entry leads the tabs, selected while no workspace is. */
-  overview?: boolean
+  /** Whether a fixed "Status" entry leads the tabs, selected while no workspace is. */
+  status?: boolean
 
   /** Whether the add menu offers "Manage Workspaces". */
   managed?: boolean
@@ -64,7 +64,7 @@ const {
 
 const emit = defineEmits<{
   select: [id: string]
-  selectOverview: []
+  selectStatus: []
   close: [id: string]
   closeOthers: [id: string]
   closeAll: []
@@ -93,7 +93,7 @@ function isWritable(workspace: Workspace): boolean {
 }
 
 // Tabs reorder by pointer rather than by the HTML5 drag API so they behave the way browser tabs
-// do. The same behavior drives the overview's workspace list, which is why it lives in a shared
+// do. The same behavior drives the Overview's workspace list, which is why it lives in a shared
 // composable rather than here.
 let rootElement = $ref<HTMLElement | null>(null)
 let scrollerElement = $ref<HTMLElement | null>(null)
@@ -414,18 +414,18 @@ grows and the tabs pass beneath it. -->
   >
     <!-- Fixed ahead of the workspaces and never reordered among them, the way a browser's pinned
     start page sits ahead of its tabs. -->
-    <div v-if="overview" class="flex flex-none items-stretch pl-2">
+    <div v-if="status" class="flex flex-none items-stretch pl-2">
       <div
         :aria-selected="active == null"
         :class="[strip.tab, active == null && strip.activeTab]"
         role="tab"
         tabindex="0"
-        @click="emit('selectOverview')"
-        @keydown.enter="emit('selectOverview')"
+        @click="emit('selectStatus')"
+        @keydown.enter="emit('selectStatus')"
       >
         <div class="flex h-full items-center gap-1.5 px-3">
-          <c-icon :name="icons.overview" size="14" />
-          <c-text inline variant="body3">Overview</c-text>
+          <c-icon :name="icons.status" size="14" />
+          <c-text inline variant="body3">Status</c-text>
         </div>
       </div>
     </div>
@@ -522,7 +522,7 @@ grows and the tabs pass beneath it. -->
         <button
           class="z-[2] flex w-[34px] flex-none items-center justify-center bg-default text-muted hover:text-default"
           :class="[
-            workspaces.length === 0 && !overview && 'mx-auto',
+            workspaces.length === 0 && !status && 'mx-auto',
             workspaces.length > 0 && overflowing
               ? 'absolute inset-y-0 right-0'
               : 'ml-1 self-stretch',

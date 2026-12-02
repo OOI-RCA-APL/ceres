@@ -63,8 +63,8 @@ const move = useWorkspaceMove()
 const ordered = $computed(() => pending ?? inStandardOrder(workspaces))
 
 // Read from the strip itself rather than worked out from the tab set since what the set means
-// depends on the strip's defaults, which only the page holds. A home strip draws its defaults far
-// more narrowly than the list here so the two disagree unless the strip is asked.
+// depends on the strip's defaults, which only the page holds. The Overview's strip draws its
+// defaults far more narrowly than the list here so the two disagree unless the strip is asked.
 function isOpen(workspace: Workspace): boolean {
   return openIds.includes(workspace.id)
 }
@@ -135,12 +135,12 @@ async function open(workspace: Workspace, groupReorder: ReturnType<typeof usePoi
   emit('open', workspace.id)
 }
 
-// A workspace opened on home keeps its placement so its widgets still resolve relative addresses
-// against this component wherever it is being viewed from. Home lists its own workspaces the same
-// way, where opening one on home is what the row above already does.
-const isHome = $computed(() => placement === engineRoot)
+// A workspace opened on the Overview keeps its placement so its widgets still resolve relative
+// addresses against this component wherever it is being viewed from. The Overview lists its own
+// workspaces the same way, where opening one there is what the row above already does.
+const isOverview = $computed(() => placement === engineRoot)
 
-async function openOnHome(workspace: Workspace) {
+async function openOnOverview(workspace: Workspace) {
   await workspaceStore.open(workspace.id)
 }
 
@@ -219,7 +219,7 @@ function groupAt(x: number, y: number): 'shared' | 'private' | null {
   return null
 }
 
-// The sidebar's components and Home take a row too, which moves it to whichever it lands
+// The sidebar's components and the Overview take a row too, which moves it to whichever it lands
 // on. Measured once per drag like the groups.
 let placementBoxes: [HTMLElement, DOMRect][] | null = null
 
@@ -552,11 +552,11 @@ function menuItems(
   const opening: DropdownMenuItem[] = [
     { label: 'Open', icon: icons.workspace, onSelect: () => void open(workspace, groupReorder) },
   ]
-  if (!isHome) {
+  if (!isOverview) {
     opening.push({
-      label: 'Open on Home',
+      label: 'Open on Overview',
       icon: icons.open,
-      onSelect: () => void openOnHome(workspace),
+      onSelect: () => void openOnOverview(workspace),
     })
   }
 

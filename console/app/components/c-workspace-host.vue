@@ -19,7 +19,7 @@ const {
   canManage = false,
   bound = false,
   showPlacement = false,
-  overview = false,
+  status = false,
   managed = false,
   refresh = null,
 } = defineProps<{
@@ -46,9 +46,9 @@ const {
   placements. */
   showPlacement?: boolean
 
-  /** Whether an "Overview" entry leads the tabs. Showing no workspace then means showing the
-  overview, so the host never picks a remembered tab on its own. */
-  overview?: boolean
+  /** Whether a "Status" entry leads the tabs. Showing no workspace then means showing the
+  status, so the host never picks a remembered tab on its own. */
+  status?: boolean
 
   /** Whether the add menu offers "Manage Workspaces". */
   managed?: boolean
@@ -103,10 +103,10 @@ let canvasElement = $ref<HTMLElement | null>(null)
 const { width } = useElementSize($$(rootElement))
 
 const hasInspector = $computed(() => slots.inspector != null)
-const showingOverview = $computed(() => overview && activeWorkspaceId == null)
+const showingStatus = $computed(() => status && activeWorkspaceId == null)
 
 // With nothing open the details are the page, so they take the whole width.
-const inspectorFills = $computed(() => hasInspector && !overview && activeWorkspaceId == null)
+const inspectorFills = $computed(() => hasInspector && !status && activeWorkspaceId == null)
 
 const inspectorFits = $computed(() => width.value >= inspectorSize + canvasMinimum)
 const inspectorBeside = $computed(
@@ -128,7 +128,7 @@ function showWorkspace(id: string) {
   lastWorkspace.id = id
 }
 
-function showOverview() {
+function showStatus() {
   activeWorkspaceId = null
 }
 
@@ -249,11 +249,11 @@ watch(
 // the first tab when that one is gone. An empty tab row has nothing to open on, and a request
 // still pending is about to name one itself. The remembered workspace may only appear once the
 // adoptable list has landed, so an empty one is waited for rather than guessed past. A page with
-// an overview shows that instead.
+// a status entry shows that instead.
 watch(
   () => [activeWorkspaceId, workspaces, requestedIds] as const,
   ([active, listed, pending]) => {
-    if (overview || active != null || listed.length === 0 || pending.length > 0) {
+    if (status || active != null || listed.length === 0 || pending.length > 0) {
       return
     }
 
@@ -273,7 +273,7 @@ defineExpose({
   workspace: $$(workspaceRef),
   activeWorkspaceId: $$(activeWorkspaceId),
   showWorkspace,
-  showOverview,
+  showStatus,
   openBeside,
   close,
 })
@@ -282,7 +282,7 @@ defineExpose({
 <template>
   <div ref="rootElement" class="relative flex min-h-0" :style="{ height }">
     <div class="flex min-w-0 flex-1 flex-col">
-      <div v-if="overview || workspaces.length > 0 || canCreate" class="flex-none">
+      <div v-if="status || workspaces.length > 0 || canCreate" class="flex-none">
         <div class="flex h-8 flex-nowrap items-center">
           <c-component-workspace-tabs
             :active="activeWorkspaceId"
@@ -293,8 +293,8 @@ defineExpose({
             :can-manage="canManage"
             :managed="managed"
             :openable="openable"
-            :overview="overview"
             :show-placement="showPlacement"
+            :status="status"
             :workspaces="workspaces"
             @close="close"
             @close-all="closeAll"
@@ -307,7 +307,7 @@ defineExpose({
             @open-beside="openBeside"
             @reorder="reorder"
             @select="showWorkspace"
-            @select-overview="showOverview"
+            @select-status="showStatus"
             @share="(ids: string[]) => emit('share', ids)"
           />
           <c-button
@@ -315,7 +315,7 @@ defineExpose({
             :aria-pressed="inspectorOpen"
             class="mr-2 flex-none"
             :color="inspectorOpen ? 'primary' : 'neutral'"
-            :icon="icons.overview"
+            :icon="icons.details"
             label="Details"
             size="xs"
             :variant="inspectorOpen ? 'soft' : 'ghost'"
@@ -325,8 +325,8 @@ defineExpose({
         <c-separator />
       </div>
 
-      <div v-if="showingOverview" class="min-h-0 flex-1 overflow-y-auto">
-        <slot name="overview" />
+      <div v-if="showingStatus" class="min-h-0 flex-1 overflow-y-auto">
+        <slot name="status" />
       </div>
       <!-- The canvas owns its scroll. Deliberately not keyed on the workspace ID, since the
       workspace context follows its ID and switching tabs updates this in place. -->

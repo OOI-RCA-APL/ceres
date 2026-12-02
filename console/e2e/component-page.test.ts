@@ -85,13 +85,13 @@ test.describe('the component page', () => {
   })
 })
 
-test.describe('Home', () => {
-  test('opens on its overview, which searches components', async ({ engine, page }) => {
+test.describe('the Overview', () => {
+  test('opens on its status tab, which searches components', async ({ engine, page }) => {
     await login(page, await engine.createUser('viewer', { admin: true }))
     await page.goto('/')
 
-    const overview = page.getByRole('tab', { name: 'Overview' })
-    await expect(overview).toHaveAttribute('aria-selected', 'true')
+    const status = page.getByRole('tab', { name: 'Status' })
+    await expect(status).toHaveAttribute('aria-selected', 'true')
     await expect(page.getByRole('main').getByRole('link', { name: /@device/ })).toBeVisible()
 
     await page.getByRole('textbox', { name: 'Search Components' }).fill('nothing')

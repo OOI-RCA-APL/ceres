@@ -8,7 +8,7 @@ test.describe('engine page', () => {
       (response) =>
         response.url().includes('/api/logs/count') && response.url().includes('every=hour'),
     )
-    // The drawer's entry, ahead of Home's link to the same page.
+    // The drawer's entry, ahead of the Overview's link to the same page.
     await page.getByRole('link', { name: 'Engine', exact: true }).first().click()
 
     expect((await counted).status()).toBe(200)

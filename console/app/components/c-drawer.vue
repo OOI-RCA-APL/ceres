@@ -171,8 +171,8 @@ const rowClass = 'hover:bg-hover flex w-full cursor-pointer items-center gap-3 p
         exact-active-class="bg-selected text-primary"
         to="/"
       >
-        <c-icon class="size-5" :name="icons.home" />
-        <span>Home</span>
+        <c-icon class="size-5" :name="icons.overview" />
+        <span>Overview</span>
       </nuxt-link>
       <nuxt-link
         v-if="engine.auth.user != null"
