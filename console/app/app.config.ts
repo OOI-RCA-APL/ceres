@@ -29,5 +29,26 @@ export default defineAppConfig({
         td: 'px-3 py-1.5 text-sm text-default',
       },
     },
+    // A pill tab strip here picks a view rather than a destination. Its active segment lifts one
+    // surface step instead of filling with a bright color.
+    tabs: {
+      slots: { list: 'p-0.5' },
+      variants: { size: { xs: { trigger: 'px-2 py-0.5 text-xs gap-1' } } },
+      compoundVariants: [
+        {
+          variant: 'pill',
+          orientation: 'horizontal',
+          class: { indicator: 'inset-y-0.5' },
+        },
+        {
+          color: 'neutral',
+          variant: 'pill',
+          class: {
+            indicator: 'bg-accented shadow-none',
+            trigger: 'text-muted data-[state=active]:text-highlighted outline-accented',
+          },
+        },
+      ],
+    },
   },
 })

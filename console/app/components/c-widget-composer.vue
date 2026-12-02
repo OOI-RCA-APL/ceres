@@ -98,11 +98,11 @@ function addKind(type: WidgetType) {
       <div class="flex flex-col gap-3" data-no-drop>
         <c-tabs
           v-model="source"
-          color="primary"
+          color="neutral"
           :content="false"
           :items="sources"
           size="xs"
-          :ui="{ list: 'w-full', trigger: 'flex-1 justify-center data-[state=active]:text-white' }"
+          :ui="{ list: 'w-full', trigger: 'flex-1 justify-center' }"
           variant="pill"
         />
 
