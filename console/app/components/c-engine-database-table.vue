@@ -29,7 +29,7 @@ type DatabaseRow = {
 
 /** One row per kind, the remaining tables summed as "Other", and the whole database last.
 
-PostgreSQL alone reports table sizes, so on SQLite every row but the total stays blank.
+PostgreSQL alone reports table sizes, so on SQLite only the total has a size.
 */
 const rows = $computed((): DatabaseRow[] => {
   const tables = metrics?.tables ?? []
@@ -57,11 +57,14 @@ const rows = $computed((): DatabaseRow[] => {
 
 const figure = { class: { th: 'text-right', td: 'text-right tabular-nums' } }
 
-const columns: TableColumn<DatabaseRow>[] = [
+/** Whether the database reports each table, which PostgreSQL does and SQLite does not. */
+const isSized = $computed(() => (metrics?.tables.length ?? 0) > 0)
+
+const columns = $computed((): TableColumn<DatabaseRow>[] => [
   { id: 'name', header: 'Records' },
-  { id: 'rows', header: 'Rows', meta: figure },
+  ...(isSized ? [{ id: 'rows', header: 'Rows', meta: figure }] : []),
   { id: 'bytes', header: 'Size', meta: figure },
-]
+])
 </script>
 
 <template>
@@ -86,7 +89,8 @@ const columns: TableColumn<DatabaseRow>[] = [
       {{ row.original.rows == null ? '' : `~${formatNumber(row.original.rows, 0)}` }}
     </template>
     <template #bytes-cell="{ row }">
-      {{ row.original.bytes == null ? '' : formatByteSize(row.original.bytes) }}
+      <span v-if="row.original.bytes != null">{{ formatByteSize(row.original.bytes) }}</span>
+      <span v-else class="text-dimmed">Not reported</span>
     </template>
   </c-table>
 </template>

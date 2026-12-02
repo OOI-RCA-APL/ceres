@@ -589,7 +589,7 @@ function menuItems(
         :class="collapsible && 'pl-1'"
         data-workspace-empty
       >
-        <c-text variant="description">No workspaces yet.</c-text>
+        <c-text class="text-muted" variant="body3">No workspaces yet.</c-text>
         <template v-for="group in groups" :key="group.key">
           <c-button
             v-if="group.canAdd"
