@@ -199,6 +199,31 @@ function setWidgetWidth(row: WidgetRow, widget: Widget, column: number, pixels: 
   resolveWidgetWidths(row.widgets, column, 'after')
 }
 
+/** The narrowest a widget is sized to by its edges, in pixels. */
+const minimumWidgetWidth = 100
+
+/** How far an edge grip reaches into a widget and out into the gap beside it, in pixels. The
+outer reach is half the gap, so the grips of two widgets facing each other meet in its middle. */
+const edgeReachInside = 5
+const edgeReachOutside = 4
+
+/** Size the widget at `column` from its leading edge. The widget before it gives or takes the
+difference and the rest of the row stays put, as the edge between them is all that moves. */
+function setWidgetWidthFromStart(row: WidgetRow, column: number, pixels: number) {
+  const widget = row.widgets[column]
+  const before = row.widgets[column - 1]
+  if (layoutWidth == null || widget == null || before == null) {
+    return
+  }
+
+  const pair = widget.width + before.width
+  const least = Math.ceil((minimumWidgetWidth / layoutWidth) * widgetWidthSubdivisions)
+  const width = Math.round((pixels / layoutWidth) * widgetWidthSubdivisions)
+
+  widget.width = Math.min(Math.max(width, least), pair - least)
+  before.width = pair - widget.width
+}
+
 /** Below this a carousel or a tab strip has no room left for the thing it is made of. */
 const shortestHost = 80
 
@@ -346,17 +371,21 @@ defineExpose({ element: $$(element) })
         :data-row="row.id"
         :style="{ height: rowHeightStyle(row) }"
       >
+        <!-- On the bottom edge of the row's widgets, reaching halfway into the gap below, so the
+        edge under the pointer is the one that moves. -->
         <c-resize-handle
           v-if="!drop.active && !row.collapsed"
-          class="absolute -bottom-[4.5px] left-0 z-[1]"
+          class="absolute bottom-0 left-0 z-[1]"
           direction="vertical"
           label="Row Height"
+          marker="line"
           :measure="() => measureRow(row)"
           :min="Math.max(...row.widgets.map(widgetMinHeight))"
           :model-value="row.height === 'auto' ? null : row.height"
+          :reach="[edgeReachInside, edgeReachOutside]"
           :readout="false"
           :step="5"
-          visibility="hover"
+          visibility="hidden"
           @reset="row.height = 'auto'"
           @update:dragging="(dragging: boolean) => (resizingRow = dragging ? row : null)"
           @update:model-value="(value: number) => setRowHeight(row, i, value)"
@@ -396,16 +425,37 @@ defineExpose({ element: $$(element) })
             data-widget
             :style="getWidgetWidthStyle(widget, j === row.widgets.length - 1)"
           >
+            <!-- Each widget's own side edges size it, its neighbor across the gap giving or
+            taking the difference. The grips sit on the card edges, inside the cell's padding. -->
+            <c-resize-handle
+              v-if="hasWidth && !drop.active && j > 0"
+              class="absolute top-0 left-1 z-[1]"
+              direction="horizontal"
+              label="Widget Width"
+              leading
+              marker="line"
+              :measure="() => (widget.width / widgetWidthSubdivisions) * (layoutWidth ?? 0)"
+              :min="minimumWidgetWidth"
+              :model-value="null"
+              :reach="[edgeReachOutside, edgeReachInside]"
+              :readout="false"
+              visibility="hidden"
+              @update:dragging="(dragging: boolean) => (resizing = dragging ? widget : null)"
+              @update:model-value="(pixels: number) => setWidgetWidthFromStart(row, j, pixels)"
+            />
             <c-resize-handle
               v-if="hasWidth && !drop.active && j < row.widgets.length - 1"
-              class="absolute -right-[0.5px] top-0 z-[1]"
+              class="absolute top-0 right-1 z-[1]"
               direction="horizontal"
+              label="Widget Width"
+              marker="line"
               :measure="() => (widget.width / widgetWidthSubdivisions) * (layoutWidth ?? 0)"
-              :min="100"
+              :min="minimumWidgetWidth"
               :model-value="null"
+              :reach="[edgeReachInside, edgeReachOutside]"
               :readout="false"
               :step="1 / widgetWidthSubdivisions"
-              visibility="hover"
+              visibility="hidden"
               @update:dragging="(dragging: boolean) => (resizing = dragging ? widget : null)"
               @update:model-value="(pixels: number) => setWidgetWidth(row, widget, j, pixels)"
             />

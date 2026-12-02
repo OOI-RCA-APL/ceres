@@ -15,6 +15,8 @@ const {
   readout = true,
   label,
   leading = false,
+  reach = [3, 4],
+  marker = 'band',
 } = defineProps<{
   direction: 'vertical' | 'horizontal'
 
@@ -43,6 +45,13 @@ const {
   /** Whether the grip sits on the leading edge of what it sizes, such as a panel docked to the
   right, so dragging toward the start grows it. */
   leading?: boolean
+
+  /** How far the grip reaches before and after its line, in pixels: up and down for a vertical
+  grip, left and right for a horizontal one. */
+  reach?: [number, number]
+
+  /** What hovering shows: a band across the whole grip, or a line on the edge being sized. */
+  marker?: 'band' | 'line'
 }>()
 
 const emit = defineEmits<{
@@ -163,16 +172,36 @@ onUnmounted(() => {
         :aria-label="label"
         :aria-orientation="isVertical ? 'horizontal' : 'vertical'"
         :class="[
-          'absolute z-10 rounded bg-[grey] opacity-0 transition-opacity duration-250',
-          'hover:opacity-25',
-          isVertical ? 'h-[7px] w-full cursor-row-resize' : 'h-full w-[7px] cursor-col-resize',
-          drag != null && 'opacity-35!',
+          'group/grip absolute z-10',
+          isVertical ? 'w-full cursor-row-resize' : 'h-full cursor-col-resize',
+          marker === 'band' && [
+            'rounded bg-[grey] opacity-0 transition-opacity duration-250 hover:opacity-25',
+            drag != null && 'opacity-35!',
+          ],
         ]"
         role="separator"
-        :style="isVertical ? { top: '-3px' } : { left: '-3px' }"
+        :style="
+          isVertical
+            ? { top: `-${reach[0]}px`, height: `${reach[0] + 1 + reach[1]}px` }
+            : { left: `-${reach[0]}px`, width: `${reach[0] + 1 + reach[1]}px` }
+        "
         @dblclick="emit('reset')"
         @pointerdown="onPointerDown"
-      />
+      >
+        <!-- Drawn over the line itself, so it marks the edge being sized rather than tinting the
+        whole reach of the grip. -->
+        <div
+          v-if="marker === 'line'"
+          :class="[
+            'absolute rounded-full transition-opacity duration-150',
+            isVertical ? 'inset-x-0 h-0.5' : 'inset-y-0 w-0.5',
+            drag != null
+              ? 'bg-primary opacity-100'
+              : 'bg-primary opacity-0 group-hover/grip:opacity-60',
+          ]"
+          :style="isVertical ? { top: `${reach[0] - 0.5}px` } : { left: `${reach[0] - 0.5}px` }"
+        />
+      </div>
     </div>
     <!-- Drawn against the window rather than in the layout, which clips its own overflow and would
     cut the readout off at the edge of the widget being sized. -->

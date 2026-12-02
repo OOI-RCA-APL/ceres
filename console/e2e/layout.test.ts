@@ -76,4 +76,48 @@ test.describe('workspace rows', () => {
     await rowEdge(row).dblclick()
     await expect.poll(() => heightOf(row)).toBeCloseTo(fitted, 0)
   })
+
+  test("a widget's bottom edge sizes its row from just inside the widget", async ({
+    engine,
+    page,
+  }) => {
+    const row = await proceduresRow(page, engine)
+    await row.scrollIntoViewIfNeeded()
+    const fitted = await heightOf(row)
+    const card = (await row.locator('[data-widget-frame]').first().boundingBox())!
+
+    const x = card.x + card.width / 2
+    const y = card.y + card.height - 3
+    await page.mouse.move(x, y)
+    await page.mouse.down()
+    await page.mouse.move(x, y + 60, { steps: 5 })
+    await page.mouse.up()
+
+    await expect.poll(() => heightOf(row)).toBeGreaterThan(fitted + 50)
+  })
+
+  test("a widget's leading edge sizes it against the widget before it", async ({
+    engine,
+    page,
+  }) => {
+    await proceduresRow(page, engine)
+    const pong = page.getByRole('button', { name: 'Pong', exact: true })
+    await pong.scrollIntoViewIfNeeded()
+    const row = page.locator('[data-row]').filter({ has: pong })
+    const cells = row.locator('[data-widget]')
+    const before = await cells.last().boundingBox()
+
+    // The first width grip is Ping's trailing edge, the second Pong's leading one.
+    const edge = (await row.getByRole('separator', { name: 'Widget Width' }).nth(1).boundingBox())!
+    const x = edge.x + edge.width / 2
+    const y = edge.y + edge.height / 2
+    await page.mouse.move(x, y)
+    await page.mouse.down()
+    await page.mouse.move(x - 120, y, { steps: 5 })
+    await page.mouse.up()
+
+    await expect
+      .poll(async () => (await cells.last().boundingBox())!.width)
+      .toBeGreaterThan(before!.width + 100)
+  })
 })
