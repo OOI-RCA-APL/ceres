@@ -27,6 +27,8 @@ pub(crate) struct EngineSnapshot {
     #[serde(default)]
     version: String,
     #[serde(default)]
+    python: String,
+    #[serde(default)]
     started: Option<String>,
     #[serde(default)]
     metrics: Option<EngineMetrics>,
@@ -369,9 +371,10 @@ pub fn show(output: &Output, client: &Client, format: EngineFormat) -> Result<()
     let snapshot: EngineSnapshot = serde_json::from_str(&body)
         .map_err(|error| failure!("Received an invalid engine response. {error}"))?;
     let mut table = Table::new(Some("Engine"));
-    table.column("Version").column("Started");
+    table.column("Ceres").column("Python").column("Started");
     table.row([
         snapshot.version.clone(),
+        snapshot.python.clone(),
         snapshot
             .started
             .as_deref()

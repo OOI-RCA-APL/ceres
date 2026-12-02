@@ -48,7 +48,8 @@ written, and the release workflow refuses a version that has no entry here.
   disks it uses and the database's size every `engine.metrics.every` (5 s), keeps the last hour
   in memory, and stores each minute's average and maximum in the new `engine_metrics` table for
   `engine.metrics.keep` (24 h). On PostgreSQL it also measures each table. `GET /api/engine`
-  answers the newest measurement with the version and start time, and `GET /api/engine/metrics`
+  answers the newest measurement with the Ceres version, the Python build as uv names it and the
+  start time, and `GET /api/engine/metrics`
   the history, both to administrators.
 - Each record table's count route takes `every=hour|day|month` and answers counts per calendar
   bucket in UTC, log entries per level. A count filtered by nothing but `after`, `before` and
@@ -66,7 +67,8 @@ written, and the release workflow refuses a version that has no entry here.
 - `ceres status` shows the write backlog while it holds records or has dropped any.
 - `ceres reload` prints each change it made as a table and its failures, and `--dry-run` lists
   the changes a reload would make without making them.
-- `ceres engine` shows the engine's version, resources, disks, database and write backlog, and
+- `ceres engine` shows the engine's Ceres and Python versions, resources, disks, database and write
+  backlog, and
   `ceres engine metrics` their history, both with `-f json`.
 - Each record table's `count` takes `--every hour|day|month` to count per calendar bucket.
 

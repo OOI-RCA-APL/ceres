@@ -19,7 +19,8 @@ const facts = $computed((): EngineFact[] => {
 
   const started = snapshot.started == null ? null : utc(snapshot.started)
   const rows: EngineFact[] = [
-    { name: 'Version', value: snapshot.version },
+    { name: 'Ceres', value: snapshot.version },
+    { name: 'Python', value: snapshot.python },
     {
       name: 'Started',
       value: started == null ? 'Starting' : `${started.format('YYYY-MM-DD HH:mm:ss')} UTC`,

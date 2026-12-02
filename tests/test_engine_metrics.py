@@ -1,3 +1,5 @@
+import platform
+import sys
 from collections.abc import AsyncIterator, Awaitable
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime
@@ -58,6 +60,7 @@ async def test_the_snapshot_and_history_carry_the_newest_metrics(tmp_path: Path)
         history = await engine.metrics()
 
         assert snapshot.version == __version__
+        assert snapshot.python.startswith(f"{sys.implementation.name}-{platform.python_version()}")
         assert snapshot.started is not None
         assert snapshot.metrics is not None
         assert snapshot.metrics.process.memory > 0

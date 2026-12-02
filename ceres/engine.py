@@ -1,4 +1,7 @@
 import asyncio
+import platform
+import sys
+import sysconfig
 import traceback
 from collections.abc import Callable, Coroutine, Sequence
 from datetime import UTC, datetime, timedelta
@@ -87,6 +90,34 @@ __all__ = [
 
 # How long the engine keeps its metrics in memory, which the engine page draws live.
 _METRICS_LIVE = timedelta(hours=1)
+
+# uv's names for what `platform` and `sys` report differently.
+_UV_MACHINES = {"arm64": "aarch64", "amd64": "x86_64"}
+_UV_SYSTEMS = {"darwin": "macos", "win32": "windows"}
+
+
+def _python_build() -> str:
+    """Name the running interpreter as `uv python list` does, so the two can be compared."""
+    variants = "".join(
+        suffix
+        for suffix, flag in (("+freethreaded", "Py_GIL_DISABLED"), ("+debug", "Py_DEBUG"))
+        if sysconfig.get_config_var(flag)
+    )
+    system = _UV_SYSTEMS.get(sys.platform, sys.platform)
+    machine = platform.machine().lower()
+    libc = {"glibc": "gnu", "musl": "musl"}.get(platform.libc_ver()[0], "none")
+    return "-".join(
+        (
+            sys.implementation.name,
+            f"{platform.python_version()}{variants}",
+            system,
+            _UV_MACHINES.get(machine, machine),
+            libc,
+        )
+    )
+
+
+_PYTHON_BUILD = _python_build()
 
 
 class ReloadDatabaseChange(DataObject):
@@ -409,6 +440,10 @@ class EngineSnapshot(DataObject):
 
     version: str
     """The running Ceres version."""
+
+    python: str
+    """The interpreter running the engine, named as uv names it, such as
+    `cpython-3.14.0+freethreaded-macos-aarch64-none`."""
 
     started: datetime | None
     """When the engine started its components, `None` before it has."""
@@ -848,6 +883,7 @@ class Engine(Node):
         latest = None if self._metrics is None else self._metrics.latest()
         return EngineSnapshot(
             version=__version__,
+            python=_PYTHON_BUILD,
             started=self._started_at,
             metrics=None if latest is None else EngineMetrics(**latest),
             backlog=backlog,

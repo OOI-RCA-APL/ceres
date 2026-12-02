@@ -15,7 +15,8 @@ test.describe('engine page', () => {
     await expect(page).toHaveURL(/\/engine$/)
     const section = (name: string) =>
       page.locator('section').filter({ has: page.getByRole('heading', { name, exact: true }) })
-    await expect(section('Engine').getByRole('row', { name: /Version \d/ })).toBeVisible()
+    await expect(section('Engine').getByRole('row', { name: /Ceres \d/ })).toBeVisible()
+    await expect(section('Engine').getByRole('row', { name: /Python cpython-/ })).toBeVisible()
     await expect(section('Disks').getByRole('progressbar').first()).toBeVisible()
     await expect(section('Database').getByRole('row', { name: /Total \d/ })).toBeVisible()
   })

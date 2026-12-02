@@ -78,6 +78,7 @@ export const EngineBacklogModel = z.object({
 export type EngineSnapshot = z.infer<typeof EngineSnapshotModel>
 export const EngineSnapshotModel = z.object({
   version: z.string(),
+  python: z.string(),
   started: z.string().nullable(),
   metrics: EngineMetricsModel.nullable(),
   backlog: EngineBacklogModel.nullable(),
