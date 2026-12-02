@@ -1,12 +1,20 @@
 import { defineStore } from 'pinia'
 import { computed, watchEffect } from 'vue'
 
+import icons from '@/icons'
 import { usePersisted } from '@/persistence'
 import type { StatisticsSpan } from '@/statistics-span'
 import { duration } from '@/time'
 
 /** A color mode a user may choose. */
 export type PreferredColorMode = 'system' | 'light' | 'dark'
+
+/** The color modes in the order every chooser lists them. */
+export const colorModeOptions: { label: string; value: PreferredColorMode; icon: string }[] = [
+  { label: 'System', value: 'system', icon: icons.systemMode },
+  { label: 'Light', value: 'light', icon: icons.lightMode },
+  { label: 'Dark', value: 'dark', icon: icons.darkMode },
+]
 
 export const usePreferences = defineStore('preferences', () => {
   const state = usePersisted({

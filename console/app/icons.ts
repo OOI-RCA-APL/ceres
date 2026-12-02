@@ -115,6 +115,7 @@ const icons = {
   start: 'i-mdi-play',
   stop: 'i-mdi-stop',
   submit: 'i-mdi-check',
+  systemMode: 'i-mdi-circle-half-full',
   switchLeft: 'i-mdi-transfer-left',
   switchRight: 'i-mdi-transfer-right',
   keyboardTab: 'i-mdi-keyboard-tab',

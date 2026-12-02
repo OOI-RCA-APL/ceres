@@ -1,17 +1,15 @@
 <script lang="ts" setup>
 import { computed } from 'vue'
 
-import type { PreferredColorMode } from '@/preferences'
-import { usePreferences } from '@/preferences'
+import { colorModeOptions, usePreferences } from '@/preferences'
 import { displayDuration, duration } from '@/time'
 
 const preferences = usePreferences()
 
-const colorModeItems: { label: string; value: PreferredColorMode }[] = [
-  { label: 'System', value: 'system' },
-  { label: 'Light', value: 'light' },
-  { label: 'Dark', value: 'dark' },
-]
+// The trigger shows the chosen mode's icon beside its label.
+const colorModeIcon = $computed(
+  () => colorModeOptions.find((option) => option.value === preferences.colorMode)?.icon,
+)
 
 const zoomItems = [0.8, 0.9, 1, 1.1, 1.25, 1.5].map((zoom) => ({
   label: `${Math.round(zoom * 100)}%`,
@@ -44,7 +42,8 @@ const statisticsSeconds = computed({
             v-model="preferences.colorMode"
             aria-label="Color Mode"
             class="w-32"
-            :items="colorModeItems"
+            :icon="colorModeIcon"
+            :items="colorModeOptions"
           />
         </c-preference-row>
         <c-preference-row description="How large the console draws in this browser." label="Zoom">

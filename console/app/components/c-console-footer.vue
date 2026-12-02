@@ -2,7 +2,7 @@
 import type { DropdownMenuItem } from '@nuxt/ui'
 
 import icons from '@/icons'
-import { type PreferredColorMode, usePreferences } from '@/preferences'
+import { colorModeOptions, usePreferences } from '@/preferences'
 import { useTime } from '@/time'
 
 const preferences = usePreferences()
@@ -17,15 +17,10 @@ const localFormat = new Intl.DateTimeFormat(undefined, {
 
 const localTime = $computed(() => localFormat.format(time.now.toDate()))
 
-const colorModes: { label: string; value: PreferredColorMode }[] = [
-  { label: 'System', value: 'system' },
-  { label: 'Light', value: 'light' },
-  { label: 'Dark', value: 'dark' },
-]
-
 const colorModeItems = $computed((): DropdownMenuItem[] =>
-  colorModes.map(({ label, value }) => ({
+  colorModeOptions.map(({ label, value, icon }) => ({
     label,
+    icon,
     type: 'checkbox',
     checked: preferences.colorMode === value,
     onSelect: () => (preferences.colorMode = value),
