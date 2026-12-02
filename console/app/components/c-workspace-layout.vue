@@ -257,6 +257,7 @@ defineExpose({ element: $$(element) })
     <div
       v-if="drop.marker != null && drop.marker.layout === layoutId"
       :class="$style.dropMarker"
+      data-drop-marker
       :style="{
         left: `${drop.marker.left}px`,
         top: `${drop.marker.top}px`,

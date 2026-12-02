@@ -46,6 +46,7 @@ test.describe('the component page', () => {
     await page.mouse.move(source.x + 20, source.y + source.height / 2)
     await page.mouse.down()
     await page.mouse.move(target.x, target.y + target.height + 30, { steps: 12 })
+    await expect(page.locator('[data-drop-marker]')).toBeVisible()
     await page.mouse.up()
 
     const choose = page.getByRole('dialog', { name: 'Add Widgets' })
