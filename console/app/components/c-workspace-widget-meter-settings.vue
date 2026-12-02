@@ -3,12 +3,15 @@ import { AddressSelector } from '@/api/address'
 import { useEngine } from '@/api/engine'
 import type { ParticleFieldRef } from '@/particle-series'
 import { fieldUnit } from '@/particle-types'
-import { TextWeightModel, useWorkspace } from '@/workspace'
+import { TextWeightModel, useMixedFields, useWorkspace } from '@/workspace'
 import type { MeterWidget } from '@/workspace'
 
 const { widget } = defineProps<{
   widget: MeterWidget
 }>()
+
+// Fields several edited widgets disagree on show as mixed.
+const isMixed = useMixedFields()
 
 const engine = useEngine()
 const workspace = useWorkspace()
@@ -97,6 +100,7 @@ function useSource(address: string, type: string, field: string, connection: str
       <div class="mb-4 grid grid-cols-2 gap-2">
         <c-schema-form-value
           v-model="widget.unit"
+          :mixed="isMixed('unit')"
           :schema="{
             type: 'string',
             title: 'Unit',
@@ -106,6 +110,7 @@ function useSource(address: string, type: string, field: string, connection: str
         />
         <c-schema-form-value
           v-model="widget.decimals"
+          :mixed="isMixed('decimals')"
           :schema="{
             type: 'integer',
             title: 'Decimals',
@@ -116,6 +121,7 @@ function useSource(address: string, type: string, field: string, connection: str
         />
         <c-schema-form-value
           v-model="widget.prefix"
+          :mixed="isMixed('prefix')"
           :schema="{
             type: 'string',
             title: 'Prefix',
@@ -124,6 +130,7 @@ function useSource(address: string, type: string, field: string, connection: str
         />
         <c-schema-form-value
           v-model="widget.suffix"
+          :mixed="isMixed('suffix')"
           :schema="{
             type: 'string',
             title: 'Suffix',
@@ -132,6 +139,7 @@ function useSource(address: string, type: string, field: string, connection: str
         />
         <c-schema-form-value
           v-model="widget.fitText"
+          :mixed="isMixed('fitText')"
           :schema="{
             type: 'boolean',
             title: 'Fit To Meter',
@@ -140,6 +148,7 @@ function useSource(address: string, type: string, field: string, connection: str
         />
         <c-schema-form-value
           v-model="widget.fontSize"
+          :mixed="isMixed('fontSize')"
           :schema="{
             type: 'integer',
             title: widget.fitText ? 'Maximum Font Size (px)' : 'Font Size (px)',
@@ -151,6 +160,7 @@ function useSource(address: string, type: string, field: string, connection: str
         />
         <c-schema-form-value
           v-model="widget.fontWeight"
+          :mixed="isMixed('fontWeight')"
           :schema="{
             type: 'string',
             title: 'Font Weight',
@@ -168,6 +178,7 @@ function useSource(address: string, type: string, field: string, connection: str
         />
         <c-schema-form-value
           v-model="widget.staleAfter"
+          :mixed="isMixed('staleAfter')"
           :schema="{
             type: 'string',
             format: 'duration',

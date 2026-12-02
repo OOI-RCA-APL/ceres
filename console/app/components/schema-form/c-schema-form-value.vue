@@ -7,6 +7,7 @@ const {
   embedded = false,
   showType = true,
   align = 'start',
+  mixed = false,
 } = defineProps<{
   schema: SchemaObject
 
@@ -16,13 +17,16 @@ const {
   showType?: boolean
   /** Where the label and control sit across the field's width. */
   align?: SchemaFormAlign
+  /** Show the field empty, marked "Mixed", for a value several edited things disagree on, until
+  a value is chosen. */
+  mixed?: boolean
 }>()
 
 let modelValue = $(defineModel<unknown>('modelValue', { required: true }))
 
 const path: SchemaPath = []
 const form = useSchemaForm({
-  value: () => modelValue,
+  value: () => (mixed ? undefined : modelValue),
   onUpdate: (value: unknown) => {
     modelValue = value as any
   },
@@ -30,6 +34,7 @@ const form = useSchemaForm({
   embedded: () => embedded,
   showTypes: () => showType,
   align: () => align,
+  placeholder: () => (mixed ? 'Mixed' : undefined),
 })
 </script>
 

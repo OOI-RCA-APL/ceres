@@ -211,7 +211,9 @@ export const widgetInfos = {
     name: 'Button',
     model: widgetModels.button,
     component: defineAsyncComponent(() => import('@/components/c-workspace-widget-button.vue')),
-    // No settings dialog of the workspace's. The button opens its own from its menu.
+    settingsComponent: defineAsyncComponent(
+      () => import('@/components/c-workspace-widget-button-settings.vue'),
+    ),
     options: widgetOptions({
       // One 32px button and the 10px of menu dots hanging under it, rounded to the 5px step the
       // row's resize handle moves in.

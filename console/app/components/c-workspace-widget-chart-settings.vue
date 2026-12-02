@@ -3,12 +3,20 @@ import type { ParticleManualEntry } from '@/components/c-particle-manual-entry.v
 import { addParticleSeries } from '@/particle-series'
 import { useDerivedChartUnit } from '@/particle-types'
 import { storedFields, storedRange, type TimeRange } from '@/time-range'
-import { ChartWidgetFitModel, ChartWidgetSeriesModel, useWorkspace } from '@/workspace'
+import {
+  ChartWidgetFitModel,
+  ChartWidgetSeriesModel,
+  useMixedFields,
+  useWorkspace,
+} from '@/workspace'
 import type { ChartWidget } from '@/workspace'
 
 const { widget } = defineProps<{
   widget: ChartWidget
 }>()
+
+// Fields several edited widgets disagree on show as mixed.
+const isMixed = useMixedFields()
 
 const workspace = useWorkspace()
 
@@ -59,6 +67,7 @@ function addEntry(entry: ParticleManualEntry) {
       <div class="grid grid-cols-2 gap-x-2">
         <c-schema-form-value
           v-model="widget.unit"
+          :mixed="isMixed('unit')"
           :schema="{
             type: 'string',
             title: 'Unit (Y Axis)',
@@ -68,6 +77,7 @@ function addEntry(entry: ParticleManualEntry) {
         />
         <c-schema-form-value
           v-model="widget.decimals"
+          :mixed="isMixed('decimals')"
           :schema="{
             type: 'integer',
             title: 'Decimals',
@@ -81,6 +91,7 @@ function addEntry(entry: ParticleManualEntry) {
         <c-schema-form-value
           v-model="widget.fit"
           class="col-span-2"
+          :mixed="isMixed('fit')"
           :schema="{
             type: 'string',
             title: 'Fit To (Y Axis)',
@@ -90,6 +101,7 @@ function addEntry(entry: ParticleManualEntry) {
         <c-schema-form-value
           v-model="widget.fromZero"
           align="center"
+          :mixed="isMixed('fromZero')"
           :schema="{
             type: 'boolean',
             title: 'From Zero',
@@ -99,6 +111,7 @@ function addEntry(entry: ParticleManualEntry) {
         <c-schema-form-value
           v-model="widget.flipY"
           align="center"
+          :mixed="isMixed('flipY')"
           :schema="{
             type: 'boolean',
             title: 'Flip Y Axis',

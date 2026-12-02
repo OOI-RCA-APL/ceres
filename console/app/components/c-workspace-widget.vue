@@ -92,6 +92,13 @@ const settingsComponent = $computed(() => {
 })
 
 let isShowingSettingsDialog = $ref(false)
+
+// Settings open on everything picked out with this widget when all of it is this kind, so one
+// dialog edits them together. A mix of kinds shares no settings dialog.
+const settingsTargets = $computed((): Widget[] | null => {
+  const targets = menuTargets.map((id) => workspace.getWidget(id)).filter((found) => found != null)
+  return targets.every((target) => target.type === widget.type) ? targets : null
+})
 /** A short note the widget sends up for the header, such as the video's transport. */
 let status = $ref<WidgetStatus | null>(null)
 let isShowingGroupDialog = $ref(false)
@@ -247,7 +254,7 @@ const menuItems = $computed<MenuItem[][]>(() => {
   if (widget.restricted) {
     single.push({ label: 'Reset Widget', icon: icons.discard, onSelect: onResetRequested })
   }
-  if (settingsComponent != null) {
+  if (settingsComponent != null && settingsTargets != null) {
     single.push({
       label: 'Settings',
       icon: icons.settings,
@@ -367,6 +374,14 @@ function onFrameHover(event: PointerEvent) {
       :container="container"
       :widget="widget"
       @press="onContentPress"
+      @settings-requested="onSettingsRequested"
+    />
+    <c-workspace-widget-settings-dialog
+      v-if="settingsComponent != null"
+      v-model:open="isShowingSettingsDialog"
+      :component="settingsComponent"
+      :targets="settingsTargets"
+      :widget
     />
   </div>
   <c-context-menu v-else :content="menuContent" :items="menuItems">
@@ -550,25 +565,13 @@ function onFrameHover(event: PointerEvent) {
       />
       <!-- Hung off the card rather than off the button that opens it so the menu can open it too
       on a widget that is wearing no header. -->
-      <c-modal v-if="settingsComponent != null" v-model:open="isShowingSettingsDialog">
-        <template #content>
-          <!-- Held to the viewport with the body scrolling inside it, so a long settings form
-          stays reachable and "Done" stays on screen rather than below the fold. -->
-          <div class="flex max-h-[85vh] flex-col">
-            <div class="min-h-0 flex-1 overflow-y-auto">
-              <component :is="settingsComponent as any" :widget="widget" />
-            </div>
-            <c-separator />
-            <c-button
-              block
-              color="primary"
-              label="Done"
-              variant="ghost"
-              @click="isShowingSettingsDialog = false"
-            />
-          </div>
-        </template>
-      </c-modal>
+      <c-workspace-widget-settings-dialog
+        v-if="settingsComponent != null"
+        v-model:open="isShowingSettingsDialog"
+        :component="settingsComponent"
+        :targets="settingsTargets"
+        :widget
+      />
     </div>
   </c-context-menu>
 </template>

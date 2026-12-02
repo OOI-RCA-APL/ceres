@@ -3,6 +3,7 @@ import { useResizeObserver } from '@vueuse/core'
 import { onMounted } from 'vue'
 
 import icons from '@/icons'
+import { roundTo } from '@/utilities'
 import { useWidgetDrop } from '@/widget-drop'
 import {
   type LayoutArrange,
@@ -129,6 +130,62 @@ let resizing = $ref<Widget | null>(null)
 /** The row whose bottom edge is being dragged, which shows its height while the drag lasts. */
 let resizingRow = $ref<WidgetRow | null>(null)
 
+// Rows and widgets sized along with the one being dragged, since it is picked out with them. Each
+// changes by the same amount from the size it had when the drag began.
+let rowCompanions: { row: WidgetRow; start: number }[] = []
+let rowStart = 0
+let widthCompanions: { row: WidgetRow; widget: Widget; index: number; start: number }[] = []
+let widthStart = 0
+
+/** The height `row` stands at on screen, wherever in the workspace it is. */
+function renderedRowHeight(row: WidgetRow) {
+  return document.querySelector<HTMLElement>(`[data-row="${row.id}"]`)?.offsetHeight ?? 0
+}
+
+function onRowDragging(row: WidgetRow, dragging: boolean) {
+  resizingRow = dragging ? row : null
+  rowCompanions = []
+  if (!dragging || !row.widgets.some((widget) => workspace.isSelected(widget.id))) {
+    return
+  }
+
+  rowStart = row.height === 'auto' ? measureRow(row) : row.height
+  rowCompanions = workspace
+    .selectedRows()
+    .filter((other) => other.id !== row.id && !other.collapsed)
+    .map((other) => ({
+      row: other,
+      start: other.height === 'auto' ? renderedRowHeight(other) : other.height,
+    }))
+}
+
+function onWidthDragging(widget: Widget, dragging: boolean) {
+  resizing = dragging ? widget : null
+  widthCompanions = []
+  if (!dragging || !workspace.isSelected(widget.id)) {
+    return
+  }
+
+  widthStart = widget.width
+  widthCompanions = workspace
+    .selectedRows()
+    .filter((row) => !row.widgets.some((other) => other.id === widget.id))
+    .flatMap((row) =>
+      row.widgets.flatMap((other, index) =>
+        workspace.isSelected(other.id) ? [{ row, widget: other, index, start: other.width }] : [],
+      ),
+    )
+}
+
+/** Carry the change the dragged widget's width just took to the widgets picked out with it. */
+function resizeWidthCompanions(widget: Widget) {
+  const change = widget.width - widthStart
+  for (const companion of widthCompanions) {
+    companion.widget.width = companion.start + change
+    resolveWidgetWidths(companion.row.widgets, companion.index, 'after')
+  }
+}
+
 // A collapsed row's height is auto, which cannot be animated closed. Pinning the height as the
 // row leaves gives the collapse a starting point.
 function pinRowHeight(target: Element) {
@@ -168,6 +225,11 @@ function setRowHeight(row: WidgetRow, index: number, height: number) {
   if (host != null && host.height !== 'auto' && isFilling(row, index)) {
     host.height = Math.max(shortestHost, host.height + change)
   }
+
+  for (const companion of rowCompanions) {
+    const least = Math.max(...companion.row.widgets.map(widgetMinHeight))
+    companion.row.height = Math.max(least, roundTo(companion.start + height - rowStart, 5))
+  }
 }
 
 /** The height `row` stands at on screen. */
@@ -197,6 +259,7 @@ function setWidgetWidth(row: WidgetRow, widget: Widget, column: number, pixels: 
 
   widget.width = Math.round((pixels / layoutWidth) * widgetWidthSubdivisions)
   resolveWidgetWidths(row.widgets, column, 'after')
+  resizeWidthCompanions(widget)
 }
 
 /** The narrowest a widget is sized to by its edges, in pixels. */
@@ -222,6 +285,7 @@ function setWidgetWidthFromStart(row: WidgetRow, column: number, pixels: number)
 
   widget.width = Math.min(Math.max(width, least), pair - least)
   before.width = pair - widget.width
+  resizeWidthCompanions(widget)
 }
 
 /** Below this a carousel or a tab strip has no room left for the thing it is made of. */
@@ -387,7 +451,7 @@ defineExpose({ element: $$(element) })
           :step="5"
           visibility="hidden"
           @reset="row.height = 'auto'"
-          @update:dragging="(dragging: boolean) => (resizingRow = dragging ? row : null)"
+          @update:dragging="(dragging: boolean) => onRowDragging(row, dragging)"
           @update:model-value="(value: number) => setRowHeight(row, i, value)"
         />
         <!-- A row is sized in pixels so its readout shows pixels where a widget's shows its
@@ -440,7 +504,7 @@ defineExpose({ element: $$(element) })
               :reach="[edgeReachOutside, edgeReachInside]"
               :readout="false"
               visibility="hidden"
-              @update:dragging="(dragging: boolean) => (resizing = dragging ? widget : null)"
+              @update:dragging="(dragging: boolean) => onWidthDragging(widget, dragging)"
               @update:model-value="(pixels: number) => setWidgetWidthFromStart(row, j, pixels)"
             />
             <c-resize-handle
@@ -456,7 +520,7 @@ defineExpose({ element: $$(element) })
               :readout="false"
               :step="1 / widgetWidthSubdivisions"
               visibility="hidden"
-              @update:dragging="(dragging: boolean) => (resizing = dragging ? widget : null)"
+              @update:dragging="(dragging: boolean) => onWidthDragging(widget, dragging)"
               @update:model-value="(pixels: number) => setWidgetWidth(row, widget, j, pixels)"
             />
             <!-- Every widget in the row shows its share while one is being sized since giving

@@ -200,7 +200,7 @@ function onInput(value: string | number) {
         autoresize
         :class="form.embedded ? 'w-auto font-mono' : 'w-full font-mono'"
         :model-value="text"
-        :placeholder="format(defaultValue)"
+        :placeholder="form.placeholder ?? format(defaultValue)"
         :rows="1"
         :size="form.embedded ? 'xs' : 'sm'"
         spellcheck="false"

@@ -81,6 +81,7 @@ function onClear() {
         :class="[form.embedded ? 'w-auto' : 'w-full', font]"
         :items="items"
         :model-value="selected"
+        :placeholder="form.placeholder"
         :search-input="{ placeholder: 'Filter...' }"
         :size="form.embedded ? 'xs' : 'sm'"
         :ui="{

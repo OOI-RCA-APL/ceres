@@ -10,12 +10,15 @@ import { rememberArguments, rememberedArguments } from '@/procedure-arguments'
 import { isEmptyObjectSchema, useSchemaForm } from '@/schema-form'
 import { deepClone } from '@/utilities'
 import type { Plain } from '@/utilities'
-import { ButtonStylingModel, ColorModel, useWorkspace } from '@/workspace'
+import { ButtonStylingModel, ColorModel, useMixedFields, useWorkspace } from '@/workspace'
 import type { ButtonWidget } from '@/workspace'
 
 const { widget } = defineProps<{
   widget: ButtonWidget
 }>()
+
+// Fields several edited widgets disagree on show as mixed.
+const isMixed = useMixedFields()
 
 const engine = useEngine()
 const workspace = useWorkspace()
@@ -107,88 +110,97 @@ const takesArguments = $computed(() => !isEmptyObjectSchema(form.getSchema([])))
 </script>
 
 <template>
-  <div class="flex flex-col gap-2">
-    <!-- How the button looks comes first, and what pressing it does follows, so the action ends
+  <c-workspace-widget-settings :widget>
+    <div class="flex flex-col gap-2">
+      <!-- How the button looks comes first, and what pressing it does follows, so the action ends
     up right above the arguments it takes. -->
-    <c-text variant="th">Appearance</c-text>
-    <div class="grid grid-cols-2 gap-2">
-      <!-- The default carries the name the button would generate for itself, so the field shows
+      <c-text variant="th">Appearance</c-text>
+      <div class="grid grid-cols-2 gap-2">
+        <!-- The default carries the name the button would generate for itself, so the field shows
       as a placeholder what leaving it empty means. -->
-      <c-schema-form-value
-        :model-value="widget.name === '' ? undefined : widget.name"
-        :schema="{
-          type: 'string',
-          title: 'Label',
-          optional: true,
-          default: widget.action != null ? startCase(widget.action) : undefined,
-        }"
+        <c-schema-form-value
+          :mixed="isMixed('name')"
+          :model-value="widget.name === '' ? undefined : widget.name"
+          :schema="{
+            type: 'string',
+            title: 'Label',
+            optional: true,
+            default: widget.action != null ? startCase(widget.action) : undefined,
+          }"
+          @update:model-value="
+            (value: unknown) => (widget.name = typeof value === 'string' ? value : '')
+          "
+        />
+        <c-schema-form-value
+          v-model="widget.tooltip"
+          :mixed="isMixed('tooltip')"
+          :schema="{ type: 'string', title: 'Tooltip', optional: true }"
+        />
+        <c-schema-form-value
+          v-model="widget.color"
+          :mixed="isMixed('color')"
+          :schema="{ type: 'string', title: 'Color', enum: ColorModel.options }"
+        />
+        <c-schema-form-value
+          v-model="widget.styling"
+          :mixed="isMixed('styling')"
+          :schema="{
+            type: 'string',
+            title: 'Style',
+            enum: ButtonStylingModel.options,
+            optional: true,
+          }"
+        />
+      </div>
+      <c-text variant="th">Procedure</c-text>
+      <c-workspace-address-select
+        :model-value="widget.address?.toString() ?? null"
         @update:model-value="
-          (value: unknown) => (widget.name = typeof value === 'string' ? value : '')
+          (value) => (widget.address = value != null && value !== '' ? Address.parse(value) : null)
         "
       />
       <c-schema-form-value
-        v-model="widget.tooltip"
-        :schema="{ type: 'string', title: 'Tooltip', optional: true }"
+        :mixed="isMixed('action')"
+        :model-value="widget.action"
+        :schema="{ type: 'string', title: 'Procedure', enum: possibleProcedures, optional: true }"
+        @update:model-value="
+          (value: unknown) => chooseProcedure(value as string | null | undefined)
+        "
       />
-      <c-schema-form-value
-        v-model="widget.color"
-        :schema="{ type: 'string', title: 'Color', enum: ColorModel.options }"
-      />
-      <c-schema-form-value
-        v-model="widget.styling"
-        :schema="{
-          type: 'string',
-          title: 'Style',
-          enum: ButtonStylingModel.options,
-          optional: true,
-        }"
-      />
-    </div>
-    <c-text variant="th">Procedure</c-text>
-    <c-workspace-address-select
-      :model-value="widget.address?.toString() ?? null"
-      @update:model-value="
-        (value) => (widget.address = value != null && value !== '' ? Address.parse(value) : null)
-      "
-    />
-    <c-schema-form-value
-      :model-value="widget.action"
-      :schema="{ type: 'string', title: 'Procedure', enum: possibleProcedures, optional: true }"
-      @update:model-value="(value: unknown) => chooseProcedure(value as string | null | undefined)"
-    />
-    <div v-if="widget.action != null">
-      <!-- The confirm and the lock ride the procedure they govern, the same controls in the same
+      <div v-if="widget.action != null">
+        <!-- The confirm and the lock ride the procedure they govern, the same controls in the same
       corner as the popup's, so the two places read as one thing. The lock only means anything
       for a procedure taking arguments, so only there is it offered. -->
-      <div class="flex flex-nowrap items-center gap-1">
-        <c-text class="grow" variant="mono-sm">{{ procedurePath }}</c-text>
-        <c-tooltip :text="widget.confirm ? 'Confirm Dialog Enabled' : 'Confirm Dialog Disabled'">
-          <c-button
-            :color="widget.confirm ? 'primary' : 'warning'"
-            :icon="icons.confirmDialog"
-            size="xs"
-            variant="ghost"
-            @click="widget.confirm = !widget.confirm"
-          />
-        </c-tooltip>
-        <!-- Locked runs with one less look at the arguments, which is the riskier state, so it
+        <div class="flex flex-nowrap items-center gap-1">
+          <c-text class="grow" variant="mono-sm">{{ procedurePath }}</c-text>
+          <c-tooltip :text="widget.confirm ? 'Confirm Dialog Enabled' : 'Confirm Dialog Disabled'">
+            <c-button
+              :color="widget.confirm ? 'primary' : 'warning'"
+              :icon="icons.confirmDialog"
+              size="xs"
+              variant="ghost"
+              @click="widget.confirm = !widget.confirm"
+            />
+          </c-tooltip>
+          <!-- Locked runs with one less look at the arguments, which is the riskier state, so it
         is the one that carries the warning color. -->
-        <c-tooltip
-          v-if="takesArguments"
-          :text="widget.locked ? 'Arguments Locked' : 'Arguments Unlocked'"
-        >
-          <c-button
-            :color="widget.locked ? 'warning' : 'primary'"
-            :icon="widget.locked ? icons.locked : icons.unlocked"
-            size="xs"
-            variant="ghost"
-            @click="widget.locked = !widget.locked"
-          />
-        </c-tooltip>
-      </div>
-      <div v-if="takesArguments" class="border-default mt-1 rounded-md border p-2">
-        <c-schema-form :form />
+          <c-tooltip
+            v-if="takesArguments"
+            :text="widget.locked ? 'Arguments Locked' : 'Arguments Unlocked'"
+          >
+            <c-button
+              :color="widget.locked ? 'warning' : 'primary'"
+              :icon="widget.locked ? icons.locked : icons.unlocked"
+              size="xs"
+              variant="ghost"
+              @click="widget.locked = !widget.locked"
+            />
+          </c-tooltip>
+        </div>
+        <div v-if="takesArguments" class="border-default mt-1 rounded-md border p-2">
+          <c-schema-form :form />
+        </div>
       </div>
     </div>
-  </div>
+  </c-workspace-widget-settings>
 </template>

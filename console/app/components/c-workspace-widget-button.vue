@@ -29,6 +29,9 @@ const { widget } = defineProps<{
 const emit = defineEmits<{
   /** A press on the button, which the workspace takes as the start of a drag once it travels. */
   press: [event: MouseEvent]
+  /** Asks the workspace to open the button's settings, which edits every button picked out with
+  it at once. */
+  settingsRequested: []
 }>()
 
 const access = useAccess()
@@ -88,7 +91,6 @@ const monochrome = $computed(() => monochromeClasses(widget.color, variant))
 let isRunning = $ref(false)
 let isShowingArguments = $ref(false)
 const control = useTemplateRef<HTMLDivElement>('control')
-let isShowingSettings = $ref(false)
 let isShowingMenu = $ref(false)
 
 // What the last run of a query returned. Shown under the form while the arguments popup is open,
@@ -340,7 +342,7 @@ function onPress(event: MouseEvent) {
   }
 
   if (!isConfigured) {
-    isShowingSettings = true
+    emit('settingsRequested')
     return
   }
 
@@ -378,7 +380,7 @@ function addButton(offset: number) {
 
 const menuItems = $computed<DropdownMenuItem[][]>(() => [
   [
-    { label: 'Settings', icon: icons.settings, onSelect: () => (isShowingSettings = true) },
+    { label: 'Settings', icon: icons.settings, onSelect: () => emit('settingsRequested') },
     {
       label: 'Arguments',
       icon: icons.edit,
@@ -528,24 +530,6 @@ const tooltip = $computed(() => {
       </c-dropdown-menu>
     </div>
   </c-context-menu>
-  <c-modal
-    v-model:open="isShowingSettings"
-    title="Button"
-    :ui="{ content: 'w-[400px] max-w-[90vw]' }"
-  >
-    <template #body>
-      <c-workspace-widget-button-settings :widget />
-    </template>
-    <template #footer>
-      <c-button
-        block
-        color="primary"
-        label="Done"
-        variant="ghost"
-        @click="isShowingSettings = false"
-      />
-    </template>
-  </c-modal>
   <c-modal
     v-model:open="isShowingOutput"
     :description="procedurePath"

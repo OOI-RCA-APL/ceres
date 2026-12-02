@@ -827,6 +827,14 @@ function createWorkspaceContext(workspaceId: MaybeRef<string>) {
     return new Set(ids.map((id) => layouts.get(id))).size === 1
   }
 
+  /** The rows holding a selected widget, across every layout, which a resize of one of them
+  carries to the rest. */
+  function selectedRows(): WidgetRow[] {
+    return layoutRefs()
+      .flatMap((layout) => layout.rows)
+      .filter((row) => row.widgets.some((widget) => isSelected(widget.id)))
+  }
+
   function isSelected(id: string) {
     return selection.includes(id)
   }
@@ -1213,6 +1221,7 @@ function createWorkspaceContext(workspaceId: MaybeRef<string>) {
     }),
     isSelected,
     canGroup,
+    selectedRows,
     selectWidget,
     selectWidgets,
     clearSelection,

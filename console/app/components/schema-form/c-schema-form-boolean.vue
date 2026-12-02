@@ -28,8 +28,11 @@ const description = $computed(() => form.getDescription(path))
 const error = $computed(() => form.getValidationErrorMessage(path))
 
 // A value never set draws as neither on nor off, so an optional field is not read as false.
-// A required one draws as off until it fails validation.
-const isUnset = $computed(() => resolved === undefined && (!isRequired || error != null))
+// A required one draws as off until it fails validation. A placeholder means the value is
+// deliberately not shown, such as one several edited things disagree on.
+const isUnset = $computed(
+  () => resolved === undefined && (!isRequired || error != null || form.placeholder != null),
+)
 
 // The switch marks its own state and error, since the presence bar would sit notched into the
 // track's round end.

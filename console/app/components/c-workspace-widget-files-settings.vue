@@ -2,11 +2,14 @@
 import { useQuery } from '@/api/client'
 import { useEngine } from '@/api/engine'
 import { isFileMountUnder } from '@/api/files'
-import { type FilesWidget, filesWidgetRoot, useWorkspace } from '@/workspace'
+import { type FilesWidget, filesWidgetRoot, useMixedFields, useWorkspace } from '@/workspace'
 
 const { widget } = defineProps<{
   widget: FilesWidget
 }>()
+
+// Fields several edited widgets disagree on show as mixed.
+const isMixed = useMixedFields()
 
 const engine = useEngine()
 const workspace = useWorkspace()
@@ -40,6 +43,7 @@ const directory = $computed({
     />
     <c-schema-form-value
       v-model="widget.mount"
+      :mixed="isMixed('mount')"
       :schema="{
         type: 'string',
         title: 'Open On',

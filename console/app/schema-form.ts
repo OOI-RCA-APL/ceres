@@ -58,6 +58,10 @@ export type SchemaFormOptions = {
 
   /** Where each field's label and control sit across its width. */
   align?: MaybeRefOrGetter<SchemaFormAlign>
+
+  /** What an empty field shows in place of its default, such as "Mixed" for a value several
+  edited things disagree on. A switch draws as neither on nor off. */
+  placeholder?: MaybeRefOrGetter<string | undefined>
   /** Undefined compiles as the permissive schema, so a caller editing a schema as text can hand
   over nothing while the text is briefly invalid. */
   schema?: MaybeRefOrGetter<Schema | undefined>
@@ -98,6 +102,7 @@ export function useSchemaForm(options: SchemaFormOptions) {
   const embedded = $computed(() => toValue(options.embedded) ?? false)
   const showTypes = $computed(() => toValue(options.showTypes) ?? true)
   const align = $computed(() => toValue(options.align) ?? 'start')
+  const placeholder = $computed(() => toValue(options.placeholder))
   const onUpdate = $computed(() => options.onUpdate ?? (() => {}))
   const onSubmit = $computed(() => options.onSubmit ?? (() => {}))
   const persist = $computed(() => toValue(options.persist))
@@ -562,6 +567,7 @@ export function useSchemaForm(options: SchemaFormOptions) {
     embedded: computed(() => embedded),
     showTypes: computed(() => showTypes),
     align: computed(() => align),
+    placeholder: computed(() => placeholder),
     submitting: computed(() => state === 'submitting'),
     reset,
     submit,
