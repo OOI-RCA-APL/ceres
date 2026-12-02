@@ -235,13 +235,21 @@ async function pongBox(page: Page) {
   )
 }
 
-/** Moves the pointer onto one half of "Pong", coming up from below so it never crosses the other
-half, which would open the room on that side first and shift "Pong" under the pointer. */
+/** Moves the pointer onto one half of "Pong". It jumps to the far edge of Pong's own cell on that
+side, out of reach of a group, then comes in level with "Pong", so the path crosses no other row,
+whose room would open after a moment and shift "Pong" under the pointer, and never the other half
+of "Pong". */
 async function overPong(page: Page, side: 'before' | 'after') {
   const box = await pongBox(page)
+  const cell = await steadyBox(
+    page.locator('[data-widget]').filter({
+      has: page.getByRole('button', { name: 'Pong', exact: true }),
+    }),
+  )
+  const y = box.y + box.height / 2
+  await page.mouse.move(side === 'before' ? cell.x + 8 : cell.x + cell.width - 8, y)
   const x = side === 'before' ? box.x + box.width * 0.25 : box.x + box.width * 0.75
-  await page.mouse.move(x, box.y + box.height + 60, { steps: 10 })
-  await page.mouse.move(x, box.y + box.height / 2, { steps: 10 })
+  await page.mouse.move(x, y, { steps: 4 })
 }
 
 /** Moves the pointer level with "Pong", clear of it on one side within its cell. */
