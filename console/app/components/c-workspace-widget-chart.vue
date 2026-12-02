@@ -497,7 +497,7 @@ watch([() => instance, () => axisOption], () => {
 })
 
 /** The records `particle`'s group holds on `connection` within `window`, which every group of
-one load shares so they all cover the same span. A live load leaves the end open. */
+one load shares so they all cover the same span. A live load ends at the moment it fetches. */
 async function fetchParticles(
   particle: ChartWidgetParticle,
   connection: string | null,

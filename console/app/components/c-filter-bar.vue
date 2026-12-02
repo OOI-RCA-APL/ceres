@@ -27,6 +27,7 @@ import { createFilterSelection } from '@/filters/selection'
 import icons from '@/icons'
 import { moved, usePointerReorder } from '@/reorder'
 import type { SelectMode } from '@/workspace'
+import { cssPixels } from '@/zoom'
 
 const {
   recordKind,
@@ -653,7 +654,7 @@ provide(filterLiftKey, {
   }),
   styleFor: (id: string) =>
     lifted?.id === id && lifted.moved
-      ? { transform: `translateX(${lifted.x - lifted.origin}px)`, zIndex: '1' }
+      ? { transform: `translateX(${cssPixels(lifted.x - lifted.origin)}px)`, zIndex: '1' }
       : undefined,
 })
 </script>

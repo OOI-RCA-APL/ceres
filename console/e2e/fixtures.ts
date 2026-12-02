@@ -8,6 +8,8 @@ const basePort = 18500
 type Fixtures = {
   /** Attaches the engine log to a failed test. */
   engineLog: undefined
+  /** The console's zoom preference, which a project sets to run its tests zoomed. */
+  zoom: number
 }
 
 type WorkerFixtures = {
@@ -15,6 +17,9 @@ type WorkerFixtures = {
   /** An administrator shared by the worker's tests, which never change it. */
   admin: EngineUser
 }
+
+/** The option a Playwright project sets to run the console zoomed. */
+export type ZoomOption = Pick<Fixtures, 'zoom'>
 
 export const test = base.extend<Fixtures, WorkerFixtures>({
   engine: [
@@ -44,6 +49,16 @@ export const test = base.extend<Fixtures, WorkerFixtures>({
   ],
   baseURL: async ({ engine }, use) => {
     await use(engine.url)
+  },
+  zoom: [1, { option: true }],
+  page: async ({ page, zoom }, use) => {
+    if (zoom !== 1) {
+      await page.addInitScript((value) => {
+        localStorage.setItem('store/preferences', JSON.stringify({ zoom: value }))
+      }, zoom)
+    }
+
+    await use(page)
   },
 })
 

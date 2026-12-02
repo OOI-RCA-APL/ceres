@@ -89,6 +89,8 @@ written, and the release workflow refuses a version that has no entry here.
 - Home opens on "Overview", the first tab, with the deployment's workspaces, a searchable list of
   components and, for an administrator, the engine's version. A workspace link still opens that
   workspace.
+- "Preferences" sets the color mode to "System", "Light" or "Dark" under "Theme", and "Zoom" draws
+  the whole console from 80% to 150% in that browser.
 - Every "Add Widget" opens one composer, titled with the workspace it adds to. "From Data" builds
   widgets from any component's connections, particle types and fields, or actions, and "By Type"
   offers the kinds the target layout holds. A widget built from data arrives configured. "Add

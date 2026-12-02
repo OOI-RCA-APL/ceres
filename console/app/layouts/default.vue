@@ -44,7 +44,7 @@ workspace page fills the screen below its header and scrolls its canvas and deta
         class="sticky z-10 shrink-0 self-start"
         :style="{
           top: `${appHeaderHeight}px`,
-          height: `calc(100dvh - ${appHeaderHeight}px)`,
+          height: `calc(var(--console-viewport-height) - ${appHeaderHeight}px)`,
           width: `${drawer.width}px`,
         }"
       />

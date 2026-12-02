@@ -17,6 +17,7 @@ import {
   type Widget,
   type WorkspaceContext,
 } from '@/workspace'
+import { cssPixels, drawnPixels } from '@/zoom'
 
 /** The band inside a widget's edge that counts as its frame, about a widget's usual padding. */
 const WIDGET_FRAME_BAND = 8
@@ -563,9 +564,21 @@ function markerIn(
   width: number,
   placement: WidgetPlacement,
 ): DropMarker | null {
-  return geometry.arrange === 'rows'
-    ? markerOf(geometry.rows, width, placement)
-    : flexMarkerOf(geometry.items, placement)
+  const marker =
+    geometry.arrange === 'rows'
+      ? markerOf(geometry.rows, width, placement)
+      : flexMarkerOf(geometry.items, placement)
+
+  // Measured in drawn pixels and drawn in CSS ones.
+  return marker == null
+    ? null
+    : {
+        layout: marker.layout,
+        left: cssPixels(marker.left),
+        top: cssPixels(marker.top),
+        width: cssPixels(marker.width),
+        height: cssPixels(marker.height),
+      }
 }
 
 /** The placement at the end of a layout, for a drop onto something standing for all of it. */
@@ -829,15 +842,15 @@ function createWidgetDrop(workspace: WorkspaceContext) {
     for (const [index, element] of elements.entries()) {
       const bounds = element.getBoundingClientRect()
       liftedSizes.set((ordered[index] as Widget).id, {
-        width: bounds.width,
-        height: bounds.height,
+        width: cssPixels(bounds.width),
+        height: cssPixels(bounds.height),
       })
     }
 
     const pressed = (elements[0] as Element).getBoundingClientRect()
     lift = {
       copies: elements.map(liftedCopy),
-      grab: { x: origin.x - pressed.left, y: origin.y - pressed.top },
+      grab: { x: cssPixels(origin.x - pressed.left), y: cssPixels(origin.y - pressed.top) },
     }
   }
 
@@ -897,7 +910,7 @@ function createWidgetDrop(workspace: WorkspaceContext) {
       for (const [index, row] of rows.entries()) {
         const bounds = drawn[index]
         if (bounds != null) {
-          shown.set(row.id, bounds.bottom - bounds.top)
+          shown.set(row.id, cssPixels(bounds.bottom - bounds.top))
         }
       }
 
@@ -911,7 +924,8 @@ function createWidgetDrop(workspace: WorkspaceContext) {
           id: registration.id,
           element,
           geometry,
-          width: element.clientWidth,
+          // In drawn pixels, like the geometry and the pointer it is compared with.
+          width: drawnPixels(element.clientWidth),
           depth: depthOf(element),
         },
       ]

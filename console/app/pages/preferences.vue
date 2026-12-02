@@ -12,6 +12,11 @@ const colorModeItems: { label: string; value: PreferredColorMode }[] = [
   { label: 'Light', value: 'light' },
   { label: 'Dark', value: 'dark' },
 ]
+
+const zoomItems = [0.8, 0.9, 1, 1.1, 1.25, 1.5].map((zoom) => ({
+  label: `${Math.round(zoom * 100)}%`,
+  value: zoom,
+}))
 const isDevelopment = import.meta.dev
 
 // Carried as seconds because the select matches an item by value, and two `Duration` objects
@@ -41,6 +46,9 @@ const statisticsSeconds = computed({
             class="w-32"
             :items="colorModeItems"
           />
+        </c-preference-row>
+        <c-preference-row description="How large the console draws in this browser." label="Zoom">
+          <c-select v-model="preferences.zoom" aria-label="Zoom" class="w-32" :items="zoomItems" />
         </c-preference-row>
       </c-card-page-section>
 

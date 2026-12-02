@@ -2,6 +2,8 @@
 import { onClickOutside } from '@vueuse/core'
 import { nextTick, watch } from 'vue'
 
+import { cssPixels } from '@/zoom'
+
 const {
   name,
   editing,
@@ -127,7 +129,7 @@ function caretAt(clientX: number): number {
   // if the name is long enough to have scrolled within.
   const box = input.getBoundingClientRect()
   const inset = parseFloat(style.paddingLeft || '0') + parseFloat(style.borderLeftWidth || '0')
-  const target = clientX - box.left - inset + input.scrollLeft
+  const target = cssPixels(clientX - box.left) - inset + input.scrollLeft
 
   let closest = 0
   let smallest = Infinity

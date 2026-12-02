@@ -50,7 +50,12 @@ test.describe('chart range', () => {
       page.getByRole('button', { name: 'Last 6 h', exact: true }).click(),
     )
 
-    expect(query.get('before')).toBeNull()
+    // A live window ends at the moment it fetches, a little after its start was fixed.
+    const before = Date.parse(query.get('before') ?? '')
+    const span = before - Date.parse(query.get('after') ?? '')
+    expect(Math.abs(before - Date.now())).toBeLessThan(60_000)
+    expect(span - 6 * 60 * 60 * 1000).toBeGreaterThanOrEqual(0)
+    expect(span - 6 * 60 * 60 * 1000).toBeLessThan(60_000)
     await expect(rangeLabel(chart)).toHaveText('Last 6 h')
   })
 

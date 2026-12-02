@@ -34,7 +34,10 @@ const {
 </script>
 
 <template>
-  <div class="relative" :class="fill && 'flex min-h-[calc(100vh-50px)] flex-col'">
+  <div
+    class="relative"
+    :class="fill && 'flex min-h-[calc(var(--console-viewport-height)-50px)] flex-col'"
+  >
     <!-- The header and the rule under it travel together, so the rule does not scroll out from
     beneath the header it belongs to. Pinned rather than fixed, so a page nested in another still
     lays its header out in flow and only pins once it reaches the one above. -->

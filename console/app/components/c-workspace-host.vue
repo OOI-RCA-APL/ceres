@@ -82,7 +82,7 @@ const canvasMinimum = 560
 // The host fills what the page header leaves of the screen so the canvas and the inspector each
 // own their scroll, and neither moves when the other is scrolled. The extra pixel is the rule
 // under the page header.
-const height = `calc(100dvh - ${appHeaderHeight + pageHeaderHeight + 1}px)`
+const height = `calc(var(--console-viewport-height) - ${appHeaderHeight + pageHeaderHeight + 1}px)`
 
 const lastWorkspace = useLastWorkspace(() => placement)
 

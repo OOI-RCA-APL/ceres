@@ -1,6 +1,8 @@
 import { useEventListener } from '@vueuse/core'
 import { nextTick } from 'vue'
 
+import { cssPixels } from '@/zoom'
+
 /** Pointer-driven reordering, the way browser tabs behave.
 
 The held item tracks the pointer, its neighbours slide aside as it passes their midpoints, and it
@@ -303,7 +305,9 @@ export function usePointerReorder(options: {
     }
 
     const distance = index === drag.index ? (settling ? settledOffset() : offset) : shiftFor(index)
-    const translate = horizontal ? `translateX(${distance}px)` : `translateY(${distance}px)`
+    // Measured in drawn pixels and moved in CSS ones.
+    const shift = cssPixels(distance)
+    const translate = horizontal ? `translateX(${shift}px)` : `translateY(${shift}px)`
     return { transform: translate }
   }
 

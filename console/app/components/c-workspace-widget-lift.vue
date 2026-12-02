@@ -5,7 +5,7 @@ import type { WidgetLift } from '@/widget-drop'
 
 const { lift, x, y } = defineProps<{
   lift: WidgetLift
-  /** Where the pointer is, in client coordinates. */
+  /** Where the pointer is, in CSS pixels from the top left of the window. */
   x: number
   y: number
 }>()

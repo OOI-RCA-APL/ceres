@@ -2,6 +2,7 @@
 import { onMounted, onUnmounted } from 'vue'
 
 import { roundTo } from '@/utilities'
+import { cssPixels } from '@/zoom'
 
 const {
   direction,
@@ -77,7 +78,8 @@ const isVertical = $computed(() => direction == 'vertical')
 const axis = isVertical ? 'y' : 'x'
 
 function sizeAt(current: Drag): number {
-  const moved = current.end[axis] - current.start[axis]
+  // Pointer travel is in drawn pixels and the size it sets in CSS ones.
+  const moved = cssPixels(current.end[axis] - current.start[axis])
   return clamp(current.startModelValue + (leading ? -moved : moved))
 }
 
@@ -182,7 +184,7 @@ onUnmounted(() => {
           'py-px text-[11px] leading-4 whitespace-nowrap tabular-nums',
           'bg-overlay text-on-overlay',
         ]"
-        :style="{ left: `${pointer.x}px`, top: `${pointer.y}px` }"
+        :style="{ left: `${cssPixels(pointer.x)}px`, top: `${cssPixels(pointer.y)}px` }"
       >
         {{ Math.round(modelValue) }}px
       </div>

@@ -21,6 +21,7 @@ export const usePreferences = defineStore('preferences', () => {
         // commit reaches everyone who can see it.
         isPrivateCommitConfirmationEnabled: zod.boolean().default(true),
         statisticsDuration: zod.number().default(60 * 30),
+        zoom: zod.number().min(0.5).max(2).default(1),
       }),
     methods: [{ type: 'local-storage', key: ['store', 'preferences'] }],
   })
@@ -28,6 +29,14 @@ export const usePreferences = defineStore('preferences', () => {
   const colorMode = useColorMode()
   watchEffect(() => {
     colorMode.preference = state.colorMode
+  })
+
+  // On the root, so the whole console scales the way the browser's own zoom would, and remembered
+  // here rather than per site by the browser.
+  watchEffect(() => {
+    const root = document.documentElement
+    root.style.zoom = String(state.zoom)
+    root.style.setProperty('--console-zoom', String(state.zoom))
   })
 
   return {
@@ -49,6 +58,11 @@ export const usePreferences = defineStore('preferences', () => {
     isPrivateCommitConfirmationEnabled: computed({
       get: () => state.isPrivateCommitConfirmationEnabled,
       set: (value) => (state.isPrivateCommitConfirmationEnabled = value),
+    }),
+    /** How large the console draws, 1 for its natural size. */
+    zoom: computed({
+      get: () => state.zoom,
+      set: (value: number) => (state.zoom = value),
     }),
     statisticsDuration: computed({
       get: () => duration(state.statisticsDuration, 'seconds'),

@@ -20,6 +20,7 @@ import {
   type WorkspaceHeaderActions,
   type WorkspaceHeaderState,
 } from '@/workspace'
+import { cssPixels } from '@/zoom'
 
 const { id } = defineProps<{
   id: string
@@ -288,7 +289,7 @@ useEventListener(window, 'keydown', (event: KeyboardEvent) => {
 // open, which reads as misaligned against everything else on the page.
 const layoutBounds = useElementBounding($$(layoutElement))
 const actionBarStyle = $computed(() => ({
-  left: `${layoutBounds.x.value + layoutBounds.width.value / 2}px`,
+  left: `${cssPixels(layoutBounds.x.value + layoutBounds.width.value / 2)}px`,
 }))
 
 watchEffect(() => {
@@ -300,9 +301,13 @@ watchEffect(() => {
 })
 
 const mouse = reactive(useMouse({ type: 'client' }))
+
+/** The pointer in CSS pixels, which a fixed element is placed in. */
+const pointer = $computed(() => ({ x: cssPixels(mouse.x), y: cssPixels(mouse.y) }))
+
 const draggedWidgetIconStyle = $computed(() => ({
-  left: `${mouse.x}px`,
-  top: `${mouse.y}px`,
+  left: `${pointer.x}px`,
+  top: `${pointer.y}px`,
   transform: 'translate(-50%, -50%)',
 }))
 
@@ -459,8 +464,8 @@ function promptRevert() {
       v-if="drop.active && drop.lift != null"
       key="dragged-widget-lift"
       :lift="drop.lift"
-      :x="mouse.x"
-      :y="mouse.y"
+      :x="pointer.x"
+      :y="pointer.y"
     />
     <div
       v-else-if="drop.active && workspace.drag != null"

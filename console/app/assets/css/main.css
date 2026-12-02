@@ -9,6 +9,13 @@
   --font-mono: 'Roboto Mono', ui-monospace, monospace;
 }
 
+/* The console's zoom, which the preferences set on the root together with its `zoom`. Viewport
+units are drawn zoomed like every other length, so a box sized to the window divides by it. */
+:root {
+  --console-zoom: 1;
+  --console-viewport-height: calc(100dvh / var(--console-zoom));
+}
+
 /* The mode is a class the console sets, not the operating system's preference, so `dark:` is
 pointed at that class rather than at Tailwind's default media query. */
 @custom-variant dark (&:where(.dark, .dark *));
