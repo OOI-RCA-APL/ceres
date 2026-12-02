@@ -1,5 +1,7 @@
 <script lang="ts" setup>
 import type { BreadcrumbItem } from '@nuxt/ui'
+import { usePreferredReducedMotion } from '@vueuse/core'
+import { watch } from 'vue'
 
 import { useEngine } from '@/api/engine'
 import constants from '@/constants'
@@ -15,6 +17,16 @@ const trail = $computed((): BreadcrumbItem[] => [
   { label: engine.config.console.title ?? constants.defaultTitle, to: '/', slot: 'project' },
   ...pageBar.items,
 ])
+
+const reducedMotion = usePreferredReducedMotion()
+
+// Set by a toggle until the slide ends. The width transition applies only then, so a resize drag
+// tracks the pointer and the resize grip on the edge is clipped only mid-slide.
+let isSliding = $ref(false)
+watch(
+  () => drawer.isOpen,
+  () => (isSliding = reducedMotion.value !== 'reduce'),
+)
 </script>
 
 <!-- The window is the scroll container, which lets the application bar pin with
@@ -49,16 +61,25 @@ its canvas and details itself. -->
     </header>
     <div class="flex pb-(--console-footer-height)">
       <!-- Sticky rather than fixed, so it rides the overscroll bounce with the bar and the page
-      instead of holding still while they stretch. -->
-      <c-drawer
-        v-if="drawer.isOpen"
+      instead of holding still while they stretch. The drawer keeps its width inside while the
+      frame slides, so its labels do not reflow. -->
+      <div
         class="sticky top-(--spacing-row) z-10 shrink-0 self-start"
+        :class="isSliding && 'overflow-hidden transition-[width] duration-150 ease-out'"
         :style="{
           height:
             'calc(var(--console-viewport-height) - var(--spacing-row) - var(--console-footer-height))',
-          width: `${drawer.width}px`,
+          width: drawer.isOpen ? `${drawer.width}px` : '0px',
         }"
-      />
+        @transitionend.self="isSliding = false"
+      >
+        <c-drawer
+          v-if="drawer.isOpen || isSliding"
+          class="h-full"
+          :inert="!drawer.isOpen"
+          :style="{ width: `${drawer.width}px` }"
+        />
+      </div>
       <main class="min-w-0 flex-1">
         <slot />
       </main>
