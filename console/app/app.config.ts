@@ -10,6 +10,15 @@ const solidOnWhiteText = solidColors.map((color) => ({
   class: 'text-white',
 }))
 
+// Filled primary takes the deep brand blue in both modes, since dark mode's lighter primary under
+// white text washes out.
+const solidPrimaryFill = {
+  color: 'primary' as const,
+  variant: 'solid' as const,
+  class:
+    'bg-primary-fill hover:bg-primary-fill/85 active:bg-primary-fill/85 disabled:bg-primary-fill aria-disabled:bg-primary-fill',
+}
+
 export default defineAppConfig({
   ui: {
     colors: {
@@ -20,8 +29,8 @@ export default defineAppConfig({
       info: 'cyan',
       neutral: 'neutral',
     },
-    button: { compoundVariants: solidOnWhiteText },
-    badge: { compoundVariants: solidOnWhiteText },
+    button: { compoundVariants: [...solidOnWhiteText, solidPrimaryFill] },
+    badge: { compoundVariants: [...solidOnWhiteText, solidPrimaryFill] },
     // Dense, like the console's menus and selects, since tables here summarize rather than browse.
     table: {
       slots: {

@@ -18,6 +18,8 @@ console adds the roles below, each a Tailwind color named after its role:
 - `hover`, `selected`: state layers drawn over any surface, the text color at rising strength.
 - `primary-container`, `on-primary-container`, `primary-wash`, and the same for `success`,
   `warning`, `error` and `info`: a quiet fill in the color, the text on it, and a faint tint.
+- `primary-fill`: a filled button or selected tab under white text, the deep brand blue in both
+  modes, where the lighter dark-mode `primary` would wash out.
 - `overlay`, `on-overlay`: a translucent bar or label floating over content, and its text.
 - `scrim`: a layer dimming the content under it.
 - `shadow`: the color of a floating element's shadow.
@@ -51,6 +53,7 @@ Tailwind would otherwise tree-shake it as unused. */
   --color-primary-container: var(--console-primary-container);
   --color-on-primary-container: var(--console-on-primary-container);
   --color-primary-wash: var(--console-primary-wash);
+  --color-primary-fill: var(--ui-color-primary-600);
   --color-success-container: var(--console-success-container);
   --color-on-success-container: var(--console-on-success-container);
   --color-success-wash: var(--console-success-wash);
