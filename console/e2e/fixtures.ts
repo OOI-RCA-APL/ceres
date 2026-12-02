@@ -131,3 +131,27 @@ export async function choose(chooser: Locator, name: string): Promise<void> {
     .filter({ has: chooser.page().getByText(name, { exact: true }) })
     .click()
 }
+
+/** The bounds of `locator` once two reads in a row agree, since rows above may still be settling
+their heights and a pointer aimed at a moving target misses it. */
+export async function steadyBox(locator: Locator): Promise<Box> {
+  let box = await locator.boundingBox()
+  await expect
+    .poll(async () => {
+      const previous = box
+      box = await locator.boundingBox()
+      return (
+        box != null &&
+        previous != null &&
+        box.x === previous.x &&
+        box.y === previous.y &&
+        box.width === previous.width &&
+        box.height === previous.height
+      )
+    })
+    .toBe(true)
+
+  return box!
+}
+
+type Box = { x: number; y: number; width: number; height: number }

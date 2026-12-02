@@ -1,7 +1,7 @@
 import type { Locator, Page } from '@playwright/test'
 
 import type { Engine } from './engine'
-import { expect, login, test } from './fixtures'
+import { expect, login, steadyBox, test } from './fixtures'
 
 /** Logs in as a new administrator and opens `@device`, whose workspace holds a bar of "Echo" and
 "Hold" buttons. A new account each time, since the console saves a user's edits as that user's
@@ -230,16 +230,9 @@ async function liftPing(page: Page) {
 
 /** "Pong" once it stands still after "Ping" has left its row. */
 async function pongBox(page: Page) {
-  const pong = page.locator('[data-widget-bare]').getByRole('button', { name: 'Pong', exact: true })
-  let box = await pong.boundingBox()
-  await expect
-    .poll(async () => {
-      const previous = box
-      box = await pong.boundingBox()
-      return box != null && previous != null && box.x === previous.x && box.y === previous.y
-    })
-    .toBe(true)
-  return box!
+  return steadyBox(
+    page.locator('[data-widget-bare]').getByRole('button', { name: 'Pong', exact: true }),
+  )
 }
 
 /** Moves the pointer onto one half of "Pong", coming up from below so it never crosses the other

@@ -1,6 +1,6 @@
 import type { Locator, Page } from '@playwright/test'
 
-import { expect, login, test } from './fixtures'
+import { expect, login, steadyBox, test } from './fixtures'
 
 /** Opens `@device` and returns its "Readings" chart once it has drawn its first load. */
 async function openChart(page: Page): Promise<Locator> {
@@ -75,13 +75,12 @@ test.describe('chart range', () => {
   test('dragging across the plot zooms, and a double click returns', async ({ page }) => {
     const chart = await openChart(page)
     const plot = chart.locator('canvas').first()
-    const box = await plot.boundingBox()
-    expect(box).not.toBeNull()
+    const box = await steadyBox(plot)
 
-    const y = box!.y + box!.height / 2
-    await page.mouse.move(box!.x + box!.width * 0.4, y)
+    const y = box.y + box.height / 2
+    await page.mouse.move(box.x + box.width * 0.4, y)
     await page.mouse.down()
-    await page.mouse.move(box!.x + box!.width * 0.6, y, { steps: 5 })
+    await page.mouse.move(box.x + box.width * 0.6, y, { steps: 5 })
     await page.mouse.up()
 
     await expect(chart.getByRole('button', { name: 'Reset Zoom' })).toBeVisible()
