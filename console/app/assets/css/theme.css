@@ -18,8 +18,9 @@ console adds the roles below, each a Tailwind color named after its role:
 - `hover`, `selected`: state layers drawn over any surface, the text color at rising strength.
 - `primary-container`, `on-primary-container`, `primary-wash`, and the same for `success`,
   `warning`, `error` and `info`: a quiet fill in the color, the text on it, and a faint tint.
-- `primary-fill`: a filled button or selected tab under white text, the deep brand blue in both
-  modes, where the lighter dark-mode `primary` would wash out.
+- `primary-fill`, and the same for `success`, `warning`, `error` and `info`: a filled button,
+  badge or selected tab under white text, the color's deep 600 step in both modes, where the
+  lighter dark-mode seed would wash out.
 - `overlay`, `on-overlay`: a translucent bar or label floating over content, and its text.
 - `scrim`: a layer dimming the content under it.
 - `shadow`: the color of a floating element's shadow.
@@ -57,15 +58,19 @@ Tailwind would otherwise tree-shake it as unused. */
   --color-success-container: var(--console-success-container);
   --color-on-success-container: var(--console-on-success-container);
   --color-success-wash: var(--console-success-wash);
+  --color-success-fill: var(--ui-color-success-600);
   --color-warning-container: var(--console-warning-container);
   --color-on-warning-container: var(--console-on-warning-container);
   --color-warning-wash: var(--console-warning-wash);
+  --color-warning-fill: var(--ui-color-warning-600);
   --color-error-container: var(--console-error-container);
   --color-on-error-container: var(--console-on-error-container);
   --color-error-wash: var(--console-error-wash);
+  --color-error-fill: var(--ui-color-error-600);
   --color-info-container: var(--console-info-container);
   --color-on-info-container: var(--console-on-info-container);
   --color-info-wash: var(--console-info-wash);
+  --color-info-fill: var(--ui-color-info-600);
   --color-overlay: var(--console-overlay);
   --color-on-overlay: var(--console-on-overlay);
   --color-scrim: var(--console-scrim);

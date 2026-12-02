@@ -10,14 +10,35 @@ const solidOnWhiteText = solidColors.map((color) => ({
   class: 'text-white',
 }))
 
-// Filled primary takes the deep brand blue in both modes, since dark mode's lighter primary under
-// white text washes out.
-const solidPrimaryFill = {
-  color: 'primary' as const,
-  variant: 'solid' as const,
-  class:
-    'bg-primary-fill hover:bg-primary-fill/85 active:bg-primary-fill/85 disabled:bg-primary-fill aria-disabled:bg-primary-fill',
-}
+// Every filled color takes its deep 600 step in both modes, since dark mode's lighter seeds under
+// white text wash out. Written out per color so the Tailwind scanner sees each class.
+const solidFills = [
+  {
+    color: 'primary' as const,
+    class:
+      'bg-primary-fill hover:bg-primary-fill/85 active:bg-primary-fill/85 disabled:bg-primary-fill aria-disabled:bg-primary-fill',
+  },
+  {
+    color: 'success' as const,
+    class:
+      'bg-success-fill hover:bg-success-fill/85 active:bg-success-fill/85 disabled:bg-success-fill aria-disabled:bg-success-fill',
+  },
+  {
+    color: 'warning' as const,
+    class:
+      'bg-warning-fill hover:bg-warning-fill/85 active:bg-warning-fill/85 disabled:bg-warning-fill aria-disabled:bg-warning-fill',
+  },
+  {
+    color: 'error' as const,
+    class:
+      'bg-error-fill hover:bg-error-fill/85 active:bg-error-fill/85 disabled:bg-error-fill aria-disabled:bg-error-fill',
+  },
+  {
+    color: 'info' as const,
+    class:
+      'bg-info-fill hover:bg-info-fill/85 active:bg-info-fill/85 disabled:bg-info-fill aria-disabled:bg-info-fill',
+  },
+].map((fill) => ({ ...fill, variant: 'solid' as const }))
 
 export default defineAppConfig({
   ui: {
@@ -29,8 +50,8 @@ export default defineAppConfig({
       info: 'cyan',
       neutral: 'neutral',
     },
-    button: { compoundVariants: [...solidOnWhiteText, solidPrimaryFill] },
-    badge: { compoundVariants: [...solidOnWhiteText, solidPrimaryFill] },
+    button: { compoundVariants: [...solidOnWhiteText, ...solidFills] },
+    badge: { compoundVariants: [...solidOnWhiteText, ...solidFills] },
     // Dense, like the console's menus and selects, since tables here summarize rather than browse.
     table: {
       slots: {
