@@ -54,7 +54,12 @@ const workspace = useWorkspace()
 const drop = useWidgetDrop()
 
 const element = $ref<HTMLDivElement | null>(null)
-let layoutWidth = $ref<number | null>(null)
+
+// Read only at the moment a widget is sized, and kept out of the render so a layout whose width
+// changes, as it does on every frame of a drawer resize, does not re-render its rows. A re-render
+// runs each row group's move check, which forces style and layout across the whole page.
+let layoutWidth: number | null = null
+let hasWidth = $ref(false)
 
 // A mounted layout is a drag target. A carousel slide not being shown never registers.
 drop.register({
@@ -70,6 +75,7 @@ useResizeObserver($$(element), (resizes) => {
     // nothing until the next measurement.
     const width = resize.contentRect.width
     layoutWidth = width > 0 ? width : null
+    hasWidth = layoutWidth != null
   }
 })
 
@@ -391,11 +397,12 @@ defineExpose({ element: $$(element) })
             :style="getWidgetWidthStyle(widget, j === row.widgets.length - 1)"
           >
             <c-resize-handle
-              v-if="layoutWidth && !drop.active && j < row.widgets.length - 1"
+              v-if="hasWidth && !drop.active && j < row.widgets.length - 1"
               class="absolute -right-[0.5px] top-0 z-[1]"
               direction="horizontal"
+              :measure="() => (widget.width / widgetWidthSubdivisions) * (layoutWidth ?? 0)"
               :min="100"
-              :model-value="(widget.width / widgetWidthSubdivisions) * layoutWidth"
+              :model-value="null"
               :readout="false"
               :step="1 / widgetWidthSubdivisions"
               visibility="hover"
