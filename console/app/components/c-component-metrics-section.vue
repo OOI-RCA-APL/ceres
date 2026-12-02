@@ -6,6 +6,8 @@ import type { Address } from '@/api/address'
 import { useQuery } from '@/api/client'
 import { sumComponentMetrics } from '@/api/component-metrics'
 import { useEngine } from '@/api/engine'
+import { usePreferences } from '@/preferences'
+import { statisticsSpanStart } from '@/statistics-span'
 import { displayDuration, duration, useTime, utc } from '@/time'
 import { formatByteSize, formatNumber } from '@/utilities'
 
@@ -15,22 +17,14 @@ let expanded = $(defineModel<boolean>('expanded', { required: true }))
 
 const engine = useEngine()
 const time = useTime()
-
-type Span = { label: string; hours: number }
-const spans: Span[] = [
-  { label: 'Last Hour', hours: 1 },
-  { label: 'Last Day', hours: 24 },
-]
-
-let spanLabel = $ref('Last Hour')
-const span = $computed(() => spans.find((candidate) => candidate.label === spanLabel) ?? spans[0]!)
+const preferences = usePreferences()
 
 // The engine measures every few seconds, so a minute's polling keeps the totals current without
 // refetching a day of stored periods each measurement.
 const query = useQuery({
-  queryKey: computed(() => ['component-metrics', address.toString(), span.hours]),
+  queryKey: computed(() => ['component-metrics', address.toString(), preferences.statisticsSpan]),
   queryFn: () =>
-    engine.components.getMetrics(address, utc().subtract(duration(span.hours, 'h')).format()),
+    engine.components.getMetrics(address, statisticsSpanStart(preferences.statisticsSpan)),
   enabled: computed(() => expanded),
   refetchInterval: duration(1, 'm').asMilliseconds(),
   placeholderData: (previous) => previous,
@@ -59,13 +53,7 @@ function since(timestamp: string | null): string {
   <c-detail-section v-model:expanded="expanded" title="Metrics">
     <div class="flex flex-col gap-2 px-3">
       <div class="flex justify-end">
-        <c-select-menu
-          v-model="spanLabel"
-          :items="spans.map((candidate) => candidate.label)"
-          :search-input="false"
-          size="xs"
-          variant="ghost"
-        />
+        <c-statistics-span-select />
       </div>
       <c-text v-if="query.isError.value" variant="description">
         The metrics could not be loaded.

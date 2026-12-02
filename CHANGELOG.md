@@ -80,9 +80,10 @@ written, and the release workflow refuses a version that has no entry here.
   saves no workspace draft from then on. It checks when the page comes back into view and when its
   streams reconnect.
 - The "Engine" page, under "Admin", charts the engine's CPU and memory, shows its disks and
-  database, and charts the records that arrived per hour, day or month. A component's page charts
-  its own records under "Records", and under "Metrics" totals what each connection received and
-  each routine, job and procedure call ran over the last hour or day.
+  database, and charts the records that arrived. A component's page charts its own records under
+  "Records", and under "Metrics" totals what each connection received and each routine, job and
+  procedure call ran. One span, from the last hour to the last year, covers every one of these
+  statistics, and the console remembers it.
 - A component's page shows its workspace, which scrolls on its own and keeps each tab's place.
   "Details" opens the component's status, data, controls, storage and setup beside it, so a source
   is dragged straight onto the workspace, and covers it on a narrow screen. With no workspace

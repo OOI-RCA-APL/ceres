@@ -2,6 +2,7 @@ import { defineStore } from 'pinia'
 import { computed, watchEffect } from 'vue'
 
 import { usePersisted } from '@/persistence'
+import type { StatisticsSpan } from '@/statistics-span'
 import { duration } from '@/time'
 
 /** A color mode a user may choose. */
@@ -21,6 +22,9 @@ export const usePreferences = defineStore('preferences', () => {
         // commit reaches everyone who can see it.
         isPrivateCommitConfirmationEnabled: zod.boolean().default(true),
         statisticsDuration: zod.number().default(60 * 30),
+        // Shared by the Engine page and every component's statistics, so comparing them needs one
+        // choice.
+        statisticsSpan: zod.enum(['hour', 'day', 'week', 'month', 'year']).default('day'),
         zoom: zod.number().min(0.5).max(2).default(1),
       }),
     methods: [{ type: 'local-storage', key: ['store', 'preferences'] }],
@@ -67,6 +71,11 @@ export const usePreferences = defineStore('preferences', () => {
     statisticsDuration: computed({
       get: () => duration(state.statisticsDuration, 'seconds'),
       set: (value) => (state.statisticsDuration = value.asSeconds()),
+    }),
+    /** How much recent history the Engine page and component statistics show. */
+    statisticsSpan: computed({
+      get: (): StatisticsSpan => state.statisticsSpan,
+      set: (value: StatisticsSpan) => (state.statisticsSpan = value),
     }),
   }
 })

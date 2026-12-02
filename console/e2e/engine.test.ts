@@ -6,7 +6,7 @@ test.describe('engine page', () => {
 
     const counted = page.waitForResponse(
       (response) =>
-        response.url().includes('/api/logs/count') && response.url().includes('every=day'),
+        response.url().includes('/api/logs/count') && response.url().includes('every=hour'),
     )
     // The drawer's entry, ahead of Home's link to the same page.
     await page.getByRole('link', { name: 'Engine', exact: true }).first().click()
@@ -48,6 +48,24 @@ test.describe('engine page', () => {
     await expect(cpu.locator('[inert]').getByRole('button', { name: 'Engine' })).toHaveCount(1)
     await cpu.getByRole('tab', { name: 'Table' }).click()
     await expect(cpu.locator('[inert]').getByRole('button', { name: 'Engine' })).toHaveCount(0)
+  })
+
+  test("the span chosen here carries to a component's statistics", async ({ engine, page }) => {
+    await login(page, await engine.createUser('span', { admin: true }))
+    await page.goto('/engine')
+
+    const counted = page.waitForResponse(
+      (response) =>
+        response.url().includes('/api/logs/count') && response.url().includes('every=day'),
+    )
+    await page.getByRole('button', { name: 'Statistics Span' }).click()
+    await page.getByRole('option', { name: 'Last Week' }).click()
+    expect((await counted).status()).toBe(200)
+
+    await page.getByRole('link', { name: '@device' }).click()
+    await page.getByRole('button', { name: 'Details' }).click()
+    await page.getByRole('button', { name: 'Metrics' }).click()
+    await expect(page.getByRole('button', { name: 'Statistics Span' })).toHaveText('Last Week')
   })
 })
 

@@ -1,18 +1,22 @@
 <script lang="ts" setup>
 import type { TableColumn } from '@nuxt/ui'
+import { computed } from 'vue'
 
 import { useQuery } from '@/api/client'
 import { useEngine } from '@/api/engine'
 import type { EngineDisk } from '@/api/engine-metrics'
 import { useDialogs } from '@/dialogs'
 import icons from '@/icons'
-import { duration, utc } from '@/time'
+import { usePreferences } from '@/preferences'
+import { statisticsSpanStart } from '@/statistics-span'
+import { duration } from '@/time'
 import { formatByteSize } from '@/utilities'
 
 definePageMeta({ auth: 'admin' })
 
 const engine = useEngine()
 const dialogs = useDialogs()
+const preferences = usePreferences()
 
 const refetchInterval = duration(5, 's').asMilliseconds()
 
@@ -23,9 +27,10 @@ const snapshotQuery = useQuery({
 })
 
 const metricsQuery = useQuery({
-  queryKey: ['engine-metrics'],
-  queryFn: () => engine.metrics(utc().subtract(duration(1, 'd')).format()),
+  queryKey: computed(() => ['engine-metrics', preferences.statisticsSpan]),
+  queryFn: () => engine.metrics(statisticsSpanStart(preferences.statisticsSpan)),
   refetchInterval,
+  placeholderData: (previous) => previous,
 })
 
 const snapshot = $computed(() => snapshotQuery.data.value ?? null)
@@ -58,6 +63,7 @@ function chartKind(series: (name: string) => boolean) {
   <c-full-page title="Engine">
     <template #header-append>
       <div class="flex-1" />
+      <c-statistics-span-select class="mr-2" />
       <c-button
         class="mr-2"
         :icon="icons.configuration"

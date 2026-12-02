@@ -354,6 +354,9 @@ const insertDrag = $computed(() => hostRef?.workspace?.startInsertDrag)
             />
             <c-list class="mt-2">
               <c-detail-section v-model:expanded="persisted.records" title="Records">
+                <div class="flex justify-end px-3">
+                  <c-statistics-span-select />
+                </div>
                 <c-record-counts-chart v-if="persisted.records" :address />
               </c-detail-section>
             </c-list>

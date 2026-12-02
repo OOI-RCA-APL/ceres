@@ -5,9 +5,11 @@ import { computed } from 'vue'
 import type { AddressSelector } from '@/api/address'
 import { useQuery } from '@/api/client'
 import { useEngine } from '@/api/engine'
-import type { RecordCount, RecordCountBucket } from '@/api/records'
+import type { RecordCount } from '@/api/records'
 import type { Option } from '@/chart'
-import { duration, utc } from '@/time'
+import { usePreferences } from '@/preferences'
+import { statisticsSpanStart, statisticsSpans } from '@/statistics-span'
+import { duration } from '@/time'
 import { formatNumber } from '@/utilities'
 
 const { address = null } = defineProps<{
@@ -16,29 +18,26 @@ const { address = null } = defineProps<{
 }>()
 
 const engine = useEngine()
-
-type Span = { label: string; every: RecordCountBucket; days: number }
-const spans: Span[] = [
-  { label: 'Day', every: 'hour', days: 1 },
-  { label: 'Month', every: 'day', days: 30 },
-  { label: 'Year', every: 'month', days: 365 },
-]
-
-let spanLabel = $ref('Month')
-const span = $computed(() => spans.find((candidate) => candidate.label === spanLabel) ?? spans[1]!)
+const preferences = usePreferences()
 
 const query = useQuery({
-  queryKey: computed(() => ['record-counts', address?.toString() ?? null, span.every, span.days]),
+  queryKey: computed(() => [
+    'record-counts',
+    address?.toString() ?? null,
+    preferences.statisticsSpan,
+  ]),
   queryFn: async () => {
+    const span = preferences.statisticsSpan
+    const every = statisticsSpans[span].bucket
     const filter = {
-      after: utc().subtract(duration(span.days, 'd')).format(),
+      after: statisticsSpanStart(span),
       ...(address == null ? {} : { address }),
     }
     const [messages, particles, alerts, logs] = await Promise.all([
-      engine.messages.countEvery(span.every, filter),
-      engine.particles.countEvery(span.every, filter),
-      engine.alerts.countEvery(span.every, filter),
-      engine.logs.countEvery(span.every, filter),
+      engine.messages.countEvery(every, filter),
+      engine.particles.countEvery(every, filter),
+      engine.alerts.countEvery(every, filter),
+      engine.logs.countEvery(every, filter),
     ])
     return { messages, particles, alerts, logs }
   },
@@ -95,16 +94,5 @@ defineExpose({
 </script>
 
 <template>
-  <div class="flex flex-col gap-1">
-    <div class="flex justify-end px-2">
-      <c-select-menu
-        v-model="spanLabel"
-        :items="spans.map((candidate) => candidate.label)"
-        :search-input="false"
-        size="xs"
-        variant="ghost"
-      />
-    </div>
-    <c-chart ref="chartRef" height="240px" :loading="query.isLoading.value" :option />
-  </div>
+  <c-chart ref="chartRef" height="240px" :loading="query.isLoading.value" :option />
 </template>
