@@ -80,7 +80,7 @@ const ui = $computed(() => {
     </div>
     <c-description
       v-if="description && !form.embedded"
-      class="mt-1 pb-1 text-[11px] text-muted"
+      class="mt-1 pb-1 text-2xs text-muted"
       :text="description"
     />
   </div>

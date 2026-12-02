@@ -146,7 +146,7 @@ function removeSeries(seriesId: string) {
           :key="series.id"
           class="flex min-h-6 items-center gap-2 py-0.5 pr-2 pl-5"
         >
-          <span class="min-w-28 font-mono text-[11px]">{{ series.field }}</span>
+          <span class="min-w-28 font-mono text-2xs">{{ series.field }}</span>
           <input
             v-model="series.label"
             :class="[

@@ -17,11 +17,11 @@ const renderedData = $computed(() => highlight(JSON.stringify(alert.data), 'json
       </div>
     </c-record-view-cell>
     <c-record-view-cell class="w-0 min-w-13" name="type">
-      <div class="font-mono text-[9px] whitespace-nowrap">{{ alert.type }}</div>
+      <div class="font-mono text-3xs whitespace-nowrap">{{ alert.type }}</div>
     </c-record-view-cell>
     <c-record-view-cell name="data">
       <!-- eslint-disable-next-line vue/no-v-html -->
-      <div class="font-mono text-[9px] whitespace-nowrap" v-html="renderedData" />
+      <div class="font-mono text-3xs whitespace-nowrap" v-html="renderedData" />
     </c-record-view-cell>
   </c-record-view-record>
 </template>

@@ -13,13 +13,13 @@ const renderedData = $computed(() => highlight(JSON.stringify(particle.data), 'j
   <c-record-view-record :record="particle">
     <c-record-view-connection :address="particle.address" :name="particle.connection" />
     <c-record-view-cell class="w-0 min-w-13" name="type">
-      <span class="font-mono text-[10px]">
+      <span class="font-mono text-3xs">
         {{ particle.type }}
       </span>
     </c-record-view-cell>
     <c-record-view-cell name="data">
       <!-- eslint-disable-next-line vue/no-v-html -->
-      <div class="font-mono text-[9px] whitespace-nowrap" v-html="renderedData" />
+      <div class="font-mono text-3xs whitespace-nowrap" v-html="renderedData" />
     </c-record-view-cell>
   </c-record-view-record>
 </template>

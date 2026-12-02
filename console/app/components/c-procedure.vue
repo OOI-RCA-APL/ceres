@@ -123,7 +123,7 @@ const isShowingCard = $computed(
       <c-schema-form :key="`${address}${procedure.name}`" :form />
       <div
         v-if="procedure.returns != null || procedure.raises.length > 0"
-        class="text-muted mt-2 flex flex-col gap-1 text-[11px]"
+        class="text-muted mt-2 flex flex-col gap-1 text-2xs"
       >
         <div v-if="procedure.returns != null" class="flex gap-1.5">
           <span class="text-default shrink-0 font-medium">Returns</span>

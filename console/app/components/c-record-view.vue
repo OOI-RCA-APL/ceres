@@ -696,7 +696,7 @@ useStream(debouncedFilter as never, async (record: Record) => {
               <button
                 :class="[
                   'group border-default flex h-4.75 cursor-pointer items-center',
-                  'border-r px-2 text-left text-[10px] last:border-r-0',
+                  'border-r px-2 text-left text-3xs last:border-r-0',
                   // The last column is given no width, so it takes what the sized ones leave
                   // and the header reaches as far as the rows under it.
                   i === visibleColumns.length - 1 && 'grow',
@@ -725,7 +725,7 @@ useStream(debouncedFilter as never, async (record: Record) => {
         <button
           :class="[
             'border-default text-muted hover:text-default flex h-4.75 shrink-0 cursor-pointer',
-            'items-center gap-1 border-l pr-1.5 pl-2 text-[10px] whitespace-nowrap',
+            'items-center gap-1 border-l pr-1.5 pl-2 text-3xs whitespace-nowrap',
           ]"
           type="button"
         >
@@ -746,7 +746,7 @@ useStream(debouncedFilter as never, async (record: Record) => {
         v-else-if="records.length === 0"
         class="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2"
       >
-        <span class="text-[13px] italic opacity-50">
+        <span class="text-sm italic opacity-50">
           No {{ filterIsEmpty ? '' : 'matching' }} {{ widget.type }} found.
         </span>
       </span>

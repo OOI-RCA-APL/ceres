@@ -44,7 +44,7 @@ function create() {
             <c-text v-if="label != null" class="pt-1" variant="mono-sm">{{ label }}</c-text>
             <c-description
               v-if="description"
-              class="pb-0.5 text-[11px] text-muted"
+              class="pb-0.5 text-2xs text-muted"
               :text="description"
             />
             <div class="absolute -top-0.5 right-1.5 flex justify-end">

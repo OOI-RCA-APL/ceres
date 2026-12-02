@@ -223,7 +223,7 @@ async function submit() {
               :model-value="connectionModelValue ?? undefined"
               placeholder="To"
               size="xs"
-              :ui="{ base: 'font-mono text-[10px]' }"
+              :ui="{ base: 'font-mono text-3xs' }"
               variant="ghost"
               @update:model-value="(value: string) => onConnectionModelUpdate(value ?? null)"
             />

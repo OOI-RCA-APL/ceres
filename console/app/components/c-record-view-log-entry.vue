@@ -14,7 +14,7 @@ const { entry } = defineProps<{
       </div>
     </c-record-view-cell>
     <c-record-view-cell name="content">
-      <c-data-content class="w-full font-mono text-[9px] whitespace-nowrap" :data="entry.content" />
+      <c-data-content class="w-full font-mono text-3xs whitespace-nowrap" :data="entry.content" />
     </c-record-view-cell>
   </c-record-view-record>
 </template>

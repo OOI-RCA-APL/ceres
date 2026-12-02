@@ -33,7 +33,7 @@ const directionColor = $computed(() => {
     </c-record-view-cell>
     <c-record-view-cell name="data">
       <c-data-content
-        class="font-mono text-[9px] whitespace-nowrap"
+        class="font-mono text-3xs whitespace-nowrap"
         :data="message.data"
         :display="dataDisplay"
       />

@@ -392,7 +392,7 @@ function travelled(event: MouseEvent): boolean {
               </c-text>
               <span
                 v-if="describeFieldDescription(field.schema)"
-                class="text-muted truncate text-[11px]"
+                class="text-muted truncate text-2xs"
               >
                 {{ describeFieldDescription(field.schema) }}
               </span>

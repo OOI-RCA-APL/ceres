@@ -7,7 +7,7 @@ const { status } = defineProps<{
 </script>
 
 <template>
-  <span class="flex items-center gap-1 text-[10px]">
+  <span class="flex items-center gap-1 text-3xs">
     <!-- Muted like the rest of the header, so a wall of videos stays calm. The dot is filled at
     the newest frame and hollow once paused or lagging, when a click brings it back. -->
     <button

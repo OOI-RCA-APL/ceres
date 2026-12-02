@@ -424,7 +424,7 @@ const insertDrag = $computed(() => hostRef?.workspace?.startInsertDrag)
                 <!-- prettier-ignore -->
                 <pre
                   v-else
-                  class="m-0 overflow-x-auto px-3 pb-3 text-[12px] leading-normal"
+                  class="m-0 overflow-x-auto px-3 pb-3 text-xs leading-normal"
                 ><code v-html="configHighlighted" /></pre>
                 <!-- eslint-enable vue/no-v-html -->
               </c-detail-section>

@@ -60,7 +60,7 @@ than fits. -->
     <!-- eslint-enable vue/no-v-html -->
     <button
       v-if="foldAt != null"
-      class="text-muted hover:text-default mt-0.5 flex cursor-pointer items-center gap-0.5 text-[11px]"
+      class="text-muted hover:text-default mt-0.5 flex cursor-pointer items-center gap-0.5 text-2xs"
       type="button"
       @click="isExpanded = !isExpanded"
     >

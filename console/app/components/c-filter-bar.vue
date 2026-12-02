@@ -710,7 +710,7 @@ provide(filterLiftKey, {
       <input
         ref="inputElement"
         v-model="search"
-        class="w-full bg-transparent py-0.5 font-mono text-[11px] outline-none"
+        class="w-full bg-transparent py-0.5 font-mono text-2xs outline-none"
         placeholder=""
         spellcheck="false"
         type="text"

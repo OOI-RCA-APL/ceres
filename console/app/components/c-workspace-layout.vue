@@ -518,7 +518,7 @@ orientations would depict a change the layout is not making. */
 .shareValue {
   padding: 2px 8px;
   border-radius: 4px;
-  font-size: 13px;
+  font-size: var(--text-sm);
   font-variant-numeric: tabular-nums;
   background-color: var(--console-overlay);
   color: var(--console-on-overlay);

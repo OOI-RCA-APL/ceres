@@ -553,7 +553,7 @@ const tooltip = $computed(() => {
     :ui="{
       content: 'w-[480px] max-w-[90vw]',
       header: 'px-4 py-3 sm:px-4',
-      description: 'font-mono text-[11px]',
+      description: 'font-mono text-2xs',
       body: 'p-4 sm:p-4',
       footer: 'px-4 py-3 sm:px-4',
     }"
@@ -564,7 +564,7 @@ const tooltip = $computed(() => {
         <!-- eslint-disable vue/no-v-html -->
         <!-- prettier-ignore -->
         <pre
-          class="m-0 mb-3 max-h-40 overflow-auto px-2 text-[12px] leading-normal"
+          class="m-0 mb-3 max-h-40 overflow-auto px-2 text-xs leading-normal"
         ><code v-html="output.arguments" /></pre>
         <!-- eslint-enable vue/no-v-html -->
       </template>
@@ -601,7 +601,7 @@ const tooltip = $computed(() => {
       </c-text>
       <pre
         v-if="confirmingArguments != null"
-        class="m-0 mt-2 max-h-60 overflow-auto text-[12px] leading-normal"
+        class="m-0 mt-2 max-h-60 overflow-auto text-xs leading-normal"
       ><!-- eslint-disable-line vue/no-v-html --><code v-html="confirmingArguments" /></pre>
     </template>
     <template #footer>

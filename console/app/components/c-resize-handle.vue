@@ -181,7 +181,7 @@ onUnmounted(() => {
         v-if="readout && pointer != null && modelValue != null"
         :class="[
           'pointer-events-none fixed z-[6000] translate-x-3.5 translate-y-3.5 rounded px-1.5',
-          'py-px text-[11px] leading-4 whitespace-nowrap tabular-nums',
+          'py-px text-2xs leading-4 whitespace-nowrap tabular-nums',
           'bg-overlay text-on-overlay',
         ]"
         :style="{ left: `${cssPixels(pointer.x)}px`, top: `${cssPixels(pointer.y)}px` }"
