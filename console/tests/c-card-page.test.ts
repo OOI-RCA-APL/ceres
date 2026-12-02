@@ -31,6 +31,7 @@ async function render() {
       stubs: {
         'c-tooltip': { template: '<div data-back><slot /></div>' },
         'c-button': true,
+        'c-full-page': { template: '<div><slot name="header-prepend" /><slot /></div>' },
         'c-text': { template: '<h1><slot /></h1>' },
         'c-separator': true,
       },

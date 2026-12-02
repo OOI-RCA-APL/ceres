@@ -35,6 +35,7 @@ units are drawn zoomed like every other length, so a box sized to the window div
 :root {
   --console-zoom: 1;
   --console-viewport-height: calc(100dvh / var(--console-zoom));
+  --console-footer-height: 24px;
 }
 
 /* The mode is a class the console sets, not the operating system's preference, so `dark:` is

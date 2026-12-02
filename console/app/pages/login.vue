@@ -58,48 +58,44 @@ const form = useForm({
 </script>
 
 <template>
-  <div class="mx-auto mt-12 w-full max-w-sm px-4">
-    <div class="rounded-lg border border-default bg-elevated">
-      <div class="px-4 py-3">
-        <c-text element="h1" variant="title2">Login</c-text>
-      </div>
-      <c-separator />
-      <form class="flex flex-col gap-2 p-4" @submit.prevent="form.submit()">
-        <c-input
-          v-model="form.data.username"
-          autofocus
-          class="w-full"
-          :icon="icons.user"
-          placeholder="Username"
-        />
-        <c-input
-          v-model="form.data.password"
-          class="w-full"
-          :icon="icons.password"
-          placeholder="Password"
-          :type="isShowingPassword ? 'text' : 'password'"
-        >
-          <template #trailing>
-            <c-button
-              color="neutral"
-              :icon="isShowingPassword ? icons.view : icons.locked"
-              size="xs"
-              variant="link"
-              @click="isShowingPassword = !isShowingPassword"
-            />
-          </template>
-        </c-input>
-        <c-button
-          block
-          class="mt-2"
-          color="primary"
-          :disabled="form.validation !== 'valid'"
-          label="Submit"
-          :loading="form.state === 'submitting'"
-          type="submit"
-        />
-      </form>
-    </div>
-    <c-trust-link :authority="engine.auth.authority" class="mt-3" />
-  </div>
+  <c-card-page title="Login">
+    <form class="flex flex-col gap-2 p-4" @submit.prevent="form.submit()">
+      <c-input
+        v-model="form.data.username"
+        autofocus
+        class="w-full"
+        :icon="icons.user"
+        placeholder="Username"
+      />
+      <c-input
+        v-model="form.data.password"
+        class="w-full"
+        :icon="icons.password"
+        placeholder="Password"
+        :type="isShowingPassword ? 'text' : 'password'"
+      >
+        <template #trailing>
+          <c-button
+            color="neutral"
+            :icon="isShowingPassword ? icons.view : icons.locked"
+            size="xs"
+            variant="link"
+            @click="isShowingPassword = !isShowingPassword"
+          />
+        </template>
+      </c-input>
+      <c-button
+        block
+        class="mt-2"
+        color="primary"
+        :disabled="form.validation !== 'valid'"
+        label="Submit"
+        :loading="form.state === 'submitting'"
+        type="submit"
+      />
+    </form>
+    <template #sections>
+      <c-trust-link :authority="engine.auth.authority" />
+    </template>
+  </c-card-page>
 </template>

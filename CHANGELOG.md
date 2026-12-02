@@ -96,6 +96,9 @@ written, and the release workflow refuses a version that has no entry here.
   The Engine page opens on its uptime, write backlog, fullest disk and database size.
 - "Preferences" sets the color mode to "System", "Light" or "Dark" under "Theme", and "Zoom" draws
   the whole console from 80% to 150% in that browser.
+- The drawer carries the project's name and its own toggle, and each page's bar takes the place of
+  the application bar, with the drawer toggle while the drawer is closed. A footer shows the local
+  and UTC time and cycles the color mode.
 - Every "Add Widget" opens one composer, titled with the workspace it adds to. "From Data" builds
   widgets from any component's connections, particle types and fields, or actions, and "By Type"
   offers the kinds the target layout holds. A widget built from data arrives configured. "Add

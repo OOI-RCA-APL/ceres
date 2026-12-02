@@ -3,6 +3,7 @@ import type { DropdownMenuItem } from '@nuxt/ui'
 
 import { useEngine } from '@/api/engine'
 import type { User } from '@/api/users'
+import constants from '@/constants'
 import { useDialogs } from '@/dialogs'
 import { isOnPathTo, useDrawer } from '@/drawer'
 import { guard } from '@/errors'
@@ -162,6 +163,24 @@ const rowClass = 'hover:bg-hover flex w-full cursor-pointer items-center gap-3 p
       :style="{ left: `${drawer.width - 1}px` }"
       visibility="hidden"
     />
+    <!-- The project's own row, the height of every page bar so the rule under both runs as one. -->
+    <div class="flex h-row flex-none items-center gap-2 px-2">
+      <c-button
+        aria-label="Toggle Drawer"
+        color="neutral"
+        :icon="icons.drawer"
+        size="sm"
+        variant="ghost"
+        @click="drawer.toggle()"
+      />
+      <nuxt-link class="flex min-w-0 items-center gap-2" to="/">
+        <img alt="" class="size-5" src="/favicon.svg" />
+        <c-text class="truncate" inline variant="title2">
+          {{ engine.config.console.title ?? constants.defaultTitle }}
+        </c-text>
+      </nuxt-link>
+    </div>
+    <c-separator />
     <div class="grow overflow-y-auto">
       <!-- A workspace row dropped here is made global, the same as one dropped on a component
       below is associated with it. -->
