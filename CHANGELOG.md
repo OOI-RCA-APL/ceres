@@ -97,8 +97,8 @@ written, and the release workflow refuses a version that has no entry here.
 - "Preferences" sets the color mode to "System", "Light" or "Dark" under "Theme", and "Zoom" draws
   the whole console from 80% to 150% in that browser.
 - The drawer carries the project's name and its own toggle, and each page's bar takes the place of
-  the application bar, with the drawer toggle while the drawer is closed. A footer shows the local
-  and UTC time and cycles the color mode.
+  the application bar, with the drawer toggle while the drawer is closed. The drawer slides open and
+  closed. A footer shows the local and UTC time and a menu for the color mode.
 - Every "Add Widget" opens one composer, titled with the workspace it adds to. "From Data" builds
   widgets from any component's connections, particle types and fields, or actions, and "By Type"
   offers the kinds the target layout holds. A widget built from data arrives configured. "Add
@@ -113,6 +113,16 @@ written, and the release workflow refuses a version that has no entry here.
   actions makes such a section. A dragged button moves under the pointer as itself while the
   buttons around it make room, and dropping it onto or beside another button groups the two in
   such a section, on the side it was dropped.
+- Dragging from empty space in a workspace, a section's page included, draws a selection box that
+  picks out every widget it touches, and a section only once it is wholly inside. Shift, Command
+  or Control adds to the selection, which may span sections and hold a section with widgets inside
+  it.
+- A widget resizes from its own edges: its bottom edge sets its row's height and its side edges
+  trade width with the widget across the gap. Resizing one of several selected widgets changes
+  every one of them by the same amount.
+- "Settings" on one of several selected widgets of one kind edits them all in one dialog, where a
+  field they disagree on shows "Mixed" until a value is chosen for all of them. Buttons open the
+  same settings dialog as every other widget.
 - Chart and meter settings open with a live preview and share one data picker, with "Manual
   Entry" for fields a component does not declare, now with a connection for both.
 - A meter follows a change of its data at once, rather than only after a reload.
