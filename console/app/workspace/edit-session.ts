@@ -1284,10 +1284,10 @@ export const useWorkspaces = defineStore('workspaces', () => {
     return await update(id, { name })
   }
 
-  /** Show a workspace on the Overview by naming it in the query.
+  /** Show a workspace on the Workspaces page by naming it in the query.
 
-  The Overview reads the query and adds the workspace to its strip so a link, a sidebar click,
-  and an action all arrive the same way. The workspace keeps its placement.
+  The Workspaces page reads the query and adds the workspace to its strip so a link, a sidebar
+  click, and an action all arrive the same way. The workspace keeps its placement.
   */
   async function open(id: string) {
     await navigation.push({ path: '/', query: { [workspaceQueryKey]: id } })

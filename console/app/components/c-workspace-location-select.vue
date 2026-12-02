@@ -21,7 +21,7 @@ const options = $computed<Option[]>(() => [
   {
     label: 'Global',
     value: engineRoot,
-    icon: icons.overview,
+    icon: icons.global,
     isCurrent: current === engineRoot,
   },
   ...engine.components.all.map((component) => {

@@ -2,6 +2,7 @@
 import type { Address } from '@/api/address'
 import { useEngine } from '@/api/engine'
 import type { Level } from '@/api/shared'
+import { levelColor, levelSeverity } from '@/levels'
 import { usePreferences } from '@/preferences'
 import { displayDuration, useTime } from '@/time'
 
@@ -19,14 +20,6 @@ const scope = $computed(() => [
   ...engine.components.getDescendants(address).map((component) => component.address),
 ])
 
-const severity: Record<Level, number> = {
-  debug: 0,
-  info: 1,
-  warning: 2,
-  error: 3,
-  critical: 4,
-}
-
 // The worst level anything in scope reached, counted across everything that reached it. Quieter
 // levels are excluded so the number means the same as on a component with nothing below it.
 const info = $computed(() => {
@@ -42,7 +35,7 @@ const info = $computed(() => {
     }
 
     const own = target.equals(address)
-    if (worst == null || severity[current.level] > severity[worst]) {
+    if (worst == null || levelSeverity[current.level] > levelSeverity[worst]) {
       worst = current.level
       count = current.count
       fromSelf = own
@@ -66,21 +59,7 @@ const subjectText = $computed(() => {
   return info.fromSelf ? 'by this component and those below it' : 'by components below this one'
 })
 
-const color = $computed(() => {
-  switch (info?.level) {
-    case 'debug':
-      return 'neutral'
-    case 'info':
-      return 'info'
-    case 'warning':
-      return 'warning'
-    case 'error':
-    case 'critical':
-      return 'error'
-    default:
-      return 'neutral'
-  }
-})
+const color = $computed(() => (info == null ? 'neutral' : levelColor(info.level)))
 
 const tooltip = $computed(() => {
   if (info == null) {

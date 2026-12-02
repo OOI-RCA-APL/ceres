@@ -5,9 +5,9 @@ test.describe('the drawer', () => {
     await login(page, await engine.createUser('viewer', { admin: true }))
     await page.goto('/')
     const drawer = page.locator('aside').first()
-    const overview = await drawer.getByRole('link', { name: 'Overview' }).boundingBox()
+    const workspaces = await drawer.getByRole('link', { name: 'Workspaces' }).boundingBox()
     const components = await drawer.getByPlaceholder('Components').locator('xpath=..').boundingBox()
-    expect(components?.height).toBe(overview?.height)
+    expect(components?.height).toBe(workspaces?.height)
   })
 
   test('the status badge on "Components" acts on a lone component', async ({ engine, page }) => {

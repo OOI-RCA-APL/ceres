@@ -5,6 +5,7 @@ import { watch } from 'vue'
 
 import { engineRoot } from '@/api/address'
 import { useAuth } from '@/api/auth'
+import CList from '@/components/base/c-list.vue'
 import { useDialogs } from '@/dialogs'
 import icons from '@/icons'
 import { useModifiers } from '@/modifiers'
@@ -21,6 +22,7 @@ const {
   placement,
   canManage,
   collapsible = false,
+  framed = true,
   title,
 } = defineProps<{
   /** Every workspace placed here that the caller can view, whether or not it is open. */
@@ -33,6 +35,9 @@ const {
   /** Renders the section as an expansion item like the other detail sections, with the
   `expanded` model carrying its state. */
   collapsible?: boolean
+  /** Draws each group's rows in their own bordered frame. Left off inside a card, where the rows
+  run to the card's edges at its inset, like a table's. */
+  framed?: boolean
   /** The heading, which says whose workspaces these are. Left out where a card around the
   section titles it. */
   title?: string
@@ -63,7 +68,7 @@ const move = useWorkspaceMove()
 const ordered = $computed(() => pending ?? inStandardOrder(workspaces))
 
 // Read from the strip itself rather than worked out from the tab set since what the set means
-// depends on the strip's defaults, which only the page holds. The Overview's strip draws its
+// depends on the strip's defaults, which only the page holds. The Workspaces page's strip draws its
 // defaults far more narrowly than the list here so the two disagree unless the strip is asked.
 function isOpen(workspace: Workspace): boolean {
   return openIds.includes(workspace.id)
@@ -135,12 +140,13 @@ async function open(workspace: Workspace, groupReorder: ReturnType<typeof usePoi
   emit('open', workspace.id)
 }
 
-// A workspace opened on the Overview keeps its placement so its widgets still resolve relative
-// addresses against this component wherever it is being viewed from. The Overview lists its own
-// workspaces the same way, where opening one there is what the row above already does.
-const isOverview = $computed(() => placement === engineRoot)
+// A workspace opened on the Workspaces page keeps its placement so its widgets still resolve
+// relative addresses against this component wherever it is being viewed from. The Workspaces page
+// lists its own workspaces the same way, where opening one there is what the row above already
+// does.
+const isGlobal = $computed(() => placement === engineRoot)
 
-async function openOnOverview(workspace: Workspace) {
+async function openOnWorkspacesPage(workspace: Workspace) {
   await workspaceStore.open(workspace.id)
 }
 
@@ -219,8 +225,8 @@ function groupAt(x: number, y: number): 'shared' | 'private' | null {
   return null
 }
 
-// The sidebar's components and the Overview take a row too, which moves it to whichever it lands
-// on. Measured once per drag like the groups.
+// The sidebar's components and the Workspaces page take a row too, which moves it to whichever it
+// lands on. Measured once per drag like the groups.
 let placementBoxes: [HTMLElement, DOMRect][] | null = null
 
 /** The sidebar entry under the given point that a row may be dropped on, if any. */
@@ -552,11 +558,11 @@ function menuItems(
   const opening: DropdownMenuItem[] = [
     { label: 'Open', icon: icons.workspace, onSelect: () => void open(workspace, groupReorder) },
   ]
-  if (!isOverview) {
+  if (!isGlobal) {
     opening.push({
-      label: 'Open on Overview',
+      label: 'Open on Workspaces Page',
       icon: icons.open,
-      onSelect: () => void openOnOverview(workspace),
+      onSelect: () => void openOnWorkspacesPage(workspace),
     })
   }
 
@@ -586,7 +592,7 @@ function menuItems(
       <div
         v-if="isEmpty"
         class="flex flex-wrap items-center gap-x-2 gap-y-1"
-        :class="collapsible && 'pl-1'"
+        :class="[collapsible && 'pl-1', !framed && 'px-3 pb-3']"
         data-workspace-empty
       >
         <c-text class="text-muted" variant="body3">No workspaces yet.</c-text>
@@ -617,6 +623,7 @@ function menuItems(
           v-if="group.items.length > 0 || group.canAdd"
           :class="[
             $style.group,
+            !framed && $style.unframed,
             isDropTarget(group.key) && $style.dropZone,
             isDropTarget(group.key) && hoveredGroup === group.key && $style.dropZoneActive,
           ]"
@@ -626,7 +633,11 @@ function menuItems(
           one dragged from the other group. -->
           <div
             class="flex min-h-5 items-center gap-1"
-            :class="[collapsible && 'pl-1', group.items.length > 0 && 'mb-0.5']"
+            :class="[
+              collapsible && 'pl-1',
+              framed && group.items.length > 0 && 'mb-0.5',
+              !framed && 'px-3 py-1.5',
+            ]"
           >
             <c-text variant="description">{{ group.label }} ({{ group.items.length }})</c-text>
             <c-tooltip v-if="group.canAdd" :text="`Create ${group.label} Workspace`">
@@ -652,7 +663,11 @@ function menuItems(
               </button>
             </c-dropdown-menu>
           </div>
-          <c-list v-if="group.items.length > 0">
+          <component
+            :is="framed ? CList : 'div'"
+            v-if="group.items.length > 0"
+            :class="!framed && 'divide-default border-default divide-y border-t'"
+          >
             <c-context-menu
               v-for="(workspace, index) in group.items"
               :key="workspace.id"
@@ -733,7 +748,7 @@ function menuItems(
                 </c-dropdown-menu>
               </div>
             </c-context-menu>
-          </c-list>
+          </component>
         </div>
       </template>
     </define-groups>
@@ -762,6 +777,22 @@ function menuItems(
 <style module>
 .group + .group {
   margin-top: 10px;
+}
+
+/* Inside a card the groups sit flush, each row at the card's 12px inset and its trailing buttons
+on the same right edge as the card's header actions. */
+.unframed + .unframed {
+  margin-top: 0;
+  border-top: 1px solid var(--ui-border);
+}
+
+.unframed .row {
+  padding-right: 8px;
+  padding-left: 12px;
+}
+
+.unframed .grip {
+  left: 12px;
 }
 
 /* The right padding centers the trailing menu button under the section header's caret, which

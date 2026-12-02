@@ -85,37 +85,34 @@ test.describe('the component page', () => {
   })
 })
 
-test.describe('the Overview', () => {
-  test('opens on its status tab, which searches components', async ({ engine, page }) => {
-    await login(page, await engine.createUser('viewer', { admin: true }))
-    await page.goto('/')
-
-    const status = page.getByRole('tab', { name: 'Status' })
-    await expect(status).toHaveAttribute('aria-selected', 'true')
-    await expect(page.getByRole('main').getByRole('link', { name: /@device/ })).toBeVisible()
-
-    await page.getByRole('textbox', { name: 'Search Components' }).fill('nothing')
-    await expect(page.getByText('No components match.')).toBeVisible()
-  })
-
-  test('reopens on the view it was left on', async ({ engine, page }) => {
+test.describe('the Workspaces page', () => {
+  test('lists workspaces until one is open, then reopens on it', async ({ engine, page }) => {
     await engine.ceres('workspaces', 'create', '--name', 'Board', '--scope', '~')
     await login(page, await engine.createUser('keeper', { admin: true }))
     await page.goto('/')
     const drawer = page.locator('aside')
     const board = page.getByRole('tab', { name: /Board/ })
-    const status = page.getByRole('tab', { name: 'Status' })
 
     await page.getByRole('main').getByText('Board', { exact: true }).click()
     await drawer.getByRole('link', { name: 'Engine' }).click()
-    await drawer.getByRole('link', { name: 'Overview' }).click()
+    await drawer.getByRole('link', { name: 'Workspaces' }).click()
     await expect(board).toHaveAttribute('aria-selected', 'true')
     await page.reload()
     await expect(board).toHaveAttribute('aria-selected', 'true')
+  })
+})
 
-    await status.click()
-    await page.reload()
-    await expect(status).toHaveAttribute('aria-selected', 'true')
-    await expect(board).toBeVisible()
+test.describe('the Components page', () => {
+  test('reports each component and searches them', async ({ engine, page }) => {
+    await login(page, await engine.createUser('viewer', { admin: true }))
+    await page.goto('/')
+    await page.getByRole('link', { name: 'Open Components' }).click()
+
+    const row = page.getByRole('row', { name: /@device/ })
+    await expect(row.getByText(/^(Running|Stopped|Disabled)$/)).toBeVisible()
+    await expect(page.getByText('Recent Alerts')).toBeVisible()
+
+    await page.getByRole('textbox', { name: 'Search Components' }).fill('nothing')
+    await expect(page.getByText('No components match.')).toBeVisible()
   })
 })

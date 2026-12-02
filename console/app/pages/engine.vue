@@ -5,18 +5,20 @@ import { computed } from 'vue'
 import { useQuery } from '@/api/client'
 import { useEngine } from '@/api/engine'
 import type { EngineDisk } from '@/api/engine-metrics'
+import type { StatusFigure } from '@/components/c-status-figures.vue'
 import { useDialogs } from '@/dialogs'
 import icons from '@/icons'
 import { usePreferences } from '@/preferences'
 import { statisticsSpanStart } from '@/statistics-span'
-import { duration } from '@/time'
-import { formatByteSize } from '@/utilities'
+import { displayDuration, duration, useTime, utc } from '@/time'
+import { formatByteSize, formatNumber } from '@/utilities'
 
 definePageMeta({ auth: 'admin' })
 
 const engine = useEngine()
 const dialogs = useDialogs()
 const preferences = usePreferences()
+const time = useTime()
 
 const refetchInterval = duration(5, 's').asMilliseconds()
 
@@ -40,6 +42,47 @@ const history = $computed(() => metricsQuery.data.value ?? null)
 function percent(disk: EngineDisk) {
   return disk.total <= 0 ? 0 : (100 * disk.used) / disk.total
 }
+
+// A disk this full or fuller warns, and one nearly out of room is an error.
+const diskWarning = 85
+const diskError = 95
+
+const figures = $computed((): StatusFigure[] => {
+  const started = snapshot?.started == null ? null : utc(snapshot.started)
+  const backlog = snapshot?.backlog ?? null
+  const fullest = [...(metrics?.disks ?? [])].sort((a, b) => percent(b) - percent(a))[0] ?? null
+  const fullness = fullest == null ? 0 : percent(fullest)
+
+  return [
+    {
+      label: 'Uptime',
+      value: started == null ? '' : displayDuration(time.now.diff(started) / 1000),
+      detail: snapshot == null ? undefined : `Ceres ${snapshot.version}`,
+    },
+    {
+      label: 'Write Backlog',
+      value: backlog == null || backlog.records === 0 ? 'None' : formatNumber(backlog.records, 0),
+      detail:
+        backlog == null || backlog.records === 0
+          ? undefined
+          : `${formatByteSize(backlog.memory_bytes + backlog.spool_bytes)} held`,
+      color: backlog != null && backlog.records > 0 ? 'warning' : 'neutral',
+    },
+    {
+      label: 'Fullest Disk',
+      value: fullest == null ? '' : `${fullness.toFixed(0)}%`,
+      detail:
+        fullest == null
+          ? undefined
+          : `${fullest.mount_point}, ${formatByteSize(fullest.total - fullest.used)} free`,
+      color: fullness >= diskError ? 'error' : fullness >= diskWarning ? 'warning' : 'neutral',
+    },
+    {
+      label: 'Database',
+      value: metrics == null ? '' : formatByteSize(metrics.database_size),
+    },
+  ]
+})
 
 const figure = { class: { th: 'text-right', td: 'text-right tabular-nums' } }
 
@@ -76,6 +119,7 @@ function chartKind(series: (name: string) => boolean) {
     </template>
 
     <div class="grid grid-cols-12 items-start gap-4 p-4">
+      <c-status-figures class="col-span-12" :figures />
       <c-engine-usage-card class="col-span-12 lg:col-span-6" :history resource="cpu" title="CPU" />
       <c-engine-usage-card
         class="col-span-12 lg:col-span-6"
@@ -107,7 +151,13 @@ function chartKind(series: (name: string) => boolean) {
             <template #total-cell="{ row }">{{ formatByteSize(row.original.total) }}</template>
             <template #share-cell="{ row }">
               <c-progress
-                :color="percent(row.original) >= 90 ? 'error' : 'primary'"
+                :color="
+                  percent(row.original) >= diskError
+                    ? 'error'
+                    : percent(row.original) >= diskWarning
+                      ? 'warning'
+                      : 'primary'
+                "
                 :model-value="percent(row.original)"
                 size="sm"
               />

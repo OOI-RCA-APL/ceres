@@ -27,7 +27,17 @@ const descender = `${treeColumnCenter(0)}px`
     @click="field?.focus()"
   >
     <span :class="[$style.descender, onPath && $style.lit]" :style="{ left: descender }" />
-    <c-icon class="size-5" :name="icons.components" />
+    <!-- The icon opens the Components page, while the rest of the row narrows the tree. -->
+    <c-tooltip text="Open Components">
+      <nuxt-link
+        aria-label="Open Components"
+        class="hover:text-primary flex"
+        to="/components"
+        @click.stop
+      >
+        <c-icon class="size-5" :name="icons.components" />
+      </nuxt-link>
+    </c-tooltip>
     <!-- Deliberately not remembered. A filter left in place from last time would hide components
     with no sign of why, which a tree of live equipment must never do. -->
     <input

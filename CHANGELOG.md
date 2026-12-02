@@ -89,9 +89,11 @@ written, and the release workflow refuses a version that has no entry here.
   is dragged straight onto the workspace, and covers it on a narrow screen. With no workspace
   open, the details take the page. "Manage Workspaces" in the add menu orders and shares the
   component's workspaces.
-- "Home" is now "Overview", which opens on a "Status" tab with the deployment's workspaces, a
-  searchable list of components and, for an administrator, the engine's version. A workspace link
-  still opens that workspace. "Show On Home" is now "Show On Overview".
+- "Home" is now "Workspaces", which opens on the last workspace shown and lists the deployment's
+  workspaces while none is open. "Show On Home" is now "Show On Workspaces Page". A new
+  "Components" page, opened from the icon beside the drawer's component filter, reports how many
+  components run, their connections and alerts, each component's status, and the latest alerts.
+  The Engine page opens on its uptime, write backlog, fullest disk and database size.
 - "Preferences" sets the color mode to "System", "Light" or "Dark" under "Theme", and "Zoom" draws
   the whole console from 80% to 150% in that browser.
 - Every "Add Widget" opens one composer, titled with the workspace it adds to. "From Data" builds

@@ -125,7 +125,7 @@ const form = useForm({
     // last, or on whichever kind the caller asked for.
     isPrivate: true,
     // Whether this is one of the workspaces a new user lands on. Only meaningful for a shared
-    // workspace placed on the engine root, which the Overview draws its defaults from.
+    // workspace placed on the engine root, which the Workspaces page draws its defaults from.
     showWhenLoggedOut: false,
     // Where the workspace sits, `~` for Global. Changing it in the settings moves this workspace,
     // and in a duplicate it decides where the copy goes.
@@ -191,7 +191,7 @@ const form = useForm({
       const updated = await engine.workspaces.update(workspaceId as string, {
         name: values.name,
         ...(changingVisibility ? { owner_id: owner } : {}),
-        ...(canMarkForOverview ? { show_when_logged_out: values.showWhenLoggedOut } : {}),
+        ...(canMarkForWorkspacesPage ? { show_when_logged_out: values.showWhenLoggedOut } : {}),
         ...(relocating ? { scope: new Address(values.location) } : {}),
       })
       if (relocating) {
@@ -277,7 +277,7 @@ const canManage = $computed(() => {
 // The home page's default set. It only applies to a shared workspace on the engine root, and it
 // decides what everyone lands on so it takes manage there. A private workspace can never carry
 // it because nobody else can see one.
-const canMarkForOverview = $computed(
+const canMarkForWorkspacesPage = $computed(
   () => action === 'view' && !isPrivate && placement?.isEngine === true && canShare,
 )
 
@@ -377,12 +377,12 @@ void nextTick(async () => {
         <c-text v-if="action === 'create' && !canShare" class="block" variant="description">
           Sharing requires manage access.
         </c-text>
-        <template v-if="canMarkForOverview">
+        <template v-if="canMarkForWorkspacesPage">
           <c-separator class="my-2" />
           <c-checkbox
             v-model="form.data.showWhenLoggedOut"
             :disabled="form.readonly"
-            label="Show On Overview"
+            label="Show On Workspaces Page"
           />
           <c-text class="mt-2 block" variant="description">
             Workspaces shown here are what a new user sees when they first sign in.

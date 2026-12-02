@@ -2,7 +2,7 @@
 const { title } = defineProps<{ title: string }>()
 </script>
 
-<!-- A titled card of a dashboard page, such as Engine or the Overview. Its contents run to the
+<!-- A titled card of a dashboard page, such as Engine or Components. Its contents run to the
 card's edges so a table's rules meet the border. -->
 <template>
   <section class="border-default bg-card overflow-hidden rounded-md border">

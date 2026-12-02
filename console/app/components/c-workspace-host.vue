@@ -19,7 +19,6 @@ const {
   canManage = false,
   bound = false,
   showPlacement = false,
-  status = false,
   managed = false,
   refresh = null,
 } = defineProps<{
@@ -45,10 +44,6 @@ const {
   /** Whether each tab names where its workspace came from, for a tab row spanning several
   placements. */
   showPlacement?: boolean
-
-  /** Whether a "Status" entry leads the tabs. Showing no workspace then means showing the
-  status, so the host never picks a remembered tab on its own. */
-  status?: boolean
 
   /** Whether the add menu offers "Manage Workspaces". */
   managed?: boolean
@@ -103,10 +98,9 @@ let canvasElement = $ref<HTMLElement | null>(null)
 const { width } = useElementSize($$(rootElement))
 
 const hasInspector = $computed(() => slots.inspector != null)
-const showingStatus = $computed(() => status && activeWorkspaceId == null)
 
 // With nothing open the details are the page, so they take the whole width.
-const inspectorFills = $computed(() => hasInspector && !status && activeWorkspaceId == null)
+const inspectorFills = $computed(() => hasInspector && activeWorkspaceId == null)
 
 const inspectorFits = $computed(() => width.value >= inspectorSize + canvasMinimum)
 const inspectorBeside = $computed(
@@ -126,11 +120,6 @@ useScrollMemory($$(canvasElement), () =>
 function showWorkspace(id: string) {
   activeWorkspaceId = id
   lastWorkspace.id = id
-}
-
-function showStatus() {
-  activeWorkspaceId = null
-  lastWorkspace.id = null
 }
 
 // Reached for the tabs' active workspace actions and state, and exposed so a page can land
@@ -246,10 +235,9 @@ watch(
   { immediate: true },
 )
 
-// With nothing showing, the page opens on whichever workspace it last showed. A page with a
-// status entry otherwise stays on that entry, and one without falls back to the first tab when
-// the remembered workspace is gone. An empty tab row has nothing to open on, and a request still
-// pending is about to name one itself. The remembered workspace may only appear once the
+// With nothing showing, the page opens on whichever workspace it last showed, falling back to
+// the first tab when that one is gone. An empty tab row has nothing to open on, and a request
+// still pending is about to name one itself. The remembered workspace may only appear once the
 // adoptable list has landed, so an empty one is waited for rather than guessed past.
 watch(
   () => [activeWorkspaceId, workspaces, requestedIds] as const,
@@ -263,10 +251,7 @@ watch(
     }
 
     const remembered = listed.find((workspace) => workspace.id === lastWorkspace.id)
-    const reopening = remembered ?? (status ? null : listed[0])
-    if (reopening != null) {
-      showWorkspace(reopening.id)
-    }
+    showWorkspace((remembered ?? (listed[0] as Workspace)).id)
   },
   { immediate: true },
 )
@@ -277,7 +262,6 @@ defineExpose({
   workspace: $$(workspaceRef),
   activeWorkspaceId: $$(activeWorkspaceId),
   showWorkspace,
-  showStatus,
   openBeside,
   close,
 })
@@ -286,7 +270,7 @@ defineExpose({
 <template>
   <div ref="rootElement" class="relative flex min-h-0" :style="{ height }">
     <div class="flex min-w-0 flex-1 flex-col">
-      <div v-if="status || workspaces.length > 0 || canCreate" class="flex-none bg-shell">
+      <div v-if="workspaces.length > 0 || canCreate" class="flex-none bg-shell">
         <div class="flex h-8 flex-nowrap items-center">
           <c-component-workspace-tabs
             :active="activeWorkspaceId"
@@ -298,7 +282,6 @@ defineExpose({
             :managed="managed"
             :openable="openable"
             :show-placement="showPlacement"
-            :status="status"
             :workspaces="workspaces"
             @close="close"
             @close-all="closeAll"
@@ -311,7 +294,6 @@ defineExpose({
             @open-beside="openBeside"
             @reorder="reorder"
             @select="showWorkspace"
-            @select-status="showStatus"
             @share="(ids: string[]) => emit('share', ids)"
           />
           <c-button
@@ -329,48 +311,49 @@ defineExpose({
         <c-separator />
       </div>
 
-      <div v-if="showingStatus" class="min-h-0 flex-1 overflow-y-auto">
-        <slot name="status" />
-      </div>
       <!-- The canvas owns its scroll. Deliberately not keyed on the workspace ID, since the
       workspace context follows its ID and switching tabs updates this in place. -->
       <div
-        v-else-if="activeWorkspaceId != null"
+        v-if="activeWorkspaceId != null"
         ref="canvasElement"
         class="min-h-0 flex-1 overflow-y-auto"
       >
         <c-workspace :id="activeWorkspaceId" ref="workspaceRef" @duplicated="openBeside" />
       </div>
       <div v-else class="min-h-0 flex-1 overflow-y-auto">
-        <div class="flex items-center gap-2 px-4 pt-3">
-          <c-text variant="description">No workspace is open.</c-text>
-          <c-button
-            v-if="canCreate"
-            :icon="icons.add"
-            label="Create Workspace"
-            size="xs"
-            variant="soft"
-            @click="emit('create')"
-          />
-          <c-dropdown-menu
-            v-if="openable.length > 0"
-            :items="
-              openable.map((workspace) => ({
-                label: workspace.name,
-                onSelect: () => void open(workspace.id),
-              }))
-            "
-          >
+        <!-- A page may fill the empty canvas with something of its own, such as its full list of
+        workspaces. -->
+        <slot name="empty">
+          <div class="flex items-center gap-2 px-4 pt-3">
+            <c-text variant="description">No workspace is open.</c-text>
             <c-button
-              color="neutral"
-              :icon="icons.tabAdd"
-              label="Open Workspace"
+              v-if="canCreate"
+              :icon="icons.add"
+              label="Create Workspace"
               size="xs"
-              :trailing-icon="icons.chevronDown"
               variant="soft"
+              @click="emit('create')"
             />
-          </c-dropdown-menu>
-        </div>
+            <c-dropdown-menu
+              v-if="openable.length > 0"
+              :items="
+                openable.map((workspace) => ({
+                  label: workspace.name,
+                  onSelect: () => void open(workspace.id),
+                }))
+              "
+            >
+              <c-button
+                color="neutral"
+                :icon="icons.tabAdd"
+                label="Open Workspace"
+                size="xs"
+                :trailing-icon="icons.chevronDown"
+                variant="soft"
+              />
+            </c-dropdown-menu>
+          </div>
+        </slot>
         <slot v-if="inspectorFills" name="inspector" />
       </div>
     </div>

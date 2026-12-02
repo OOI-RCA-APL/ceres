@@ -29,7 +29,6 @@ const {
   openable = [],
   showPlacement = false,
   bound = false,
-  status = false,
   managed = false,
   activeActions,
   activeState,
@@ -47,13 +46,10 @@ const {
 
   /** Whether this strip belongs to one component.
 
-  "Open all" is only offered on a bound strip since the Overview draws from every workspace the
-  caller can see and opening all of those is never intended.
+  "Open all" is only offered on a bound strip since the Workspaces page draws from every workspace
+  the caller can see and opening all of those is never intended.
   */
   bound?: boolean
-
-  /** Whether a fixed "Status" entry leads the tabs, selected while no workspace is. */
-  status?: boolean
 
   /** Whether the add menu offers "Manage Workspaces". */
   managed?: boolean
@@ -64,7 +60,6 @@ const {
 
 const emit = defineEmits<{
   select: [id: string]
-  selectStatus: []
   close: [id: string]
   closeOthers: [id: string]
   closeAll: []
@@ -93,8 +88,8 @@ function isWritable(workspace: Workspace): boolean {
 }
 
 // Tabs reorder by pointer rather than by the HTML5 drag API so they behave the way browser tabs
-// do. The same behavior drives the Overview's workspace list, which is why it lives in a shared
-// composable rather than here.
+// do. The same behavior drives the Workspaces page's workspace list, which is why it lives in a
+// shared composable rather than here.
 let rootElement = $ref<HTMLElement | null>(null)
 let scrollerElement = $ref<HTMLElement | null>(null)
 
@@ -412,23 +407,6 @@ grows and the tabs pass beneath it. -->
     data-workspace-drop="tabs"
     v-bind="canCreate ? fileDrop.handlers : {}"
   >
-    <!-- Fixed ahead of the workspaces and never reordered among them, the way a browser's pinned
-    start page sits ahead of its tabs. -->
-    <div v-if="status" class="flex flex-none items-stretch pl-2">
-      <div
-        :aria-selected="active == null"
-        :class="[strip.tab, active == null && strip.activeTab]"
-        role="tab"
-        tabindex="0"
-        @click="emit('selectStatus')"
-        @keydown.enter="emit('selectStatus')"
-      >
-        <div class="flex h-full items-center gap-1.5 px-3">
-          <c-icon :name="icons.status" size="14" />
-          <c-text inline variant="body3">Status</c-text>
-        </div>
-      </div>
-    </div>
     <div
       ref="scrollerElement"
       class="flex min-w-0 flex-nowrap items-stretch pl-2"
@@ -522,7 +500,7 @@ grows and the tabs pass beneath it. -->
         <button
           class="z-[2] flex w-[34px] flex-none items-center justify-center bg-shell text-muted hover:text-default"
           :class="[
-            workspaces.length === 0 && !status && 'mx-auto',
+            workspaces.length === 0 && 'mx-auto',
             workspaces.length > 0 && overflowing
               ? 'absolute inset-y-0 right-0'
               : 'ml-1 self-stretch',

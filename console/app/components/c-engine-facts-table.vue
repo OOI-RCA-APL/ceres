@@ -2,12 +2,10 @@
 import type { TableColumn } from '@nuxt/ui'
 
 import type { EngineSnapshot } from '@/api/engine-metrics'
-import { displayDuration, useTime, utc } from '@/time'
+import { utc } from '@/time'
 import { formatByteSize, formatNumber } from '@/utilities'
 
 const { snapshot } = defineProps<{ snapshot: EngineSnapshot | null }>()
-
-const time = useTime()
 
 type EngineFact = { name: string; value: string; error?: boolean }
 
@@ -24,10 +22,6 @@ const facts = $computed((): EngineFact[] => {
     {
       name: 'Started',
       value: started == null ? 'Starting' : `${started.format('YYYY-MM-DD HH:mm:ss')} UTC`,
-    },
-    {
-      name: 'Uptime',
-      value: started == null ? '' : displayDuration(time.now.diff(started) / 1000),
     },
   ]
   const backlog = snapshot.backlog
