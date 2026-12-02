@@ -1100,6 +1100,12 @@ function createWorkspaceContext(workspaceId: MaybeRef<string>) {
         return
       }
 
+      // `load` and the workspace watcher can both start a seeding for one fetch. Whichever lands
+      // second would put the loaded copy over any edit made after the first.
+      if (data != null) {
+        return
+      }
+
       data = edit?.data ?? deepClone(workspace?.data ?? null) ?? null
       dataId = data == null ? null : id
       draft.agree(data)
