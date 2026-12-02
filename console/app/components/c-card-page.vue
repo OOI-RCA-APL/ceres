@@ -1,34 +1,16 @@
 <script lang="ts" setup>
-import icons from '@/icons'
-import { useNavigation } from '@/navigation'
+import type { BreadcrumbItem } from '@nuxt/ui'
 
 defineProps<{
   title: string
+  trail?: BreadcrumbItem[]
 }>()
-
-const navigation = useNavigation()
 </script>
 
 <template>
-  <c-full-page :title>
-    <template #header-prepend>
-      <!-- Shown only when going back stays in the app. -->
-      <c-tooltip v-if="navigation.canGoBack" text="Back">
-        <c-button
-          aria-label="Back"
-          class="-mr-2 ml-2"
-          color="neutral"
-          :icon="icons.arrowLeft"
-          size="sm"
-          variant="ghost"
-          @click="navigation.back()"
-        />
-      </c-tooltip>
-    </template>
+  <c-full-page :title :trail>
     <template v-if="$slots['header-append'] != null" #header-append>
-      <div class="mr-2 ml-auto flex items-center gap-2">
-        <slot name="header-append" />
-      </div>
+      <slot name="header-append" />
     </template>
     <div class="flex flex-col items-center bg-page px-2 pt-6 pb-10">
       <div

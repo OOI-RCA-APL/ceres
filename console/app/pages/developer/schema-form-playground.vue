@@ -46,7 +46,7 @@ const textareaUi = { base: 'font-mono text-xs' }
 </script>
 
 <template>
-  <c-full-page title="Schema Form Playground">
+  <c-full-page title="Schema Form Playground" :trail="[{ label: 'Developer' }]">
     <div class="flex flex-col gap-3 p-3 lg:flex-row lg:items-start">
       <div :class="panelClass">
         <c-text class="block px-3 py-2" element="h2" variant="title3">Schema</c-text>

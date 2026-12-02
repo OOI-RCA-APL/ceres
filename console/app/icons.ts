@@ -117,7 +117,6 @@ const icons = {
   submit: 'i-mdi-check',
   switchLeft: 'i-mdi-transfer-left',
   switchRight: 'i-mdi-transfer-right',
-  systemMode: 'i-mdi-monitor',
   keyboardTab: 'i-mdi-keyboard-tab',
   tab: 'i-mdi-tab',
   table: 'i-mdi-table',

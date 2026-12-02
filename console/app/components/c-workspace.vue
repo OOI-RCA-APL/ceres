@@ -534,7 +534,7 @@ function promptRevert() {
     <div
       v-if="workspace.edited"
       :class="[
-        'fixed bottom-0 z-4 flex w-fit -translate-x-1/2 items-center gap-1 rounded-t-lg px-2.5',
+        'fixed bottom-(--console-footer-height) z-4 flex w-fit -translate-x-1/2 items-center gap-1 rounded-t-lg px-2.5',
         'py-1 shadow-[0_2px_10px] shadow-shadow backdrop-blur-[6px] transition-opacity',
         'duration-150 hover:opacity-100 focus-within:opacity-100 bg-overlay',
         workspace.isPrivate ? 'opacity-85' : 'border border-b-0 border-warning',

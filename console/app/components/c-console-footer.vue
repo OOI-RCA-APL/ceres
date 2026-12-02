@@ -1,4 +1,6 @@
 <script lang="ts" setup>
+import type { DropdownMenuItem } from '@nuxt/ui'
+
 import icons from '@/icons'
 import { type PreferredColorMode, usePreferences } from '@/preferences'
 import { useTime } from '@/time'
@@ -15,15 +17,20 @@ const localFormat = new Intl.DateTimeFormat(undefined, {
 
 const localTime = $computed(() => localFormat.format(time.now.toDate()))
 
-type ColorModeStep = { label: string; icon: string; next: PreferredColorMode }
+const colorModes: { label: string; value: PreferredColorMode }[] = [
+  { label: 'System', value: 'system' },
+  { label: 'Light', value: 'light' },
+  { label: 'Dark', value: 'dark' },
+]
 
-const colorModeSteps: Record<PreferredColorMode, ColorModeStep> = {
-  system: { label: 'System', icon: icons.systemMode, next: 'light' },
-  light: { label: 'Light', icon: icons.lightMode, next: 'dark' },
-  dark: { label: 'Dark', icon: icons.darkMode, next: 'system' },
-}
-
-const colorMode = $computed(() => colorModeSteps[preferences.colorMode])
+const colorModeItems = $computed((): DropdownMenuItem[] =>
+  colorModes.map(({ label, value }) => ({
+    label,
+    type: 'checkbox',
+    checked: preferences.colorMode === value,
+    onSelect: () => (preferences.colorMode = value),
+  })),
+)
 </script>
 
 <template>
@@ -32,15 +39,15 @@ const colorMode = $computed(() => colorModeSteps[preferences.colorMode])
   >
     <span class="hidden tabular-nums sm:inline">{{ localTime }}</span>
     <span class="tabular-nums">{{ time.now.format('H:mm') }} UTC</span>
-    <c-tooltip :text="`Color Mode: ${colorMode.label}`">
+    <c-dropdown-menu :content="{ side: 'top', align: 'end' }" :items="colorModeItems">
+      <!-- Shows the mode in effect, which under "System" is the operating system's. -->
       <button
-        :aria-label="`Color Mode: ${colorMode.label}`"
+        aria-label="Color Mode"
         class="hover:text-highlighted flex cursor-pointer items-center"
         type="button"
-        @click="preferences.colorMode = colorMode.next"
       >
-        <c-icon class="size-3.5" :name="colorMode.icon" />
+        <c-icon class="size-3.5" :name="preferences.isDark ? icons.darkMode : icons.lightMode" />
       </button>
-    </c-tooltip>
+    </c-dropdown-menu>
   </footer>
 </template>

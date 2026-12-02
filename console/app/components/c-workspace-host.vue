@@ -73,11 +73,10 @@ const tabs = useTabs()
 as a sheet over the canvas instead, which keeps the canvas mounted and scrolled where it was. */
 const canvasMinimum = 560
 
-// The host fills what the page header and the footer leave of the screen so the canvas and the
-// inspector each own their scroll, and neither moves when the other is scrolled. The extra pixel is
-// the rule under the page header.
+// The host fills what the application bar and the footer leave of the screen so the canvas and the
+// inspector each own their scroll, and neither moves when the other is scrolled.
 const height = `calc(
-  var(--console-viewport-height) - var(--spacing-row) - 1px - var(--console-footer-height)
+  var(--console-viewport-height) - var(--spacing-row) - var(--console-footer-height)
 )`
 
 const lastWorkspace = useLastWorkspace(() => placement)

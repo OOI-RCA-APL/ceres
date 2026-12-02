@@ -10,7 +10,7 @@ const selectItems = ['alpha', 'beta', 'gamma']
 </script>
 
 <template>
-  <c-full-page title="Base Components">
+  <c-full-page title="Base Components" :trail="[{ label: 'Developer' }]">
     <div class="flex flex-col gap-8 p-8">
       <section class="flex flex-col gap-3">
         <c-text element="h2" variant="title2">Buttons</c-text>

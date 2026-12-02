@@ -26,7 +26,7 @@ const typeRamp = Object.keys(variantClasses) as TextVariant[]
 </script>
 
 <template>
-  <c-full-page title="Theme">
+  <c-full-page title="Theme" :trail="[{ label: 'Developer' }]">
     <div class="flex flex-col gap-8 p-8">
       <section class="flex flex-col gap-3">
         <c-text element="h2" variant="title2">Semantic Colors</c-text>

@@ -58,7 +58,7 @@ const title = $computed(() =>
 </script>
 
 <template>
-  <c-card-page :title>
+  <c-card-page :title :trail="[{ label: 'Groups', to: '/groups' }]">
     <form @submit.prevent="form.submit()">
       <div class="flex flex-col gap-3 p-4">
         <c-form-field description="A unique name for this group." label="Name">

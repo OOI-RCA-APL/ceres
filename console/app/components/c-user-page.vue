@@ -96,6 +96,8 @@ const title = $computed(() => {
   return user == null ? 'Create User' : form.data.username.trim() || user.username
 })
 
+const trail = isAccountPage ? [] : [{ label: 'Users', to: '/users' }]
+
 const membershipsQuery =
   id != null
     ? useQuery({
@@ -189,7 +191,7 @@ async function logout() {
 </script>
 
 <template>
-  <c-card-page :title>
+  <c-card-page :title :trail>
     <template #header-append>
       <c-tooltip
         :text="

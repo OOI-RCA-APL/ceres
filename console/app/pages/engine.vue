@@ -105,15 +105,8 @@ function chartKind(series: (name: string) => boolean) {
 <template>
   <c-full-page title="Engine">
     <template #header-append>
-      <div class="flex-1" />
-      <c-statistics-span-select class="mr-2" />
-      <c-button
-        class="mr-2"
-        :icon="icons.configuration"
-        size="xs"
-        variant="ghost"
-        @click="dialogs.reload()"
-      >
+      <c-statistics-span-select />
+      <c-button :icon="icons.configuration" size="xs" variant="ghost" @click="dialogs.reload()">
         Reload Configuration
       </c-button>
     </template>

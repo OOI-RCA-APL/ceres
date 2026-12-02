@@ -46,6 +46,14 @@ const workspaces = useWorkspaces()
 
 const address = Address.parse(usePageParameter('address'))
 
+// Every component above this one links back up, the way the drawer's tree nests them.
+const ancestors = address.names.slice(0, -1).map((name, index, names) => ({
+  label: index === 0 ? `@${name}` : name,
+  to: `/components/@${names.slice(0, index + 1).join('.')}`,
+}))
+const trail = [{ label: 'Components', to: '/components' }, ...ancestors]
+const selfCrumb = address.depth === 1 ? address.toString() : (address.name ?? address.toString())
+
 const component = $computed(() => engine.components.get(address))
 
 const effectiveAccess = $computed<ComponentAccessLevel | null>(() =>
@@ -278,15 +286,13 @@ const insertDrag = $computed(() => hostRef?.workspace?.startInsertDrag)
 </script>
 
 <template>
-  <c-full-page fill :title="component?.address?.toString() ?? address.toString()">
-    <template #header-append>
-      <c-status-badge v-if="component" :address class="ml-2" :scale="0.65" />
-      <div class="flex-1" />
-      <c-tooltip
-        v-if="effectiveAccess != null"
-        :text="`You have permissions to ${effectiveAccess} this component.`"
-      >
-        <c-badge class="mr-2" color="primary" :icon="accessIcon" size="sm">
+  <c-full-page fill :title="selfCrumb" :trail>
+    <template v-if="component" #status>
+      <c-status-badge :address :scale="0.65" />
+    </template>
+    <template v-if="effectiveAccess != null" #header-append>
+      <c-tooltip :text="`You have permissions to ${effectiveAccess} this component.`">
+        <c-badge color="primary" :icon="accessIcon" size="sm">
           {{ upperFirst(effectiveAccess) }}
         </c-badge>
       </c-tooltip>

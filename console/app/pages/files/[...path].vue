@@ -92,7 +92,7 @@ async function preview(target: string[]) {
 
 <template>
   <c-full-page
-    class="h-[calc(var(--console-viewport-height)-var(--console-footer-height))]"
+    class="h-[calc(var(--console-viewport-height)-var(--spacing-row)-var(--console-footer-height))]"
     fill
     title="Files"
   >
