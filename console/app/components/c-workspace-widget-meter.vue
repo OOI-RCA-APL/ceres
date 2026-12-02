@@ -199,14 +199,15 @@ const fontSize = $computed(() => {
     ref="box"
     class="relative flex h-full min-h-full flex-1 items-center justify-center overflow-hidden"
   >
-    <!-- The text at a known size, out of sight, which the fitted size scales from. Size and weight
-    are inline, since the fit computes one and the weight setting picks the other. -->
+    <!-- The text at a known size, out of sight, which the fitted size scales from. Size, weight and
+    a line height of one are inline, since the variant's fixed line height would not scale with the
+    size and the fit would then measure width alone. -->
     <c-text
       ref="sample"
       aria-hidden="true"
       class="invisible absolute whitespace-pre"
       element="span"
-      :style="{ fontSize: `${sampleSize}px`, fontWeight: textWeight }"
+      :style="{ fontSize: `${sampleSize}px`, fontWeight: textWeight, lineHeight: 1 }"
       variant="value"
     >
       {{ display || ' ' }}
@@ -219,7 +220,7 @@ const fontSize = $computed(() => {
         isStale && 'opacity-40',
       ]"
       data-meter-value
-      :style="{ fontSize: `${fontSize}px`, fontWeight: textWeight }"
+      :style="{ fontSize: `${fontSize}px`, fontWeight: textWeight, lineHeight: 1 }"
       variant="value"
     >
       {{ display || ' ' }}
