@@ -22,7 +22,11 @@ const pageBar = usePageBar()
 const owner = Symbol('page')
 
 watchEffect(() => {
-  pageBar.show(owner, title == null ? trail : [...trail, { label: title }])
+  // A page drawn inside another, such as a workspace on a component's page, has no crumb of its
+  // own and leaves the trail to the page around it.
+  if (title != null) {
+    pageBar.show(owner, [...trail, { label: title }])
+  }
 })
 
 onBeforeUnmount(() => pageBar.clear(owner))

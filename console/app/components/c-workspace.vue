@@ -459,7 +459,7 @@ function promptRevert() {
 </script>
 
 <template>
-  <c-full-page no-header>
+  <c-full-page>
     <c-workspace-widget-lift
       v-if="drop.active && drop.lift != null"
       key="dragged-widget-lift"
