@@ -47,9 +47,10 @@ const states = $(
   ),
 )
 
-// The "All" variants and their counters only make sense once more than the subject itself is
-// affected.
-const hasDescendants = $computed(() => states.total > 1)
+// The "All" variants and their counters act on every component the badge covers. The aggregate
+// badge always covers the whole tree, even one component, since it has no subject of its own to
+// start or enable.
+const coversSeveral = $computed(() => address == null || states.total > 1)
 
 // An addressed badge reports its own component's state, the aggregate reports whether anything
 // it covers is running or enabled.
@@ -134,7 +135,7 @@ function startAll() {
 function stop() {
   return perform(
     () => engine.stop(address ?? selector),
-    hasDescendants ? `${componentCount(states.running)} stopped.` : `${subject} stopped.`,
+    coversSeveral ? `${componentCount(states.running)} stopped.` : `${subject} stopped.`,
     `Failed to stop ${subject}.`,
   )
 }
@@ -243,7 +244,7 @@ const rowClass = 'flex min-h-[26px] items-center gap-2 px-2.5 py-0.5'
               :name="status.running ? icons.start : icons.stop"
             />
             <span class="grow text-sm">{{ status.running ? 'Running' : 'Stopped' }}</span>
-            <c-badge v-if="hasDescendants" color="neutral" size="sm" variant="subtle">
+            <c-badge v-if="coversSeveral" color="neutral" size="sm" variant="subtle">
               {{ status.running ? states.running : states.stopped }}
             </c-badge>
             <c-icon v-if="canControl" class="size-4" :name="icons.menuRight" />
@@ -251,7 +252,7 @@ const rowClass = 'flex min-h-[26px] items-center gap-2 px-2.5 py-0.5'
           <template #content>
             <div class="min-w-32 py-1">
               <button
-                v-if="address != null && !hasDescendants && !status.running"
+                v-if="address != null && !coversSeveral && !status.running"
                 :class="[rowClass, 'hover:bg-hover w-full cursor-pointer']"
                 @click="start"
               >
@@ -259,7 +260,7 @@ const rowClass = 'flex min-h-[26px] items-center gap-2 px-2.5 py-0.5'
                 <span class="grow text-left text-sm">Start</span>
               </button>
               <button
-                v-if="hasDescendants && !states.allRunning"
+                v-if="coversSeveral && !states.allRunning"
                 :class="[rowClass, 'hover:bg-hover w-full cursor-pointer']"
                 @click="startAll"
               >
@@ -274,9 +275,9 @@ const rowClass = 'flex min-h-[26px] items-center gap-2 px-2.5 py-0.5'
               >
                 <c-icon class="size-3.5 text-error" :name="icons.stop" />
                 <span class="grow text-left text-sm">
-                  {{ hasDescendants ? 'Stop All' : 'Stop' }}
+                  {{ coversSeveral ? 'Stop All' : 'Stop' }}
                 </span>
-                <c-badge v-if="hasDescendants" color="neutral" size="sm" variant="subtle">
+                <c-badge v-if="coversSeveral" color="neutral" size="sm" variant="subtle">
                   {{ states.running }}
                 </c-badge>
               </button>
@@ -297,7 +298,7 @@ const rowClass = 'flex min-h-[26px] items-center gap-2 px-2.5 py-0.5'
               :name="status.enabled ? icons.enable : icons.disable"
             />
             <span class="grow text-sm">{{ status.enabled ? 'Enabled' : 'Disabled' }}</span>
-            <c-badge v-if="hasDescendants" color="neutral" size="sm" variant="subtle">
+            <c-badge v-if="coversSeveral" color="neutral" size="sm" variant="subtle">
               {{ status.enabled ? states.enabled : states.disabled }}
             </c-badge>
             <c-icon v-if="canControl" class="size-4" :name="icons.menuRight" />
@@ -313,7 +314,7 @@ const rowClass = 'flex min-h-[26px] items-center gap-2 px-2.5 py-0.5'
                 <span class="grow text-left text-sm">Enable</span>
               </button>
               <button
-                v-if="hasDescendants && !states.allEnabled"
+                v-if="coversSeveral && !states.allEnabled"
                 :class="[rowClass, 'hover:bg-hover w-full cursor-pointer']"
                 @click="enableAll"
               >
@@ -330,7 +331,7 @@ const rowClass = 'flex min-h-[26px] items-center gap-2 px-2.5 py-0.5'
                 <span class="grow text-left text-sm">Disable</span>
               </button>
               <button
-                v-if="hasDescendants && states.someEnabled"
+                v-if="coversSeveral && states.someEnabled"
                 :class="[rowClass, 'hover:bg-hover w-full cursor-pointer']"
                 @click="disableAll"
               >
