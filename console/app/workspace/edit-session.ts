@@ -34,6 +34,7 @@ import {
   collectLayouts,
   filledWidths,
   flexPlacement,
+  layoutsWithin,
   planIsCurrent,
   planWidgetsGroup,
   planWidgetsMove,
@@ -651,7 +652,11 @@ function createWorkspaceContext(workspaceId: MaybeRef<string>) {
       return null
     }
 
-    // A selection never spans layouts so the first layout that produces a plan held the widgets.
+    // Grouping builds one holder in one layout, so widgets from several layouts have none to share.
+    if (!canGroup(ids)) {
+      return null
+    }
+
     for (const layout of layoutRefs()) {
       const plan = planWidgetsGroup(layout.rows, ids, type, split, frameless)
       if (plan == null) {
@@ -699,11 +704,12 @@ function createWorkspaceContext(workspaceId: MaybeRef<string>) {
     }
   }
 
-  function moveWidgets(ids: string[], placement: WidgetPlacement) {
+  function moveWidgets(moved: string[], placement: WidgetPlacement) {
     if (data == null) {
       return
     }
 
+    const ids = outermost(moved)
     const refs = layoutRefs()
     const layouts = new Map(refs.map((layout) => [layout.id, layout.rows]))
     const widgets = widgetsIn(layouts)
@@ -774,10 +780,12 @@ function createWorkspaceContext(workspaceId: MaybeRef<string>) {
     }
   }
 
-  // The selected widgets, held as IDs so a layout rebuilt underneath them keeps the selection.
+  // The selected widgets, held as IDs so a layout rebuilt underneath them keeps the selection. They
+  // may come from several layouts, a holder together with what it holds included.
   let selection = $ref<string[]>([])
 
-  // The layout the selection was made in. A selection belongs to one layout at a time.
+  // The layout being worked in, where a paste lands and a range extends. The last widget chosen on
+  // its own sets it.
   let selectionLayout = $ref<string>(rootLayoutId)
 
   // The widget a range extends from, whichever one was last chosen on its own.
@@ -787,6 +795,36 @@ function createWorkspaceContext(workspaceId: MaybeRef<string>) {
     const rows = layoutMap().get(layoutId) ?? []
 
     return rows.flatMap((row) => row.widgets.map((widget) => widget.id))
+  }
+
+  /** The layout holding each widget, by widget ID, in layout order. */
+  function widgetLayouts(): Map<string, string> {
+    return new Map(
+      layoutRefs().flatMap((layout) =>
+        layout.rows.flatMap((row) => row.widgets.map((widget) => [widget.id, layout.id] as const)),
+      ),
+    )
+  }
+
+  /** `ids` without any widget another of them holds, since moving or copying the holder already
+  takes it along. */
+  function outermost(ids: string[]): string[] {
+    const layouts = widgetLayouts()
+    const widgets = widgetsIn(layoutMap())
+    const inside = layoutsWithin(
+      ids.map((id) => widgets.get(id)).filter((widget) => widget != null),
+    )
+
+    return ids.filter((id) => {
+      const layout = layouts.get(id)
+      return layout != null && !inside.has(layout)
+    })
+  }
+
+  /** Whether `ids` can be grouped: all in one layout, since a holder stands in one place. */
+  function canGroup(ids: string[]): boolean {
+    const layouts = widgetLayouts()
+    return new Set(ids.map((id) => layouts.get(id))).size === 1
   }
 
   function isSelected(id: string) {
@@ -809,18 +847,18 @@ function createWorkspaceContext(workspaceId: MaybeRef<string>) {
   }
 
   function selectWidget(id: string, mode: SelectMode = 'replace', layoutId: string = rootLayoutId) {
-    // Selecting in another layout drops the previous selection so there is nothing to extend
-    // from or toggle against.
-    if (layoutId !== selectionLayout) {
+    if (mode === 'toggle') {
+      selection = isSelected(id)
+        ? selection.filter((current) => current !== id)
+        : [...selection, id]
       selectionLayout = layoutId
-      selection = [id]
       selectionAnchor = id
       return
     }
 
-    const order = widgetOrder(layoutId)
-
-    if (mode === 'extend' && selectionAnchor != null) {
+    // A range runs through one layout's order, so extending into another starts over there.
+    if (mode === 'extend' && selectionAnchor != null && layoutId === selectionLayout) {
+      const order = widgetOrder(layoutId)
       const from = order.indexOf(selectionAnchor)
       const to = order.indexOf(id)
       if (from !== -1 && to !== -1) {
@@ -829,27 +867,34 @@ function createWorkspaceContext(workspaceId: MaybeRef<string>) {
       }
     }
 
-    if (mode === 'toggle') {
-      selection = isSelected(id)
-        ? selection.filter((current) => current !== id)
-        : [...selection, id]
-      selectionAnchor = id
-      return
-    }
-
+    selectionLayout = layoutId
     selection = [id]
     selectionAnchor = id
   }
 
-  /** The selection as text for the system clipboard, or null when nothing is selected. */
+  /** Select `ids` in place of the selection. */
+  function selectWidgets(ids: string[]) {
+    selection = [...new Set(ids)]
+
+    const last = selection[selection.length - 1]
+    if (last != null) {
+      selectionLayout = widgetLayouts().get(last) ?? selectionLayout
+    }
+
+    selectionAnchor = last ?? null
+  }
+  /** The selection as text for the system clipboard, or null when nothing is selected. Widgets
+  from several layouts come out as their rows in layout order. */
   function copySelection(): string | null {
-    const layout = findLayout(selectionLayout)
-    if (layout == null || selection.length === 0) {
+    if (selection.length === 0) {
       return null
     }
 
-    const rows = layout.rows
-      .map((row) => ({ ...row, widgets: row.widgets.filter((widget) => isSelected(widget.id)) }))
+    // A selected holder carries what it holds, which would otherwise be pasted twice.
+    const copied = new Set(outermost(selection))
+    const rows = layoutRefs()
+      .flatMap((layout) => layout.rows)
+      .map((row) => ({ ...row, widgets: row.widgets.filter((widget) => copied.has(widget.id)) }))
       .filter((row) => row.widgets.length > 0)
 
     return JSON.stringify({ ceres: 'widgets', rows } satisfies WidgetClipboard, null, 2)
@@ -930,7 +975,7 @@ function createWorkspaceContext(workspaceId: MaybeRef<string>) {
   // The selection follows what the layouts actually hold since deletion or undo can remove
   // selected widgets or the layout they were in.
   watchEffect(() => {
-    const present = new Set(widgetOrder(selectionLayout))
+    const present = widgetLayouts()
     const kept = selection.filter((id) => present.has(id))
     if (kept.length !== selection.length) {
       selection = kept
@@ -1157,13 +1202,19 @@ function createWorkspaceContext(workspaceId: MaybeRef<string>) {
     drag: null as Drag | null,
     selection: computed(() => selection),
     selectionLayout: computed(() => selectionLayout),
+    /** The selected widgets a drag carries: those no other selected widget holds, since a holder
+    carries what it holds along. */
     selectedWidgets: computed(() => {
-      const rows = layoutMap().get(selectionLayout) ?? []
+      const carried = new Set(outermost(selection))
 
-      return rows.flatMap((row) => row.widgets).filter((widget) => isSelected(widget.id))
+      return layoutRefs()
+        .flatMap((layout) => layout.rows.flatMap((row) => row.widgets))
+        .filter((widget) => carried.has(widget.id))
     }),
     isSelected,
+    canGroup,
     selectWidget,
+    selectWidgets,
     clearSelection,
     focusLayout,
     copySelection,

@@ -394,6 +394,14 @@ describe('planWidgetsMove', () => {
     })
   })
 
+  it('takes widgets out of every layout holding them', () => {
+    const holder = tabs('holder', [{ id: 'p1', layout: [row('r2', widget('b'), widget('c'))] }])
+    const layouts = layoutsOf([row('r1', holder, widget('a'))])
+    const plan = planWidgetsMove(layouts, ['a', 'b'], { layout: 'p1', row: 0, column: 1 })
+
+    expect(shapeOf(plan)).toEqual({ root: [['holder']], p1: [['c', 'a', 'b']] })
+  })
+
   it('joins a row it is dropped into', () => {
     const layouts = layoutsOf([row('r1', widget('a')), row('r2', widget('b'))])
     const plan = planWidgetsMove(layouts, ['a'], { layout: rootLayoutId, row: 0, column: 1 })

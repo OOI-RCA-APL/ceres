@@ -610,55 +610,54 @@ export function planWidgetsMove(
     return row.height === 'auto' ? 'auto' : Math.round(shown?.get(row.id) ?? row.height)
   }
 
-  // The layout the widgets came out of. A drag holds widgets from one layout at a time.
-  let sourceId: string | null = null
-  let source: WidgetRow[] | null = null
-  for (const [layoutId, rows] of layouts) {
-    if (rows.some((row) => row.widgets.some((widget) => held.has(widget.id)))) {
-      sourceId = layoutId
-      source = rows
-      break
-    }
-  }
-  if (sourceId == null || source == null) {
-    return null
-  }
-
   const widths: Record<string, number> = {}
 
   // What is in hand, grouped by source row in layout order. A group becomes a row again when the
   // drop opens rows rather than joining one.
   const groups: { row: WidgetRow; widgets: Widget[]; consumed: boolean }[] = []
 
-  // Take the widgets out first so the placement's indices read against the layout without them.
-  const rows = source.map((row) => {
-    const taken = row.widgets.filter((widget) => held.has(widget.id))
-    const remaining = row.widgets.filter((widget) => !held.has(widget.id))
+  // Every layout the widgets came out of, without them, keyed by layout ID. A selection may hold
+  // widgets from several layouts, such as buttons in two sections.
+  const sources = new Map<string, PlannedRow[]>()
+  for (const [layoutId, source] of layouts) {
+    if (!source.some((row) => row.widgets.some((widget) => held.has(widget.id)))) {
+      continue
+    }
 
-    if (taken.length > 0) {
-      groups.push({ row, widgets: taken, consumed: remaining.length === 0 })
+    // Take the widgets out first so the placement's indices read against the layout without them.
+    const rows = source.map((row) => {
+      const taken = row.widgets.filter((widget) => held.has(widget.id))
+      const remaining = row.widgets.filter((widget) => !held.has(widget.id))
 
-      const resolved = resolveWidths(remaining.map((widget) => widget.width))
-      for (const [index, widget] of remaining.entries()) {
-        widths[widget.id] = resolved[index] as number
+      if (taken.length > 0) {
+        groups.push({ row, widgets: taken, consumed: remaining.length === 0 })
+
+        const resolved = resolveWidths(remaining.map((widget) => widget.width))
+        for (const [index, widget] of remaining.entries()) {
+          widths[widget.id] = resolved[index] as number
+        }
       }
-    }
 
-    return {
-      id: row.id,
-      height: row.height,
-      collapsed: row.collapsed,
-      widgets: remaining.map((widget) => widget.id),
-    }
-  })
+      return {
+        id: row.id,
+        height: row.height,
+        collapsed: row.collapsed,
+        widgets: remaining.map((widget) => widget.id),
+      }
+    })
+
+    sources.set(
+      layoutId,
+      rows.filter((row) => row.widgets.length > 0),
+    )
+  }
 
   if (groups.length === 0) {
     return null
   }
 
-  const kept = rows.filter((row) => row.widgets.length > 0)
   if (placement == null) {
-    return { layouts: { [sourceId]: kept }, widths }
+    return { layouts: Object.fromEntries(sources), widths }
   }
 
   const carried = groups.flatMap((group) => group.widgets)
@@ -669,22 +668,21 @@ export function planWidgetsMove(
     return null
   }
 
-  // Arriving back in the source layout drops into the rows the widgets were just taken out of.
-  const intoSource = placement.layout === sourceId
-  const target = intoSource
-    ? kept
-    : (layouts.get(placement.layout)?.map((row) => ({
-        id: row.id,
-        height: row.height,
-        collapsed: row.collapsed,
-        widgets: row.widgets.map((widget) => widget.id),
-      })) ?? null)
+  // Arriving back in a source layout drops into the rows the widgets were just taken out of.
+  const target =
+    sources.get(placement.layout) ??
+    layouts.get(placement.layout)?.map((row) => ({
+      id: row.id,
+      height: row.height,
+      collapsed: row.collapsed,
+      widgets: row.widgets.map((widget) => widget.id),
+    })) ??
+    null
   if (target == null) {
     return null
   }
 
-  const planned = () =>
-    intoSource ? { [sourceId]: kept } : { [sourceId]: kept, [placement.layout]: target }
+  const planned = () => ({ ...Object.fromEntries(sources), [placement.layout]: target })
 
   const group = placement.group
   if (group != null) {

@@ -315,6 +315,7 @@ defineExpose({
         v-if="activeWorkspaceId != null"
         ref="canvasElement"
         class="min-h-0 flex-1 overflow-y-auto"
+        data-workspace-canvas
       >
         <c-workspace :id="activeWorkspaceId" ref="workspaceRef" @duplicated="openBeside" />
       </div>

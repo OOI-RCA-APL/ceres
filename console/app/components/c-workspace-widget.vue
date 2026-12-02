@@ -79,10 +79,7 @@ function onContentPress(event: MouseEvent) {
     return
   }
 
-  const widgets =
-    workspace.isSelected(widget.id) && workspace.selectionLayout === layoutId
-      ? [...workspace.selectedWidgets]
-      : [widget]
+  const widgets = workspace.isSelected(widget.id) ? [...workspace.selectedWidgets] : [widget]
   workspace.drag = { widget, widgets, layout: layoutId, quiet: true }
 }
 
@@ -128,9 +125,7 @@ const conversions = $computed(() =>
 // dragging does, and on this widget alone otherwise. Actions that only make sense for one
 // widget hide behind `actsOnMany` instead.
 const menuTargets = $computed(() =>
-  workspace.isSelected(widget.id) && workspace.selectionLayout === layoutId
-    ? [...workspace.selection]
-    : [widget.id],
+  workspace.isSelected(widget.id) ? [...workspace.selection] : [widget.id],
 )
 
 const actsOnMany = $computed(() => menuTargets.length > 1)
@@ -276,11 +271,13 @@ const menuItems = $computed<MenuItem[][]>(() => {
 
   // Grouping puts the widget, or everything picked out with it, onto the pages of a fresh tabs,
   // carousel, or section widget standing in its place. Which kind and how the pages are dealt are
-  // ironed out in the dialog. Ungrouping is the inverse, for a widget that holds pages.
+  // ironed out in the dialog. Ungrouping is the inverse, for a widget that holds pages. Widgets
+  // picked out across several layouts have no one place to stand a holder in.
   arranging.push({
     label: 'Group',
     icon: icons.groupWidgets,
     kbds: ['meta', 'G'],
+    disabled: !workspace.canGroup(menuTargets),
     onSelect: () => (isShowingGroupDialog = true),
   })
   if (conversions.length > 0) {
@@ -363,6 +360,7 @@ function onFrameHover(event: PointerEvent) {
     :class="workspace.isSelected(widget.id) && 'outline-primary outline-2'"
     data-widget-bare
     :data-widget-id="widget.id"
+    :data-widget-selected="workspace.isSelected(widget.id) || undefined"
   >
     <component
       :is="info.component as any"
@@ -391,6 +389,7 @@ function onFrameHover(event: PointerEvent) {
       ]"
       data-widget-frame
       :data-widget-id="widget.id"
+      :data-widget-selected="workspace.isSelected(widget.id) || undefined"
       :style="sizing === 'floor' ? { minHeight: `${info.options.initialHeight}px` } : undefined"
       @mousedown="onFramePress"
       @pointerleave="isFrameHovered = false"

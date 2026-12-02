@@ -20,6 +20,7 @@ import {
   type WorkspaceHeaderActions,
   type WorkspaceHeaderState,
 } from '@/workspace'
+import { useWidgetMarquee } from '@/workspace/marquee'
 import { cssPixels } from '@/zoom'
 
 const { id } = defineProps<{
@@ -92,15 +93,12 @@ function startInsertDrag(widgets: Widget[], drop: (placement: WidgetPlacement | 
 /** Select widgets a host just landed and scroll the first into view, which is the feedback
 for the insert. Looked up inside this workspace, since another one may be mounted beside it. */
 async function revealWidgets(ids: string[]) {
-  const [first, ...rest] = ids
+  const first = ids[0]
   if (first == null) {
     return
   }
 
-  workspace.selectWidget(first)
-  for (const widgetId of rest) {
-    workspace.selectWidget(widgetId, 'toggle')
-  }
+  workspace.selectWidgets(ids)
 
   await nextTick()
   contentElement
@@ -112,6 +110,31 @@ void workspace.load()
 
 let contentElement = $ref<HTMLElement | null>(null)
 
+// The box reaches from anywhere on the canvas around the workspace, empty space below the last row
+// included, where the workspace sits on one.
+const marquee = useWidgetMarquee(
+  () => contentElement?.closest<HTMLElement>('[data-workspace-canvas]') ?? contentElement,
+  {
+    enabled: () => workspace.canEdit && workspace.drag == null,
+    selection: () => workspace.selection,
+    select: (ids) => workspace.selectWidgets(ids),
+  },
+)
+
+// Measured in drawn pixels like the widgets it is tested against, drawn in CSS pixels.
+const marqueeStyle = $computed(() => {
+  const box = marquee.value
+  if (box == null) {
+    return undefined
+  }
+
+  return {
+    left: `${cssPixels(box.left)}px`,
+    top: `${cssPixels(box.top)}px`,
+    width: `${cssPixels(box.width)}px`,
+    height: `${cssPixels(box.height)}px`,
+  }
+})
 const layoutView = $ref<InstanceType<typeof CWorkspaceLayout> | null>(null)
 
 /** The box the widgets are laid out in, which a drag is measured against. */
@@ -258,13 +281,14 @@ useEventListener(window, 'keydown', (event: KeyboardEvent) => {
       workspace.redo()
     } else if (pressed === 'g' && workspace.selection.length > 0) {
       // Group and ungroup on the shortcuts design tools taught, acting on what is picked out.
-      // Ungrouping quietly does nothing when the one picked-out widget holds no pages.
+      // Ungrouping quietly does nothing when the one picked-out widget holds no pages, and
+      // grouping when the picked-out widgets lie in several layouts.
       event.preventDefault()
       if (event.shiftKey) {
         if (workspace.selection.length === 1 && workspace.selection[0] != null) {
           workspace.ungroupWidget(workspace.selection[0])
         }
-      } else {
+      } else if (workspace.canGroup([...workspace.selection])) {
         groupDialogIds = [...workspace.selection]
       }
     }
@@ -486,6 +510,12 @@ function promptRevert() {
         />
       </div>
     </div>
+    <div
+      v-if="marquee != null"
+      class="border-primary bg-primary/10 pointer-events-none fixed z-[5000] rounded-md border"
+      data-marquee
+      :style="marqueeStyle"
+    />
     <div
       :key="key"
       ref="contentElement"
