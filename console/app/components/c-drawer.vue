@@ -155,12 +155,12 @@ const rowClass = 'hover:bg-hover flex w-full cursor-pointer items-center gap-3 p
     last px, so its grip centers there. -->
     <c-resize-handle
       v-model="drawer.width"
-      class="absolute top-0 z-10"
+      class="absolute inset-y-0 z-10"
       direction="horizontal"
+      label="Drawer Width"
       :max="600"
       :min="250"
       :style="{ left: `${drawer.width - 1}px` }"
-      visibility="hidden"
     />
     <div class="grow overflow-y-auto">
       <!-- A workspace row dropped here is made global, the same as one dropped on a component

@@ -374,7 +374,6 @@ defineExpose({
         leading
         :max="720"
         :min="300"
-        visibility="hidden"
       />
       <div class="flex h-8 flex-none items-center pl-3 pr-1">
         <c-text class="grow" variant="th">Details</c-text>

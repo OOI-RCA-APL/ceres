@@ -394,13 +394,10 @@ function onFrameHover(event: PointerEvent) {
         // Outside the card's own border rather than in place of it, so picking a widget out does
         // not nudge everything inside it by a pixel.
         'outline-offset-[-1px]',
-        // Only the hover outline fades, since a selection should show the moment it lands.
+        // Hover and selection both show at once, a fade reading as lag under the pointer.
         workspace.isSelected(widget.id)
           ? 'outline-primary outline-2'
-          : [
-              'outline-1 transition-[outline-color] duration-150',
-              isFrameHovered ? 'outline-accented' : 'outline-transparent',
-            ],
+          : ['outline-1', isFrameHovered ? 'outline-primary/35' : 'outline-transparent'],
       ]"
       data-widget-frame
       :data-widget-id="widget.id"

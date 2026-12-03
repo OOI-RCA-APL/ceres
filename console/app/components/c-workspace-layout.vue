@@ -270,6 +270,9 @@ outer reach is half the gap, so the grips of two widgets facing each other meet 
 const edgeReachInside = 5
 const edgeReachOutside = 4
 
+/** A card's corner radius, `rounded-lg`, which an edge's line stops short of. */
+const cardCornerRadius = 8
+
 /** Size the widget at `column` from its leading edge. The widget before it gives or takes the
 difference and the rest of the row stays put, as the edge between them is all that moves. */
 function setWidgetWidthFromStart(row: WidgetRow, column: number, pixels: number) {
@@ -435,25 +438,6 @@ defineExpose({ element: $$(element) })
         :data-row="row.id"
         :style="{ height: rowHeightStyle(row) }"
       >
-        <!-- On the bottom edge of the row's widgets, reaching halfway into the gap below, so the
-        edge under the pointer is the one that moves. -->
-        <c-resize-handle
-          v-if="!drop.active && !row.collapsed"
-          class="absolute bottom-0 left-0 z-[1]"
-          direction="vertical"
-          label="Row Height"
-          marker="line"
-          :measure="() => measureRow(row)"
-          :min="Math.max(...row.widgets.map(widgetMinHeight))"
-          :model-value="row.height === 'auto' ? null : row.height"
-          :reach="[edgeReachInside, edgeReachOutside]"
-          :readout="false"
-          :step="5"
-          visibility="hidden"
-          @reset="row.height = 'auto'"
-          @update:dragging="(dragging: boolean) => onRowDragging(row, dragging)"
-          @update:model-value="(value: number) => setRowHeight(row, i, value)"
-        />
         <!-- A row is sized in pixels so its readout shows pixels where a widget's shows its
         share. -->
         <div v-if="resizingRow === row" :class="[$style.share, 'flex items-center justify-center']">
@@ -489,37 +473,56 @@ defineExpose({ element: $$(element) })
             data-widget
             :style="getWidgetWidthStyle(widget, j === row.widgets.length - 1)"
           >
-            <!-- Each widget's own side edges size it, its neighbor across the gap giving or
-            taking the difference. The grips sit on the card edges, inside the cell's padding. -->
+            <!-- Each widget's own edges size it. Its bottom edge sets its row's height, and its
+            side edges trade width with the neighbor across the gap. The grips sit on the card's
+            edges inside the cell's padding, their lines stopping short of the rounded corners. -->
+            <c-resize-handle
+              v-if="!drop.active && !row.collapsed"
+              class="absolute bottom-0 z-[1]"
+              :class="[
+                j > 0 ? 'left-1' : 'left-0',
+                j < row.widgets.length - 1 ? 'right-1' : 'right-0',
+              ]"
+              direction="vertical"
+              :inset="cardCornerRadius"
+              label="Row Height"
+              :measure="() => measureRow(row)"
+              :min="Math.max(...row.widgets.map(widgetMinHeight))"
+              :model-value="row.height === 'auto' ? null : row.height"
+              :reach="[edgeReachInside, edgeReachOutside]"
+              :readout="false"
+              :step="5"
+              @reset="row.height = 'auto'"
+              @update:dragging="(dragging: boolean) => onRowDragging(row, dragging)"
+              @update:model-value="(value: number) => setRowHeight(row, i, value)"
+            />
             <c-resize-handle
               v-if="hasWidth && !drop.active && j > 0"
-              class="absolute top-0 left-1 z-[1]"
+              class="absolute inset-y-0 left-1 z-[1]"
               direction="horizontal"
+              :inset="cardCornerRadius"
               label="Widget Width"
               leading
-              marker="line"
               :measure="() => (widget.width / widgetWidthSubdivisions) * (layoutWidth ?? 0)"
               :min="minimumWidgetWidth"
               :model-value="null"
               :reach="[edgeReachOutside, edgeReachInside]"
               :readout="false"
-              visibility="hidden"
               @update:dragging="(dragging: boolean) => onWidthDragging(widget, dragging)"
               @update:model-value="(pixels: number) => setWidgetWidthFromStart(row, j, pixels)"
             />
             <c-resize-handle
               v-if="hasWidth && !drop.active && j < row.widgets.length - 1"
-              class="absolute top-0 right-1 z-[1]"
+              class="absolute inset-y-0 right-1 z-[1]"
               direction="horizontal"
+              :inset="cardCornerRadius"
               label="Widget Width"
-              marker="line"
               :measure="() => (widget.width / widgetWidthSubdivisions) * (layoutWidth ?? 0)"
               :min="minimumWidgetWidth"
               :model-value="null"
               :reach="[edgeReachInside, edgeReachOutside]"
               :readout="false"
               :step="1 / widgetWidthSubdivisions"
-              visibility="hidden"
               @update:dragging="(dragging: boolean) => onWidthDragging(widget, dragging)"
               @update:model-value="(pixels: number) => setWidgetWidth(row, widget, j, pixels)"
             />

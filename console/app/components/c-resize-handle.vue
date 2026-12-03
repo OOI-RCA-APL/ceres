@@ -11,12 +11,11 @@ const {
   min = 0,
   max,
   step,
-  visibility = 'always',
   readout = true,
   label,
   leading = false,
   reach = [3, 4],
-  marker = 'band',
+  inset = 0,
 } = defineProps<{
   direction: 'vertical' | 'horizontal'
 
@@ -29,7 +28,6 @@ const {
 
   min?: number
   max?: number
-  visibility?: 'hidden' | 'hover' | 'always'
   step?: number
 
   /** Whether to trail the size in pixels beside the cursor.
@@ -50,8 +48,9 @@ const {
   grip, left and right for a horizontal one. */
   reach?: [number, number]
 
-  /** What hovering shows: a band across the whole grip, or a line on the edge being sized. */
-  marker?: 'band' | 'line'
+  /** How far the line stops short of each end, in pixels, such as the corner radius of a card
+  whose edge it marks. */
+  inset?: number
 }>()
 
 const emit = defineEmits<{
@@ -158,15 +157,10 @@ onUnmounted(() => {
 })
 </script>
 
+<!-- The caller sets the grip's length along the edge, with `inset-x-0` or `inset-y-0` or a size,
+since only it knows how far the edge runs. -->
 <template>
-  <div
-    class="bg-handle"
-    :class="[
-      isVertical ? 'h-px w-full' : 'h-full w-px',
-      visibility === 'hidden' && 'bg-transparent!',
-      visibility === 'hover' && 'not-hover:bg-transparent!',
-    ]"
-  >
+  <div :class="isVertical ? 'h-px' : 'w-px'">
     <div class="relative h-full w-full">
       <div
         :aria-label="label"
@@ -174,10 +168,6 @@ onUnmounted(() => {
         :class="[
           'group/grip absolute z-10',
           isVertical ? 'w-full cursor-row-resize' : 'h-full cursor-col-resize',
-          marker === 'band' && [
-            'rounded bg-[grey] opacity-0 transition-opacity duration-250 hover:opacity-25',
-            drag != null && 'opacity-35!',
-          ],
         ]"
         role="separator"
         :style="
@@ -188,18 +178,21 @@ onUnmounted(() => {
         @dblclick="emit('reset')"
         @pointerdown="onPointerDown"
       >
-        <!-- Drawn over the line itself, so it marks the edge being sized rather than tinting the
+        <!-- Drawn over the edge itself, so it marks the edge being sized rather than tinting the
         whole reach of the grip. -->
         <div
-          v-if="marker === 'line'"
           :class="[
-            'absolute rounded-full transition-opacity duration-150',
-            isVertical ? 'inset-x-0 h-0.5' : 'inset-y-0 w-0.5',
+            'absolute rounded-full',
+            isVertical ? 'h-0.5' : 'w-0.5',
             drag != null
               ? 'bg-primary opacity-100'
               : 'bg-primary opacity-0 group-hover/grip:opacity-60',
           ]"
-          :style="isVertical ? { top: `${reach[0] - 0.5}px` } : { left: `${reach[0] - 0.5}px` }"
+          :style="
+            isVertical
+              ? { top: `${reach[0] - 0.5}px`, left: `${inset}px`, right: `${inset}px` }
+              : { left: `${reach[0] - 0.5}px`, top: `${inset}px`, bottom: `${inset}px` }
+          "
         />
       </div>
     </div>

@@ -1272,12 +1272,12 @@ function onListContext(event: MouseEvent) {
         <c-resize-handle
           v-if="rootWidth > 0"
           v-model="listingWidth"
-          class="absolute top-0 z-10"
+          class="absolute inset-y-0 z-10"
           direction="horizontal"
+          label="Listing Width"
           :max="rootWidth - PREVIEW_MIN_WIDTH"
           :min="LISTING_MIN_WIDTH"
           :style="{ left: `${listingWidth + 6}px` }"
-          visibility="hover"
         />
         <div
           class="border-default ml-3 flex min-h-0 min-w-0 flex-1 flex-col overflow-auto rounded-md border p-3"
