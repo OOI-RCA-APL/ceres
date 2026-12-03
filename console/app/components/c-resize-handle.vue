@@ -11,7 +11,7 @@ const {
   min = 0,
   max,
   step,
-  readout = true,
+  readout = false,
   label,
   leading = false,
   reach = [3, 4],
@@ -30,11 +30,8 @@ const {
   max?: number
   step?: number
 
-  /** Whether to trail the size in pixels beside the cursor.
-
-  Turned off where what is being sized is better said some other way than in pixels, and the caller
-  says it itself while `dragging` is true.
-  */
+  /** Whether to trail the size in pixels beside the cursor, snapped to `step`. Off by default,
+  since most sizes read well enough from the thing being sized. */
   readout?: boolean
 
   /** What the grip sizes, for a screen reader. */
@@ -54,11 +51,13 @@ const {
 }>()
 
 const emit = defineEmits<{
+  /** The size under the pointer, unrounded, so what is sized follows the pointer exactly. */
   (emit: 'update:modelValue', modelValue: number): void
   /** Whether a size is being dragged out right now, for a caller that draws its own readout. */
   (emit: 'update:dragging', dragging: boolean): void
-  /** A double click, asking to return to sizing from the contents. */
-  (emit: 'reset'): void
+  /** `settle`: the pointer rested or let go, so the caller snaps the size to its `step` now.
+  `reset`: a double click, asking to return to sizing from the contents. */
+  (emit: 'settle' | 'reset'): void
 }>()
 
 type Vector = { x: number; y: number }
@@ -68,10 +67,10 @@ type Drag = {
   end: Vector
 }
 
-function clamp(size: number) {
-  if (step != null) {
-    size = roundTo(size, step)
-  }
+/** How long the pointer rests before the size snaps to its step. */
+const settleDelay = 150
+
+function bounded(size: number) {
   if (size < min) {
     return min
   }
@@ -82,16 +81,28 @@ function clamp(size: number) {
   return size
 }
 
+function clamp(size: number) {
+  return bounded(step == null ? size : roundTo(size, step))
+}
+
 const isVertical = $computed(() => direction == 'vertical')
 const axis = isVertical ? 'y' : 'x'
 
 function sizeAt(current: Drag): number {
   // Pointer travel is in drawn pixels and the size it sets in CSS ones.
   const moved = cssPixels(current.end[axis] - current.start[axis])
-  return clamp(current.startModelValue + (leading ? -moved : moved))
+  return bounded(current.startModelValue + (leading ? -moved : moved))
 }
 
 let drag = $ref<Drag | null>(null)
+let settleTimer: ReturnType<typeof setTimeout> | null = null
+
+function stopSettleTimer() {
+  if (settleTimer != null) {
+    clearTimeout(settleTimer)
+    settleTimer = null
+  }
+}
 
 // Where the readout sits while a size is being dragged out. Kept in viewport terms, since it is
 // drawn against the window rather than in the layout the handle belongs to.
@@ -121,6 +132,12 @@ function onPointerMove(event: PointerEvent) {
   drag.end.y = Math.max(event.pageY, 0)
   pointer = { x: event.clientX, y: event.clientY }
   emit('update:modelValue', sizeAt(drag))
+
+  stopSettleTimer()
+  settleTimer = setTimeout(() => {
+    settleTimer = null
+    emit('settle')
+  }, settleDelay)
 }
 
 function onPointerUp(event: PointerEvent) {
@@ -131,11 +148,13 @@ function onPointerUp(event: PointerEvent) {
   event.preventDefault()
   drag.end.x = Math.max(event.pageX, 0)
   drag.end.y = Math.max(event.pageY, 0)
+  stopSettleTimer()
 
   // A click without movement sizes nothing, so a row sized to its contents stays so and a
   // double click can reset it.
   if (drag.end[axis] !== drag.start[axis]) {
     emit('update:modelValue', sizeAt(drag))
+    emit('settle')
   }
 
   drag = null
@@ -152,6 +171,7 @@ onMounted(() => {
 })
 
 onUnmounted(() => {
+  stopSettleTimer()
   window.removeEventListener('pointerup', onPointerUp)
   window.removeEventListener('pointermove', onPointerMove)
 })
@@ -208,7 +228,7 @@ since only it knows how far the edge runs. -->
         ]"
         :style="{ left: `${cssPixels(pointer.x)}px`, top: `${cssPixels(pointer.y)}px` }"
       >
-        {{ Math.round(modelValue) }}px
+        {{ Math.round(clamp(modelValue)) }}px
       </div>
     </teleport>
   </div>

@@ -77,6 +77,31 @@ test.describe('workspace rows', () => {
     await expect.poll(() => heightOf(row)).toBeCloseTo(fitted, 0)
   })
 
+  test('a row edge follows the pointer, then snaps when the pointer rests', async ({
+    engine,
+    page,
+  }) => {
+    const row = await proceduresRow(page, engine)
+    await rowEdge(row).scrollIntoViewIfNeeded()
+    const fitted = await heightOf(row)
+    const box = (await rowEdge(row).boundingBox())!
+
+    const x = box.x + box.width / 2
+    const y = box.y + box.height / 2
+    await page.mouse.move(x, y)
+    await page.mouse.down()
+    await page.mouse.move(x, y + 53, { steps: 5 })
+
+    // The resting pointer snaps the row to a whole step of 5 px, eased in over the settle time.
+    await expect.poll(() => heightOf(row)).toBeCloseTo(Math.round((fitted + 53) / 5) * 5, 0)
+    await page.mouse.move(x, y + 61)
+    await expect(async () => {
+      expect(await heightOf(row)).toBeCloseTo(fitted + 61, 0)
+    }).toPass({ timeout: 100, intervals: [0] })
+    await page.mouse.up()
+    await expect.poll(() => heightOf(row)).toBeCloseTo(Math.round((fitted + 61) / 5) * 5, 0)
+  })
+
   test("a widget's bottom edge sizes its row from just inside the widget", async ({
     engine,
     page,

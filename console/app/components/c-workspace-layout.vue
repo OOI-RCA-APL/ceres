@@ -137,6 +137,37 @@ let rowStart = 0
 let widthCompanions: { row: WidgetRow; widget: Widget; index: number; start: number }[] = []
 let widthStart = 0
 
+/** Sizes drawn under the pointer while an edge moves, unsnapped so the resize follows the hand.
+The model holds the snapped sizes, and the drawn ones ease onto them when the pointer rests or
+lets go. */
+let pointerWidths = $ref<Record<string, number> | null>(null)
+let pointerRowHeight = $ref<{ id: string; height: number } | null>(null)
+
+/** The row easing onto its snapped sizes, the length of `--settle`. */
+let snappingRow = $ref<string | null>(null)
+const snapDuration = 240
+let snapTimer: ReturnType<typeof setTimeout> | null = null
+
+function snap(row: WidgetRow) {
+  pointerWidths = null
+  pointerRowHeight = null
+  snappingRow = row.id
+  if (snapTimer != null) {
+    clearTimeout(snapTimer)
+  }
+
+  snapTimer = setTimeout(() => {
+    snapTimer = null
+    snappingRow = null
+  }, snapDuration)
+}
+
+onUnmounted(() => {
+  if (snapTimer != null) {
+    clearTimeout(snapTimer)
+  }
+})
+
 /** The height `row` stands at on screen, wherever in the workspace it is. */
 function renderedRowHeight(row: WidgetRow) {
   return document.querySelector<HTMLElement>(`[data-row="${row.id}"]`)?.offsetHeight ?? 0
@@ -205,7 +236,7 @@ function isHeld(widget: Widget) {
 // Expressed as a share of the row rather than pixels. Pixel widths overflow the row whenever the
 // box changes size, as a carousel slide does when it gains a scrollbar.
 function getWidgetWidthStyle(widget: Widget, isLast: boolean) {
-  const units = drop.plan?.widths[widget.id] ?? widget.width
+  const units = drop.plan?.widths[widget.id] ?? pointerWidths?.[widget.id] ?? widget.width
   const width = `${((units / widgetWidthSubdivisions) * 100).toFixed(4)}%`
 
   // The last widget has no ceiling so it absorbs the rounding remainder. It keeps a floor so a
@@ -219,18 +250,28 @@ A filling row's own height is not what renders so moving the box is what makes t
 A row sized to its contents starts the drag from where it stands, so its first step moves nothing.
 */
 function setRowHeight(row: WidgetRow, index: number, height: number) {
-  const change = row.height === 'auto' ? 0 : height - row.height
-  row.height = height
+  pointerRowHeight = { id: row.id, height }
+  snappingRow = null
+  const least = Math.max(...row.widgets.map(widgetMinHeight))
+  const snapped = Math.max(least, roundTo(height, rowHeightStep))
+  const change = row.height === 'auto' ? 0 : snapped - row.height
+  row.height = snapped
 
   if (host != null && host.height !== 'auto' && isFilling(row, index)) {
     host.height = Math.max(shortestHost, host.height + change)
   }
 
   for (const companion of rowCompanions) {
-    const least = Math.max(...companion.row.widgets.map(widgetMinHeight))
-    companion.row.height = Math.max(least, roundTo(companion.start + height - rowStart, 5))
+    const companionLeast = Math.max(...companion.row.widgets.map(widgetMinHeight))
+    companion.row.height = Math.max(
+      companionLeast,
+      roundTo(companion.start + snapped - rowStart, rowHeightStep),
+    )
   }
 }
+
+/** The increment a row's height snaps to. */
+const rowHeightStep = 5
 
 /** The height `row` stands at on screen. */
 function measureRow(row: WidgetRow) {
@@ -245,7 +286,7 @@ function rowHeightStyle(row: WidgetRow) {
   }
 
   if (row.height !== 'auto') {
-    return `${row.height}px`
+    return `${pointerRowHeight?.id === row.id ? pointerRowHeight.height : row.height}px`
   }
 
   const shown = drop.active ? drop.shownHeight(row.id) : null
@@ -257,9 +298,25 @@ function setWidgetWidth(row: WidgetRow, widget: Widget, column: number, pixels: 
     return
   }
 
-  widget.width = Math.round((pixels / layoutWidth) * widgetWidthSubdivisions)
+  const units = (pixels / layoutWidth) * widgetWidthSubdivisions
+  widget.width = Math.round(units)
   resolveWidgetWidths(row.widgets, column, 'after')
   resizeWidthCompanions(widget)
+
+  // The next widget gives or takes the part of a unit the snap left out. The last one needs no
+  // help, as it grows into whatever room is left.
+  const next = row.widgets[column + 1]
+  const drawn = Object.fromEntries(row.widgets.map((other) => [other.id, other.width]))
+  if (next != null && column + 1 < row.widgets.length - 1) {
+    const surplus = Math.min(units - widget.width, next.width - 1)
+    drawn[widget.id] = widget.width + surplus
+    drawn[next.id] = next.width - surplus
+  } else {
+    drawn[widget.id] = units
+  }
+
+  pointerWidths = drawn
+  snappingRow = null
 }
 
 /** The narrowest a widget is sized to by its edges, in pixels. */
@@ -284,11 +341,16 @@ function setWidgetWidthFromStart(row: WidgetRow, column: number, pixels: number)
 
   const pair = widget.width + before.width
   const least = Math.ceil((minimumWidgetWidth / layoutWidth) * widgetWidthSubdivisions)
-  const width = Math.round((pixels / layoutWidth) * widgetWidthSubdivisions)
+  const units = Math.min(
+    Math.max((pixels / layoutWidth) * widgetWidthSubdivisions, least),
+    pair - least,
+  )
 
-  widget.width = Math.min(Math.max(width, least), pair - least)
+  widget.width = Math.round(units)
   before.width = pair - widget.width
   resizeWidthCompanions(widget)
+  pointerWidths = { [widget.id]: units, [before.id]: pair - units }
+  snappingRow = null
 }
 
 /** Below this a carousel or a tab strip has no room left for the thing it is made of. */
@@ -434,7 +496,10 @@ defineExpose({ element: $$(element) })
         v-for="(row, i) in rows"
         :key="row.id"
         class="relative w-full"
-        :class="isFilling(row, i) && $style.rowFilling"
+        :class="[
+          isFilling(row, i) && $style.rowFilling,
+          snappingRow === row.id && $style.rowSnapping,
+        ]"
         :data-row="row.id"
         :style="{ height: rowHeightStyle(row) }"
       >
@@ -461,7 +526,7 @@ defineExpose({ element: $$(element) })
             class="relative"
             :class="[
               j < row.widgets.length - 1 ? 'shrink' : 'grow',
-              drop.active && $style.widgetResizing,
+              drop.active || snappingRow === row.id ? $style.widgetResizing : undefined,
               row.widgets.length === 1
                 ? ''
                 : j === 0
@@ -490,9 +555,8 @@ defineExpose({ element: $$(element) })
               :min="Math.max(...row.widgets.map(widgetMinHeight))"
               :model-value="row.height === 'auto' ? null : row.height"
               :reach="[edgeReachInside, edgeReachOutside]"
-              :readout="false"
-              :step="5"
               @reset="row.height = 'auto'"
+              @settle="snap(row)"
               @update:dragging="(dragging: boolean) => onRowDragging(row, dragging)"
               @update:model-value="(value: number) => setRowHeight(row, i, value)"
             />
@@ -507,7 +571,7 @@ defineExpose({ element: $$(element) })
               :min="minimumWidgetWidth"
               :model-value="null"
               :reach="[edgeReachOutside, edgeReachInside]"
-              :readout="false"
+              @settle="snap(row)"
               @update:dragging="(dragging: boolean) => onWidthDragging(widget, dragging)"
               @update:model-value="(pixels: number) => setWidgetWidthFromStart(row, j, pixels)"
             />
@@ -521,8 +585,7 @@ defineExpose({ element: $$(element) })
               :min="minimumWidgetWidth"
               :model-value="null"
               :reach="[edgeReachInside, edgeReachOutside]"
-              :readout="false"
-              :step="1 / widgetWidthSubdivisions"
+              @settle="snap(row)"
               @update:dragging="(dragging: boolean) => onWidthDragging(widget, dragging)"
               @update:model-value="(pixels: number) => setWidgetWidth(row, widget, j, pixels)"
             />
@@ -700,11 +763,15 @@ its contents would open from its content width rather than from nothing. */
   opacity: 0;
 }
 
-/* Only while a widget is in hand. A width that eases would fight the resize handle, which sets it
-again on every pixel the pointer travels. */
+/* While a widget is in hand, or while sizes drawn under the pointer ease onto their snapped
+values. Elsewhere a width that eases would lag the pointer moving an edge. */
 .widgetResizing {
   transition:
     min-width var(--settle) var(--ease-out),
     max-width var(--settle) var(--ease-out);
+}
+
+.rowSnapping {
+  transition: height var(--settle) var(--ease-out);
 }
 </style>
