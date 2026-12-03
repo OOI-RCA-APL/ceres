@@ -33,6 +33,18 @@ test.describe('the widget composer', () => {
     await expect(hold).toHaveCount(before + 1)
   })
 
+  test('chooses no component for a global workspace', async ({ engine, page }) => {
+    await engine.ceres('workspaces', 'create', '--name', 'Wall', '--scope', '~')
+    await login(page, await engine.createUser('composer', { admin: true }))
+    await page.goto('/')
+    await page.getByRole('main').getByText('Wall', { exact: true }).click()
+
+    await page.getByRole('button', { name: 'Add Widget' }).first().click()
+    await expect(composer(page).getByRole('button', { name: 'Component' })).toHaveText(
+      'Choose a Component',
+    )
+  })
+
   test('offers a layout of buttons only the kinds it can hold', async ({ engine, page }) => {
     await openDevice(page, engine)
     const bar = page.locator('[data-widget-id]').filter({ hasText: 'Controls' })

@@ -1,4 +1,6 @@
 <script lang="ts" setup>
+import { watch } from 'vue'
+
 import { useAccess } from '@/api/access'
 import { Address } from '@/api/address'
 import type { ActionInfo } from '@/api/components'
@@ -29,19 +31,23 @@ let source = $ref<ComposerSource>('data')
 const arrange = $computed(() => workspace.compositionArrange ?? 'rows')
 const kinds = $computed(() => addableWidgetInfos(arrange))
 
-// A workspace on a component starts on that component's data, and one on the engine root on the
-// first component, since the root itself declares nothing.
+// A workspace on a component starts on that component's data. A global one starts with no component
+// chosen, since none of them is the workspace's own.
 const scopeAddress = $computed(() => {
   const scope = workspace.scope
-  if (scope != null && !scope.isEngine) {
-    return scope.toString()
-  }
-
-  return engine.components.topLevel[0]?.address.toString() ?? null
+  return scope != null && !scope.isEngine ? scope.toString() : null
 })
 
 let chosenAddress = $ref<string | null>(null)
 const address = $computed(() => chosenAddress ?? scopeAddress)
+
+// Each opening starts from the workspace's own component, not the one chosen last time.
+watch(
+  () => workspace.composition,
+  () => {
+    chosenAddress = null
+  },
+)
 const addresses = $computed(() =>
   engine.components.all.map((component) => component.address.toString()),
 )
@@ -125,11 +131,15 @@ function addKind(type: WidgetType) {
             class="w-full font-mono"
             :items="addresses"
             :model-value="address ?? undefined"
+            placeholder="Choose a Component"
             :search-input="{ placeholder: 'Filter...' }"
             size="sm"
             @update:model-value="(value: string) => (chosenAddress = value)"
           />
-          <c-text v-if="component == null" variant="description">
+          <c-text v-if="address == null" variant="description">
+            Choose the component whose data to build from.
+          </c-text>
+          <c-text v-else-if="component == null" variant="description">
             No component to build from.
           </c-text>
           <!-- The same lists the component's details show, so a source turns into the same
