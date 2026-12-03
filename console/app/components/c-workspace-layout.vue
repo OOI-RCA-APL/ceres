@@ -412,19 +412,28 @@ defineExpose({ element: $$(element) })
         />
       </c-tooltip>
     </div>
-    <!-- Marks where the widget lands. Drawn only until the target has been held briefly so a
-    pointer crossing the workspace does not rearrange everything it passes. -->
-    <div
-      v-if="drop.marker != null && drop.marker.layout === layoutId"
-      :class="$style.dropMarker"
-      data-drop-marker
-      :style="{
-        left: `${drop.marker.left}px`,
-        top: `${drop.marker.top}px`,
-        width: `${drop.marker.width}px`,
-        height: `${drop.marker.height}px`,
-      }"
-    />
+    <!-- Marks where the widget lands, faint while the target is held so it reads as a proposal.
+    Drawn only until the target has been held briefly so a pointer crossing the workspace does not
+    rearrange everything it passes. Keyed on its place so each new target fades in afresh, and fades
+    out as the room opens or the target moves on. -->
+    <transition
+      :leave-active-class="$style.dropMarkerLeaving"
+      :leave-to-class="$style.dropMarkerGone"
+      @before-leave="(line: Element) => line.removeAttribute('data-drop-marker')"
+    >
+      <div
+        v-if="drop.marker != null && drop.marker.layout === layoutId"
+        :key="`${drop.marker.left},${drop.marker.top},${drop.marker.width},${drop.marker.height}`"
+        :class="$style.dropMarker"
+        data-drop-marker
+        :style="{
+          left: `${drop.marker.left}px`,
+          top: `${drop.marker.top}px`,
+          width: `${drop.marker.width}px`,
+          height: `${drop.marker.height}px`,
+        }"
+      />
+    </transition>
     <!-- A flex layout wraps its widgets at their own sizes, centered in the room it is given. Its
     one row carries `data-row` so a drag measures its height as it does any row's. Its widgets
     slide aside to make room for one in hand, the way tabs do. -->
@@ -486,8 +495,8 @@ defineExpose({ element: $$(element) })
       ]"
       :enter-active-class="$style.rowEnterActive"
       :enter-from-class="$style.rowEnterFrom"
-      :leave-active-class="drop.active ? undefined : $style.rowClosing"
-      :leave-to-class="drop.active ? undefined : $style.rowClosed"
+      :leave-active-class="$style.rowClosing"
+      :leave-to-class="$style.rowClosed"
       :move-class="$style.rowMove"
       tag="div"
       @before-leave="pinRowHeight"
@@ -690,6 +699,23 @@ orientations would depict a change the layout is not making. */
   border-radius: 2px;
   background-color: var(--ui-primary);
   pointer-events: none;
+  opacity: 0.45;
+  animation: dropMarkerFade var(--fade) ease-out;
+}
+
+@keyframes dropMarkerFade {
+  from {
+    opacity: 0;
+  }
+}
+
+/* A line fades out as the room opens or the target moves on, no longer marking a target. */
+.dropMarkerLeaving {
+  transition: opacity var(--fade) ease-out;
+}
+
+.dropMarkerGone {
+  opacity: 0;
 }
 
 /* Laid over the widget, dimming it so the row reads as a set of shares. */
@@ -711,24 +737,28 @@ orientations would depict a change the layout is not making. */
   color: var(--console-on-overlay);
 }
 
-/* Only the position is animated. Heights arrive at once so the gap a drop opens is visible
-immediately. */
+/* Rows already in place slide to their new positions. */
 .rowMove {
   transition: transform var(--settle) var(--ease-out);
 }
 
-/* A row arriving fades up while its neighbours slide apart, separating what is new from what
-moved to make room. */
+/* A row arriving, such as the room a held widget opens, grows from nothing so the rows after it
+slide away rather than jump. `interpolate-size` lets a row sized to its contents grow to `auto`
+where the browser supports it. */
 .rowEnterActive {
-  transition: opacity var(--fade) ease-out;
+  overflow: hidden;
+  interpolate-size: allow-keywords;
+  transition:
+    height var(--settle) var(--ease-out),
+    opacity var(--fade) ease-out;
 }
 
 .rowEnterFrom {
+  height: 0 !important;
   opacity: 0;
 }
 
-/* A departing row closes, margins included, or the gap it sat in would remain. Disabled while a
-widget is in hand, where a closing row is only the preview being rearranged. */
+/* A departing row closes, margins included, or the gap it sat in would remain. */
 .rowClosing {
   overflow: hidden;
   transition:

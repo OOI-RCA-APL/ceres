@@ -68,7 +68,7 @@ type Drag = {
 }
 
 /** How long the pointer rests before the size snaps to its step. */
-const settleDelay = 150
+const settleDelay = 600
 
 function bounded(size: number) {
   if (size < min) {
@@ -202,7 +202,7 @@ since only it knows how far the edge runs. -->
         whole reach of the grip. -->
         <div
           :class="[
-            'absolute rounded-full',
+            'absolute rounded-full transition-opacity duration-150',
             isVertical ? 'h-0.5' : 'w-0.5',
             drag != null
               ? 'bg-primary opacity-100'
