@@ -33,6 +33,12 @@ test.describe('engine page', () => {
       'aria-selected',
       'true',
     )
+
+    const size = database.getByRole('tab', { name: 'Size' })
+    await size.click()
+    await expect(size).toHaveAttribute('aria-selected', 'true')
+    await database.getByRole('tab', { name: 'Table' }).click()
+    await expect(size).toBeHidden()
   })
 
   test('picking a user in a usage table charts it', async ({ admin, page }) => {

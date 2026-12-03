@@ -5,6 +5,7 @@ import { computed } from 'vue'
 import { useQuery } from '@/api/client'
 import { useEngine } from '@/api/engine'
 import type { EngineDisk } from '@/api/engine-metrics'
+import type { RecordChartMeasure } from '@/components/c-record-counts-chart.vue'
 import { useDialogs } from '@/dialogs'
 import icons from '@/icons'
 import { usePreferences } from '@/preferences'
@@ -69,6 +70,14 @@ function chartKind(series: string) {
   databaseCard?.showChart()
   countsChart?.show(series)
 }
+
+let recordMeasure = $ref<RecordChartMeasure>('count')
+
+// Sizes are estimates, a bucket's count times its table's average row, which the tooltip says.
+const recordMeasures = [
+  { label: 'Count', value: 'count', icon: icons.recordCount },
+  { label: 'Size', value: 'size', icon: icons.recordSize },
+]
 </script>
 
 <template>
@@ -90,11 +99,21 @@ function chartKind(series: string) {
       />
 
       <c-engine-card ref="databaseCard" class="col-span-12 lg:col-span-7" title="Database">
+        <template #chart-actions>
+          <c-tabs
+            v-model="recordMeasure"
+            color="neutral"
+            :content="false"
+            :items="recordMeasures"
+            size="xs"
+            variant="pill"
+          />
+        </template>
         <template #table>
           <c-engine-database-table :metrics @pick="chartKind" />
         </template>
         <template #chart>
-          <c-record-counts-chart ref="countsChart" />
+          <c-record-counts-chart ref="countsChart" :measure="recordMeasure" :metrics />
         </template>
       </c-engine-card>
 
