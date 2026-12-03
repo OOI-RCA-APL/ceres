@@ -114,31 +114,36 @@ async function chartKind(series: string) {
           <c-engine-facts-table :snapshot />
         </c-section-card>
 
-        <c-section-card title="Disks">
-          <c-table :columns="diskColumns" :data="metrics?.disks ?? []">
-            <template #mount-cell="{ row }">
-              <c-text variant="mono-md">{{ row.original.mount_point }}</c-text>
-            </template>
-            <template #used-cell="{ row }">{{ formatByteSize(row.original.used) }}</template>
-            <template #total-cell="{ row }">{{ formatByteSize(row.original.total) }}</template>
-            <template #share-cell="{ row }">
-              <div class="flex items-center gap-2">
-                <c-progress
-                  class="grow"
-                  :color="diskColor(row.original)"
-                  :model-value="percent(row.original)"
-                  size="sm"
-                />
-                <span
-                  class="w-9 text-right tabular-nums"
-                  :class="diskText[diskColor(row.original)]"
-                >
-                  {{ percent(row.original).toFixed(0) }}%
-                </span>
-              </div>
-            </template>
-          </c-table>
-        </c-section-card>
+        <c-engine-card title="Disks">
+          <template #table>
+            <c-table :columns="diskColumns" :data="metrics?.disks ?? []">
+              <template #mount-cell="{ row }">
+                <c-text variant="mono-md">{{ row.original.mount_point }}</c-text>
+              </template>
+              <template #used-cell="{ row }">{{ formatByteSize(row.original.used) }}</template>
+              <template #total-cell="{ row }">{{ formatByteSize(row.original.total) }}</template>
+              <template #share-cell="{ row }">
+                <div class="flex items-center gap-2">
+                  <c-progress
+                    class="grow"
+                    :color="diskColor(row.original)"
+                    :model-value="percent(row.original)"
+                    size="sm"
+                  />
+                  <span
+                    class="w-9 text-right tabular-nums"
+                    :class="diskText[diskColor(row.original)]"
+                  >
+                    {{ percent(row.original).toFixed(0) }}%
+                  </span>
+                </div>
+              </template>
+            </c-table>
+          </template>
+          <template #chart>
+            <c-engine-disks-chart :history />
+          </template>
+        </c-engine-card>
       </div>
     </div>
   </c-full-page>

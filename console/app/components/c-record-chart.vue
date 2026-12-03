@@ -41,7 +41,7 @@ defineExpose({
 <!-- The database's records as a chart, with what it measures and over which period chosen below
 it. -->
 <template>
-  <div class="flex flex-col gap-2">
+  <div class="flex flex-col gap-1 pb-1">
     <c-record-totals-chart v-if="period === 'now'" :measure :metrics />
     <c-record-counts-chart v-else ref="historyRef" :measure :metrics />
     <div class="flex justify-center gap-1">

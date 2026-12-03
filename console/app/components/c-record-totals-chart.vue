@@ -29,6 +29,8 @@ const format = (value: number) => formatRecordMeasure(measure, value)
 const option: Option = $computed(() => ({
   animation: false,
   legend: { show: false },
+  // No legend above and the selects right below, so the plot takes the room both would reserve.
+  grid: { top: 16, bottom: 4 },
   tooltip: {
     trigger: 'axis',
     valueFormatter: (value: unknown) => (typeof value === 'number' ? format(value) : ''),

@@ -80,6 +80,8 @@ const format = (value: number) => formatRecordMeasure(measure, value)
 
 const option: Option = $computed(() => ({
   animation: false,
+  // The time labels sit inside the grid, so the gap a chart keeps below them goes unused.
+  grid: { bottom: 4 },
   tooltip: {
     trigger: 'axis',
     valueFormatter: (value: unknown) =>
