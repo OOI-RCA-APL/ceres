@@ -1,6 +1,12 @@
 import { expect, login, test } from './fixtures'
 
 test.describe('the drawer', () => {
+  test('offers no workspaces while signed out', async ({ page }) => {
+    await page.goto('/')
+    await expect(page.locator('header')).toBeVisible()
+
+    await expect(page.locator('aside').getByRole('link', { name: 'Workspaces' })).toHaveCount(0)
+  })
   test('its "Components" row lines up with the rows above it', async ({ engine, page }) => {
     await login(page, await engine.createUser('viewer', { admin: true }))
     await page.goto('/')

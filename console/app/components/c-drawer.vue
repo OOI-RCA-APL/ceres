@@ -164,8 +164,9 @@ const rowClass = 'hover:bg-hover flex w-full cursor-pointer items-center gap-3 p
     />
     <div class="grow overflow-y-auto">
       <!-- A workspace row dropped here is made global, the same as one dropped on a component
-      below is associated with it. -->
+      below is associated with it. Signed out there are no workspaces to list. -->
       <nuxt-link
+        v-if="engine.auth.user != null"
         :class="rowClass"
         data-workspace-drop-placement="~"
         exact-active-class="bg-selected text-primary"
