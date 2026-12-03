@@ -11,6 +11,8 @@ const icons = {
   carousel: 'i-mdi-view-carousel-outline',
   changeRole: 'i-mdi-account-convert',
   chart: 'i-mdi-chart-line',
+  chartBar: 'i-mdi-chart-bar',
+  chartTimeline: 'i-mdi-chart-timeline-variant',
   chevronDown: 'i-mdi-chevron-down',
   chevronLeft: 'i-mdi-chevron-left',
   chevronRight: 'i-mdi-chevron-right',

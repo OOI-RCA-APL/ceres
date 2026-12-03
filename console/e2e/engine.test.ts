@@ -6,7 +6,7 @@ test.describe('engine page', () => {
 
     const counted = page.waitForResponse(
       (response) =>
-        response.url().includes('/api/logs/count') && response.url().includes('every=hour'),
+        response.url().includes('/api/logs/count') && response.url().includes('every=month'),
     )
     await page.locator('aside').getByRole('link', { name: 'Engine', exact: true }).click()
 
@@ -33,12 +33,12 @@ test.describe('engine page', () => {
       'aria-selected',
       'true',
     )
+    await expect(database.getByRole('button', { name: 'Period' })).toHaveText('Over Time')
 
-    const size = database.getByRole('tab', { name: 'Size' })
-    await size.click()
-    await expect(size).toHaveAttribute('aria-selected', 'true')
-    await database.getByRole('tab', { name: 'Table' }).click()
-    await expect(size).toBeHidden()
+    const measure = database.getByRole('button', { name: 'Measure' })
+    await measure.click()
+    await page.getByRole('option', { name: 'Size' }).click()
+    await expect(measure).toHaveText('Size')
   })
 
   test('picking a user in a usage table charts it', async ({ admin, page }) => {
@@ -59,13 +59,12 @@ test.describe('engine page', () => {
     await login(page, await engine.createUser('span', { admin: true }))
     await page.goto('/engine')
 
-    const counted = page.waitForResponse(
-      (response) =>
-        response.url().includes('/api/logs/count') && response.url().includes('every=day'),
+    const measured = page.waitForResponse((response) =>
+      response.url().includes('/api/engine/metrics'),
     )
     await page.getByRole('button', { name: 'Statistics Span' }).click()
     await page.getByRole('option', { name: 'Last Week' }).click()
-    expect((await counted).status()).toBe(200)
+    expect((await measured).status()).toBe(200)
 
     await page.getByRole('link', { name: '@device' }).click()
     await page.getByRole('button', { name: 'Details' }).click()

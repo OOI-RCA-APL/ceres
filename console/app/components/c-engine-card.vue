@@ -23,7 +23,6 @@ defineExpose({
 <template>
   <c-section-card :title>
     <template #actions>
-      <slot v-if="view === 'chart'" name="chart-actions" />
       <c-tabs
         v-model="view"
         color="neutral"
