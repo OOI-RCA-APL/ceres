@@ -5,7 +5,6 @@ import { computed } from 'vue'
 import { useQuery } from '@/api/client'
 import { useEngine } from '@/api/engine'
 import type { EngineDisk } from '@/api/engine-metrics'
-import type { RecordChartMeasure } from '@/components/c-record-counts-chart.vue'
 import { useDialogs } from '@/dialogs'
 import icons from '@/icons'
 import { usePreferences } from '@/preferences'
@@ -64,32 +63,35 @@ const diskColumns: TableColumn<EngineDisk>[] = [
 ]
 
 const databaseCard = $ref<{ showChart: () => void } | null>(null)
-const countsChart = $ref<{ show: (shown: string) => void } | null>(null)
+const recordChart = $ref<{ show: (shown: string) => Promise<void> } | null>(null)
 
-function chartKind(series: string) {
+async function chartKind(series: string) {
   databaseCard?.showChart()
-  countsChart?.show(series)
+  await recordChart?.show(series)
 }
-
-let recordMeasure = $ref<RecordChartMeasure>('count')
-
-// Sizes are estimates, a bucket's count times its table's average row, which the tooltip says.
-const recordMeasures = [
-  { label: 'Count', value: 'count', icon: icons.recordCount },
-  { label: 'Size', value: 'size', icon: icons.recordSize },
-]
 </script>
 
 <template>
   <c-full-page title="Engine">
-    <template #header-append>
-      <c-statistics-span-select />
-      <c-button :icon="icons.configuration" size="xs" variant="ghost" @click="dialogs.reload()">
-        Reload Configuration
-      </c-button>
-    </template>
-
     <div class="grid grid-cols-12 items-start gap-4 p-4">
+      <!-- What the page shows and acts on, ahead of the figures it governs. -->
+      <div
+        class="border-default bg-card col-span-12 flex h-10 items-center gap-2 rounded-md border px-3"
+      >
+        <c-text element="span" variant="body2">Statistics Over</c-text>
+        <c-statistics-span-select />
+        <div class="grow" />
+        <c-button
+          color="neutral"
+          :icon="icons.configuration"
+          size="xs"
+          variant="ghost"
+          @click="dialogs.reload()"
+        >
+          Reload Configuration
+        </c-button>
+      </div>
+
       <c-engine-usage-card class="col-span-12 lg:col-span-6" :history resource="cpu" title="CPU" />
       <c-engine-usage-card
         class="col-span-12 lg:col-span-6"
@@ -99,21 +101,11 @@ const recordMeasures = [
       />
 
       <c-engine-card ref="databaseCard" class="col-span-12 lg:col-span-7" title="Database">
-        <template #chart-actions>
-          <c-tabs
-            v-model="recordMeasure"
-            color="neutral"
-            :content="false"
-            :items="recordMeasures"
-            size="xs"
-            variant="pill"
-          />
-        </template>
         <template #table>
           <c-engine-database-table :metrics @pick="chartKind" />
         </template>
         <template #chart>
-          <c-record-counts-chart ref="countsChart" :measure="recordMeasure" :metrics />
+          <c-record-chart ref="recordChart" :metrics />
         </template>
       </c-engine-card>
 
