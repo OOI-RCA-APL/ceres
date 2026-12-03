@@ -14,13 +14,14 @@ parameter rather than two implementations that drift apart.
 */
 export type ReorderAxis = 'horizontal' | 'vertical'
 
-type Placement = { start: number; size: number }
+/** Where an item stood along the axis when the drag began. */
+export type ReorderPlacement = { start: number; size: number }
 
 type Drag = {
   index: number
   pointerId: number
   origin: number
-  placements: Placement[]
+  placements: ReorderPlacement[]
   moved: boolean
   /** Where the list was scrolled to when the drag began, which every offset is measured against. */
   originScroll: number
@@ -91,7 +92,7 @@ export function usePointerReorder(options: {
     return horizontal ? element.scrollLeft : element.scrollTop
   }
 
-  function measure(element: HTMLElement): Placement {
+  function measure(element: HTMLElement): ReorderPlacement {
     const box = element.getBoundingClientRect()
 
     if (horizontal) {
@@ -234,33 +235,7 @@ export function usePointerReorder(options: {
 
   /** Return the index the held item would land on, given how far it has travelled. */
   function resolveTarget(delta: number): number {
-    if (drag == null) {
-      return 0
-    }
-
-    const { index, placements } = drag
-    const held = placements[index] as Placement
-    const center = held.start + held.size / 2 + delta
-
-    let landing = index
-    while (landing > 0) {
-      const previous = placements[landing - 1] as Placement
-      if (center >= previous.start + previous.size / 2) {
-        break
-      }
-
-      landing--
-    }
-    while (landing < placements.length - 1) {
-      const next = placements[landing + 1] as Placement
-      if (center <= next.start + next.size / 2) {
-        break
-      }
-
-      landing++
-    }
-
-    return landing
+    return drag == null ? 0 : reorderLanding(drag.placements, drag.index, delta)
   }
 
   /** Return how far an item slides aside to open the gap the held one is heading for. */
@@ -269,7 +244,7 @@ export function usePointerReorder(options: {
       return 0
     }
 
-    const size = (drag.placements[drag.index] as Placement).size
+    const size = (drag.placements[drag.index] as ReorderPlacement).size
     if (drag.index < target && index > drag.index && index <= target) {
       return -size
     }
@@ -287,13 +262,13 @@ export function usePointerReorder(options: {
     }
 
     const { index, placements } = drag
-    const held = placements[index] as Placement
+    const held = placements[index] as ReorderPlacement
     if (target > index) {
-      const landing = placements[target] as Placement
+      const landing = placements[target] as ReorderPlacement
       return landing.start + landing.size - (held.start + held.size)
     }
     if (target < index) {
-      return (placements[target] as Placement).start - held.start
+      return (placements[target] as ReorderPlacement).start - held.start
     }
 
     return 0
@@ -426,6 +401,39 @@ export function usePointerReorder(options: {
       return swapping
     },
   }
+}
+
+/** Return where the item at `index` lands after travelling `delta` across `placements`.
+
+An item passes a neighbor once its leading edge covers that neighbor's midpoint, the way browser
+tabs swap. Measuring from the edge rather than the held item's center makes the swap point the
+same whatever the two sizes are, so a wide tab passes a narrow one as readily as the reverse.
+*/
+export function reorderLanding(placements: ReorderPlacement[], index: number, delta: number) {
+  const held = placements[index]
+  if (held == null) {
+    return index
+  }
+
+  const start = held.start + delta
+  const end = start + held.size
+  // Every index the loops pass is in range, so a missing placement never decides anything.
+  const middle = (at: number) => {
+    const placement = placements[at]
+    return placement == null ? Number.NaN : placement.start + placement.size / 2
+  }
+
+  let landing = index
+  while (landing < placements.length - 1 && end > middle(landing + 1)) {
+    landing++
+  }
+  if (landing === index) {
+    while (landing > 0 && start < middle(landing - 1)) {
+      landing--
+    }
+  }
+
+  return landing
 }
 
 /** Move an item from one index to another, returning a new array. */
