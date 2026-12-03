@@ -6,17 +6,17 @@ import { formatByteSize, formatNumber } from '@/utilities'
 
 const { metrics } = defineProps<{ metrics: EngineMetrics | null }>()
 
-const emit = defineEmits<{ pick: [series: (name: string) => boolean] }>()
+const emit = defineEmits<{ pick: [series: string] }>()
 
-/** A kind of record and the table holding it, in the order the counts chart stacks them. */
-type DatabaseKind = { name: string; table: string; series: (name: string) => boolean }
+/** A kind of record and the table holding it, in the order the counts chart stacks them. Its name
+is also its series in that chart. */
+type DatabaseKind = { name: string; table: string }
 
 const kinds: DatabaseKind[] = [
-  { name: 'Messages', table: 'messages', series: (name) => name === 'Messages' },
-  { name: 'Particles', table: 'particles', series: (name) => name === 'Particles' },
-  { name: 'Alerts', table: 'alerts', series: (name) => name === 'Alerts' },
-  // The chart splits log entries by level, so the kind takes every level's series.
-  { name: 'Logs', table: 'logs', series: (name) => name.endsWith(' Logs') },
+  { name: 'Messages', table: 'messages' },
+  { name: 'Particles', table: 'particles' },
+  { name: 'Alerts', table: 'alerts' },
+  { name: 'Logs', table: 'logs' },
 ]
 
 type DatabaseRow = {
@@ -78,7 +78,7 @@ const columns = $computed((): TableColumn<DatabaseRow>[] => [
         <button
           class="hover:text-primary cursor-pointer"
           type="button"
-          @click="emit('pick', row.original.kind.series)"
+          @click="emit('pick', row.original.kind.name)"
         >
           {{ row.original.name }}
         </button>

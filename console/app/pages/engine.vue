@@ -63,9 +63,9 @@ const diskColumns: TableColumn<EngineDisk>[] = [
 ]
 
 const databaseCard = $ref<{ showChart: () => void } | null>(null)
-const countsChart = $ref<{ show: (shown: (name: string) => boolean) => void } | null>(null)
+const countsChart = $ref<{ show: (shown: string) => void } | null>(null)
 
-function chartKind(series: (name: string) => boolean) {
+function chartKind(series: string) {
   databaseCard?.showChart()
   countsChart?.show(series)
 }

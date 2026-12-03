@@ -1,5 +1,4 @@
 <script lang="ts" setup>
-import { groupBy, upperFirst } from 'lodash-es'
 import { computed } from 'vue'
 
 import type { AddressSelector } from '@/api/address'
@@ -47,22 +46,28 @@ const query = useQuery({
 
 const points = (counts: RecordCount[]) => counts.map((count) => [count.start, count.count])
 
-/** One stacked bar series per kind, log entries one per level. */
+/** Log counts come one per level, summed here into one per bucket. */
+function totalByStart(counts: RecordCount[]): [string, number][] {
+  const totals = new Map<string, number>()
+  for (const count of counts) {
+    totals.set(count.start, (totals.get(count.start) ?? 0) + count.count)
+  }
+
+  return [...totals]
+}
+
+/** One stacked bar series per kind. */
 const series = $computed(() => {
   const counts = query.data.value
   if (counts == null) {
     return []
   }
 
-  const levels = groupBy(counts.logs, (count) => count.level ?? 'info')
   return [
     { name: 'Messages', data: points(counts.messages) },
     { name: 'Particles', data: points(counts.particles) },
     { name: 'Alerts', data: points(counts.alerts) },
-    ...Object.entries(levels).map(([level, entries]) => ({
-      name: `${upperFirst(level)} Logs`,
-      data: points(entries),
-    })),
+    { name: 'Logs', data: totalByStart(counts.logs) },
   ].filter((line) => line.data.length > 0)
 })
 
@@ -84,10 +89,10 @@ const option: Option = $computed(() => ({
 const chartRef = $ref<{ setOption: (option: Option) => void } | null>(null)
 
 defineExpose({
-  /** Shows only the series whose names `shown` accepts. The legend still toggles the rest back
-  on, since the selection lives in the chart rather than the option. */
-  show(shown: (name: string) => boolean) {
-    const selected = Object.fromEntries(series.map((line) => [line.name, shown(line.name)]))
+  /** Shows only the series named `shown`. The legend still toggles the rest back on, since the
+  selection lives in the chart rather than the option. */
+  show(shown: string) {
+    const selected = Object.fromEntries(series.map((line) => [line.name, line.name === shown]))
     chartRef?.setOption({ legend: { selected } })
   },
 })
