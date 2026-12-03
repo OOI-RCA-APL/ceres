@@ -94,8 +94,9 @@ written, and the release workflow refuses a version that has no entry here.
   "Components" page, opened from the icon beside the drawer's component filter, reports how many
   components run, their connections and alerts, each component's status, and the latest alerts.
   The Engine page opens on its uptime, write backlog, fullest disk and database size. Its
-  "Database" chart shows each bucket's records by count or by estimated size, from each table's
-  average row.
+  "Database" chart compares the kinds of record stored now or stacks them over time, by count or by
+  estimated size from each table's average row, and its "Disks" chart shows each mount's use over
+  time.
 - "Preferences" sets the color mode to "System", "Light" or "Dark" under "Theme", and "Zoom" draws
   the whole console from 80% to 150% in that browser.
 - The drawer carries the project's name and its own toggle, and each page's bar takes the place of
