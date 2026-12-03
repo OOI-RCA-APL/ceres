@@ -7,6 +7,7 @@ import { useClient, useQuery } from '@/api/client'
 export type ConsoleConfig = z.infer<typeof ConsoleConfigModel>
 export const ConsoleConfigModel = z.object({
   title: z.string().nullish(),
+  label: z.string().nullish(),
   icon: z.string().nullish(),
   favicon: z.string().nullish(),
 })

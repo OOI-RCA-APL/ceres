@@ -270,12 +270,22 @@ class ConsoleConfig:
         Title shown in the console's browser tab and header.
         """
     @property
+    def label(self) -> str | None:
+        r"""
+        Short text shown as a chip at the right of the console's header, marking what this
+        deployment is, such as `staging` or the branch a development server runs.
+        """
+    @property
     def favicon(self) -> Path | None:
         r"""
         Path to a favicon image served by the console.
         """
     def __new__(
-        cls, *, title: str | None = None, favicon: str | PathLike[str] | Path | None = None
+        cls,
+        *,
+        title: str | None = None,
+        label: str | None = None,
+        favicon: str | PathLike[str] | Path | None = None,
     ) -> Self: ...
     def __to_dict__(self) -> dict[str, Any]:
         r"""

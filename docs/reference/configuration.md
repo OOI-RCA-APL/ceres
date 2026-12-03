@@ -167,6 +167,7 @@ Branding and layout options for the engine's web console.
 | Key | Type | Default | Description |
 | --- | --- | --- | --- |
 | `title` | string |  | Title shown in the console's browser tab and header. |
+| `label` | string |  | Short text shown as a chip at the right of the console's header, marking what this deployment is, such as `staging` or the branch a development server runs. |
 | `favicon` | string |  | Path to a favicon image served by the console. |
 
 ## `database` with `type: sqlite`

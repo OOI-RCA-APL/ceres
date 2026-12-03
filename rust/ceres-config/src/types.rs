@@ -115,6 +115,10 @@ pub struct RawConsoleConfig {
     /// Title shown in the console's browser tab and header.
     pub title: Option<String>,
 
+    /// Short text shown as a chip at the right of the console's header, marking what this
+    /// deployment is, such as `staging` or the branch a development server runs.
+    pub label: Option<String>,
+
     /// Path to a favicon image served by the console.
     pub favicon: Option<PathBuf>,
 }
@@ -123,6 +127,7 @@ pub struct RawConsoleConfig {
 #[derive(Debug, Clone, Default, PartialEq, Serialize)]
 pub struct ConsoleConfig {
     pub title: Option<String>,
+    pub label: Option<String>,
     pub favicon: Option<PathBuf>,
 }
 
@@ -132,6 +137,7 @@ impl TryFrom<RawConsoleConfig> for ConsoleConfig {
     fn try_from(raw: RawConsoleConfig) -> Result<Self, Problems> {
         Ok(Self {
             title: raw.title,
+            label: raw.label,
             favicon: raw.favicon,
         })
     }

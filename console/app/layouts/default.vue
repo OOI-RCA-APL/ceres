@@ -58,6 +58,16 @@ its canvas and details itself. -->
       <div id="console-page-status" class="flex items-center" />
       <div class="flex-1" />
       <div id="console-page-actions" class="flex items-center gap-2" />
+      <c-badge
+        v-if="engine.config.console.label"
+        class="shrink-0 font-mono"
+        color="neutral"
+        data-console-label
+        size="sm"
+        variant="outline"
+      >
+        {{ engine.config.console.label }}
+      </c-badge>
     </header>
     <div class="flex pb-(--console-footer-height)">
       <!-- Sticky rather than fixed, so it rides the overscroll bounce with the bar and the page

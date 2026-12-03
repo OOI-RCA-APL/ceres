@@ -58,6 +58,9 @@ python_config! {
     ConsoleConfig(ceres_config::ConsoleConfig, ceres_config::RawConsoleConfig) {
         /// Title shown in the console's browser tab and header.
         title: Option<String>,
+        /// Short text shown as a chip at the right of the console's header, marking what this
+        /// deployment is, such as `staging` or the branch a development server runs.
+        label: Option<String>,
         /// Path to a favicon image served by the console.
         favicon: Option<PathBuf>,
     }

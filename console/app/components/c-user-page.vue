@@ -192,20 +192,6 @@ async function logout() {
 
 <template>
   <c-card-page :title :trail>
-    <template #header-append>
-      <c-tooltip
-        :text="
-          isAccountPage
-            ? 'Your account has full administrative access.'
-            : `This user's account has full administrative access.`
-        "
-      >
-        <c-badge v-if="form.data.admin" color="primary" :icon="icons.admin" size="sm">
-          Admin
-        </c-badge>
-      </c-tooltip>
-    </template>
-
     <form @submit.prevent="form.submit()">
       <div class="flex flex-col gap-3 p-4">
         <c-form-field

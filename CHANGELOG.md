@@ -99,6 +99,8 @@ written, and the release workflow refuses a version that has no entry here.
 - The drawer carries the project's name and its own toggle, and each page's bar takes the place of
   the application bar, with the drawer toggle while the drawer is closed. The drawer slides open and
   closed. A footer shows the local and UTC time and a menu for the color mode.
+- `console.label` shows as a chip at the right of the console's header, marking a deployment such
+  as `staging` without changing its title.
 - Every "Add Widget" opens one composer, titled with the workspace it adds to. "From Data" builds
   widgets from any component's connections, particle types and fields, or actions, and "By Type"
   offers the kinds the target layout holds. A widget built from data arrives configured. "Add

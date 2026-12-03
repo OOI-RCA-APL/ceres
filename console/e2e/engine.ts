@@ -160,10 +160,10 @@ export class Engine {
     return command(this.directory, ...args)
   }
 
-  /** Rewrites the configuration file with `title` as the console title. The engine keeps what
-  it loaded until a reload. */
-  async retitle(title = defaultTitle): Promise<void> {
-    await writeFile(path.join(this.directory, 'ceres.yaml'), configuration(this.port, title))
+  /** Rewrites the configuration file with `title` as the console title and `label` as its label.
+  The engine keeps what it loaded until a reload. */
+  async retitle(title = defaultTitle, label?: string): Promise<void> {
+    await writeFile(path.join(this.directory, 'ceres.yaml'), configuration(this.port, title, label))
   }
 
   /** `name` with a fixed-width counter, so no name contains another and a search finds one. */
@@ -308,7 +308,7 @@ function first<T>(output: string): T | null {
   return line == null ? null : (JSON.parse(line) as T)
 }
 
-function configuration(port: number, title = defaultTitle): string {
+function configuration(port: number, title = defaultTitle, label?: string): string {
   return `database:
   type: sqlite
   path: ./database.sqlite
@@ -320,7 +320,7 @@ server:
     allow-impersonate: true
 console:
   title: ${title}
-components:
+${label == null ? '' : `  label: ${label}\n`}components:
   - name: device
     class: device.Device
 `

@@ -17,6 +17,14 @@ test.describe('configuration reload', () => {
     await engine.ceres('reload')
   })
 
+  test('shows a configured label beside the page actions', async ({ admin, engine, page }) => {
+    await engine.retitle(undefined, 'staging')
+    await engine.ceres('reload')
+    await login(page, admin)
+
+    await expect(page.locator('header [data-console-label]')).toHaveText('staging')
+  })
+
   test('previews the changes without applying them', async ({ admin, engine, page }) => {
     await login(page, admin)
     await engine.retitle('Previewed')
