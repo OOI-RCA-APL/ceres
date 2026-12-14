@@ -206,6 +206,33 @@ export const FilesWidgetModel = BaseWidgetModel.extend({
   path: z.array(z.string()).catch([]),
 })
 
+/** What a metrics widget shows: one of the engine's figures, or one component's. */
+export type MetricsWidgetShows = z.infer<typeof MetricsWidgetShowsModel>
+export const MetricsWidgetShowsModel = z.enum([
+  'cpu',
+  'memory',
+  'disks',
+  'database',
+  'records',
+  'activity',
+])
+
+/** Whether a metrics widget opens on its table or its chart. */
+export type MetricsWidgetView = z.infer<typeof MetricsWidgetViewModel>
+export const MetricsWidgetViewModel = z.enum(['table', 'chart'])
+
+export type MetricsWidget = z.infer<typeof MetricsWidgetModel>
+export const MetricsWidgetModel = BaseWidgetModel.extend({
+  type: z.literal('metrics'),
+  name: z.string().catch('Metrics'),
+  shows: MetricsWidgetShowsModel.catch('cpu'),
+  /** The components whose `records`, or the one component whose `activity`, the widget shows, in
+  the form `resolveWidgetAddress` reads. Unset means the workspace's component, and every
+  component's records on a global workspace. */
+  address: z.string().nullish(),
+  view: MetricsWidgetViewModel.catch('table'),
+})
+
 /** A stored control color, in the vocabulary the old console wrote and the engine still holds. */
 export type Color = z.infer<typeof ColorModel>
 export const ColorModel = z.enum(['primary', 'positive', 'warning', 'negative', 'white', 'black'])
@@ -385,6 +412,7 @@ export type Widget =
   | MeterWidget
   | VideoWidget
   | FilesWidget
+  | MetricsWidget
   | ButtonWidget
   | CarouselWidget
   | TabsWidget
@@ -423,6 +451,7 @@ export const widgetModels = {
   meter: MeterWidgetModel,
   video: VideoWidgetModel,
   files: FilesWidgetModel,
+  metrics: MetricsWidgetModel,
   button: ButtonWidgetModel,
   carousel: CarouselWidgetModel,
   tabs: TabsWidgetModel,
@@ -513,6 +542,7 @@ export const WidgetModel = z.preprocess(
       MeterWidgetModel,
       VideoWidgetModel,
       FilesWidgetModel,
+      MetricsWidgetModel,
       ButtonWidgetModel,
       CarouselWidgetModel,
       TabsWidgetModel,

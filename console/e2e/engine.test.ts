@@ -20,6 +20,19 @@ test.describe('engine page', () => {
     await expect(section('Database').getByRole('row', { name: /Total \d/ })).toBeVisible()
   })
 
+  test('opens for a user who is not an administrator, without reload', async ({ engine, page }) => {
+    await login(page, await engine.createUser('reader'))
+
+    const measured = page.waitForResponse((response) =>
+      response.url().includes('/api/engine/metrics'),
+    )
+    await page.locator('aside').getByRole('link', { name: 'Engine', exact: true }).click()
+
+    expect((await measured).status()).toBe(200)
+    await expect(page.getByRole('heading', { name: 'CPU', exact: true })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Reload Configuration' })).toHaveCount(0)
+  })
+
   test('picking a record kind charts it', async ({ admin, page }) => {
     await login(page, admin)
     await page.goto('/engine')

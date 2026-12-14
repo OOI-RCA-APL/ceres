@@ -43,14 +43,13 @@ written, and the release workflow refuses a version that has no entry here.
   It retries the oldest records first with backoff, spills to `.ceres/backlog` past
   `database.backlog.memory` (256 MiB), writes what spilled after a restart, and past
   `database.backlog.limit` (2 GiB) drops the oldest debug and info log entries first and alerts
-  last. `GET /api/engine` answers its size to administrators.
+  last. `GET /api/engine` answers its size.
 - The engine measures its own CPU and memory, the machine's, a local PostgreSQL server's, the
   disks it uses and the database's size every `engine.metrics.every` (5 s), keeps the last hour
   in memory, and stores each minute's average and maximum in the new `engine_metrics` table for
   `engine.metrics.keep` (24 h). On PostgreSQL it also measures each table. `GET /api/engine`
   answers the newest measurement with the Ceres version, the Python build as uv names it and the
-  start time, and `GET /api/engine/metrics`
-  the history, both to administrators.
+  start time, and `GET /api/engine/metrics` the history, both to every signed-in user.
 - Each record table's count route takes `every=hour|day|month` and answers counts per calendar
   bucket in UTC, log entries per level. A count filtered by nothing but `after`, `before` and
   `address` reads the hourly `record_counts` table, which triggers on every record table keep
@@ -79,11 +78,14 @@ written, and the release workflow refuses a version that has no entry here.
 - A console tab left open across an engine upgrade shows "Ceres Updated" and asks to reload, and
   saves no workspace draft from then on. It checks when the page comes back into view and when its
   streams reconnect.
-- The "Engine" page, under "Admin", charts the engine's CPU and memory, shows its disks and
-  database, and charts the records that arrived. A component's page charts its own records under
+- The "Engine" page, open to every signed-in user, charts the engine's CPU and memory, shows its
+  disks and database, and charts the records that arrived. "Reload Configuration" on it stays with
+  administrators. A component's page charts its own records under
   "Records", and under "Metrics" totals what each connection received and each routine, job and
   procedure call ran. One span, from the last hour to the last year, covers every one of these
   statistics, and the console remembers it.
+- A "Metrics" widget puts any of those figures on a workspace: the engine's CPU, memory, disks or
+  database as a table or a chart, or a component's records or connection and run activity.
 - A component's page shows its workspace, which scrolls on its own and keeps each tab's place.
   "Details" opens the component's status, data, controls, storage and setup beside it, so a source
   is dragged straight onto the workspace, and covers it on a narrow screen. With no workspace

@@ -9,6 +9,7 @@ import {
   createWidget,
   defaultWidgetName,
   type MeterWidget,
+  MetricsWidgetModel,
   pagesOf,
   resolveWidgetAddress,
   type SectionWidget,
@@ -67,6 +68,16 @@ describe('a chart widget', () => {
     })
 
     expect(widget.particles[0]?.series.map((series) => series.type)).toEqual(['line', 'scatter'])
+  })
+})
+
+describe('a metrics widget', () => {
+  it("shows the engine's CPU as a table until told otherwise", () => {
+    expect(createWidget('metrics')).toMatchObject({ name: 'Metrics', shows: 'cpu', view: 'table' })
+  })
+
+  it('falls back to what it can show when it stored a figure this console lacks', () => {
+    expect(MetricsWidgetModel.parse({ type: 'metrics', shows: 'gpu' }).shows).toBe('cpu')
   })
 })
 

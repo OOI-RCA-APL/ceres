@@ -711,24 +711,19 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn the_engine_routes_are_for_administrators() {
-        let admin = uuid::Uuid::new_v4();
-        let viewer = uuid::Uuid::new_v4();
-        let app = two_user_app(admin, viewer, false);
-        let admin_token = settings(false).mint(admin, None).unwrap().token;
-        let viewer_token = settings(false).mint(viewer, None).unwrap().token;
+    async fn the_engine_routes_are_for_signed_in_users() {
+        let user = uuid::Uuid::new_v4();
+        let app = authenticated_app(user, false);
+        let token = settings(false).mint(user, None).unwrap().token;
 
         for (path, section) in [
             ("/api/engine", "engine.get"),
             ("/api/engine/metrics", "engine.metrics"),
         ] {
-            assert_response!(
-                request!(app, get path, header::AUTHORIZATION => format!("Bearer {viewer_token}")),
-                FORBIDDEN
-            );
+            assert_response!(request!(app, get path), UNAUTHORIZED);
             let response = request!(
                 app, get path,
-                header::AUTHORIZATION => format!("Bearer {admin_token}")
+                header::AUTHORIZATION => format!("Bearer {token}")
             );
             let body = json_of(assert_response!(response, OK)).await;
 

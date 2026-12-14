@@ -1,66 +1,18 @@
 <script lang="ts" setup>
-import type { TableColumn } from '@nuxt/ui'
-import { computed } from 'vue'
-
-import { useQuery } from '@/api/client'
 import { useEngine } from '@/api/engine'
-import type { EngineDisk } from '@/api/engine-metrics'
 import { useDialogs } from '@/dialogs'
+import { useEngineFigures } from '@/engine-figures'
 import icons from '@/icons'
-import { usePreferences } from '@/preferences'
-import { statisticsSpanStart } from '@/statistics-span'
-import { duration } from '@/time'
-import { formatByteSize } from '@/utilities'
 
-definePageMeta({ auth: 'admin' })
+definePageMeta({ auth: true })
 
 const engine = useEngine()
 const dialogs = useDialogs()
-const preferences = usePreferences()
+const figures = useEngineFigures()
 
-const refetchInterval = duration(5, 's').asMilliseconds()
-
-const snapshotQuery = useQuery({
-  queryKey: ['engine'],
-  queryFn: () => engine.snapshot(),
-  refetchInterval,
-})
-
-const metricsQuery = useQuery({
-  queryKey: computed(() => ['engine-metrics', preferences.statisticsSpan]),
-  queryFn: () => engine.metrics(statisticsSpanStart(preferences.statisticsSpan)),
-  refetchInterval,
-  placeholderData: (previous) => previous,
-})
-
-const snapshot = $computed(() => snapshotQuery.data.value ?? null)
-const metrics = $computed(() => snapshot?.metrics ?? null)
-const history = $computed(() => metricsQuery.data.value ?? null)
-
-function percent(disk: EngineDisk) {
-  return disk.total <= 0 ? 0 : (100 * disk.used) / disk.total
-}
-
-// A disk this full or fuller warns, and one nearly out of room is an error.
-const diskWarning = 85
-const diskError = 95
-
-function diskColor(disk: EngineDisk) {
-  const share = percent(disk)
-  return share >= diskError ? 'error' : share >= diskWarning ? 'warning' : 'primary'
-}
-
-// Written out so the Tailwind scanner sees each class.
-const diskText = { error: 'text-error', warning: 'text-warning', primary: '' }
-
-const figure = { class: { th: 'text-right', td: 'text-right tabular-nums' } }
-
-const diskColumns: TableColumn<EngineDisk>[] = [
-  { id: 'mount', header: 'Mount' },
-  { id: 'used', header: 'Used', meta: figure },
-  { id: 'total', header: 'Total', meta: figure },
-  { id: 'share', header: 'Full', meta: { class: { td: 'w-1/3' } } },
-]
+const snapshot = $computed(() => figures.snapshot.value)
+const metrics = $computed(() => figures.metrics.value)
+const history = $computed(() => figures.history.value)
 
 const databaseCard = $ref<{ showChart: () => void } | null>(null)
 const recordChart = $ref<{ show: (shown: string) => Promise<void> } | null>(null)
@@ -82,6 +34,7 @@ async function chartKind(series: string) {
         <c-statistics-span-select />
         <div class="grow" />
         <c-button
+          v-if="engine.auth.isAdmin"
           color="neutral"
           :icon="icons.configuration"
           size="xs"
@@ -116,29 +69,7 @@ async function chartKind(series: string) {
 
         <c-engine-card title="Disks">
           <template #table>
-            <c-table :columns="diskColumns" :data="metrics?.disks ?? []">
-              <template #mount-cell="{ row }">
-                <c-text variant="mono-md">{{ row.original.mount_point }}</c-text>
-              </template>
-              <template #used-cell="{ row }">{{ formatByteSize(row.original.used) }}</template>
-              <template #total-cell="{ row }">{{ formatByteSize(row.original.total) }}</template>
-              <template #share-cell="{ row }">
-                <div class="flex items-center gap-2">
-                  <c-progress
-                    class="grow"
-                    :color="diskColor(row.original)"
-                    :model-value="percent(row.original)"
-                    size="sm"
-                  />
-                  <span
-                    class="w-9 text-right tabular-nums"
-                    :class="diskText[diskColor(row.original)]"
-                  >
-                    {{ percent(row.original).toFixed(0) }}%
-                  </span>
-                </div>
-              </template>
-            </c-table>
+            <c-engine-disks-table :metrics />
           </template>
           <template #chart>
             <c-engine-disks-chart :history />

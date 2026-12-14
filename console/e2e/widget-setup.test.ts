@@ -41,3 +41,21 @@ test.describe('a new chart or meter', () => {
     await expect(page.getByRole('dialog')).toBeVisible()
   })
 })
+
+test.describe('a new metrics widget', () => {
+  test("shows the engine's CPU, and charts a user picked from its table", async ({
+    engine,
+    page,
+  }) => {
+    await addWidget(page, engine, 'Metrics')
+    await page.getByRole('button', { name: 'Done' }).click()
+
+    const metrics = page.locator('[data-widget-id]').filter({ hasText: 'Metrics' })
+    await metrics.getByRole('button', { name: 'Engine' }).click()
+
+    await expect(metrics.getByRole('tab', { name: 'Chart' })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    )
+  })
+})

@@ -185,7 +185,7 @@ const rowClass = 'hover:bg-hover flex w-full cursor-pointer items-center gap-3 p
         <span>Files</span>
       </nuxt-link>
       <nuxt-link
-        v-if="engine.auth.isAdmin"
+        v-if="engine.auth.user != null"
         active-class="bg-selected text-primary"
         :class="rowClass"
         to="/engine"
