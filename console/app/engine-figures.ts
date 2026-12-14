@@ -2,8 +2,8 @@ import { computed } from 'vue'
 
 import { useQuery } from '@/api/client'
 import { useEngine } from '@/api/engine'
+import { useEngineMetricsHistory } from '@/data-loading'
 import { usePreferences } from '@/preferences'
-import { statisticsSpanStart } from '@/statistics-span'
 import { duration } from '@/time'
 
 const refetchInterval = duration(5, 's').asMilliseconds()
@@ -23,18 +23,11 @@ export function useEngineFigures() {
     refetchInterval,
   })
 
-  const metricsQuery = useQuery({
-    queryKey: computed(() => ['engine-metrics', preferences.statisticsSpan]),
-    queryFn: () => engine.metrics(statisticsSpanStart(preferences.statisticsSpan)),
-    refetchInterval,
-    placeholderData: (previous) => previous,
-  })
-
   const snapshot = computed(() => snapshotQuery.data.value ?? null)
 
   return {
     snapshot,
     metrics: computed(() => snapshot.value?.metrics ?? null),
-    history: computed(() => metricsQuery.data.value ?? null),
+    history: useEngineMetricsHistory(() => preferences.statisticsSpan),
   }
 }
