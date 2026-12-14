@@ -29,12 +29,16 @@ const {
   defaultOpened = false,
   collapseUnselected = false,
   filter = '',
+  blockedReason = null,
   shownTypes,
 } = defineProps<{
   address: Address
 
   /** The rows to render, the address's catalog entries as the host's search narrowed them. */
   shownTypes: ParticleTypeEntry[]
+
+  /** Why no further field can be toggled on, which disables every field not yet on. */
+  blockedReason?: string | null
 
   /** The chart's plotted fields as `fieldRefKey` keys, read in toggle mode to mark which fields
   are on. */
@@ -345,15 +349,21 @@ function travelled(event: MouseEvent): boolean {
             @mousedown="(event: MouseEvent) => event.shiftKey && event.preventDefault()"
             @pointerdown="onPointerDown(entry, field.name, $event as PointerEvent)"
           >
-            <c-checkbox
+            <c-tooltip
               v-if="selectionMode === 'toggle'"
-              :model-value="isFieldOn(entry, field.name)"
-              size="xs"
-              @click.stop
-              @update:model-value="
-                (value) => emit('toggle', fieldRef(entry, field.name), Boolean(value))
-              "
-            />
+              :disabled="blockedReason == null || isFieldOn(entry, field.name)"
+              :text="blockedReason ?? ''"
+            >
+              <c-checkbox
+                :disabled="blockedReason != null && !isFieldOn(entry, field.name)"
+                :model-value="isFieldOn(entry, field.name)"
+                size="xs"
+                @click.stop
+                @update:model-value="
+                  (value) => emit('toggle', fieldRef(entry, field.name), Boolean(value))
+                "
+              />
+            </c-tooltip>
             <div class="flex min-w-0 grow items-baseline gap-2 whitespace-nowrap">
               <c-text
                 :class="isFieldOn(entry, field.name) && 'text-primary'"

@@ -40,6 +40,36 @@ test.describe('a new chart or meter', () => {
     await page.getByRole('button', { name: 'Choose Data' }).click()
     await expect(page.getByRole('dialog')).toBeVisible()
   })
+
+  test('a chart plots an engine figure found by search', async ({ engine, page }) => {
+    await addWidget(page, engine, 'Chart')
+    const dialog = page.getByRole('dialog')
+    await dialog.getByRole('textbox', { name: 'Search Data' }).fill('engine cpu')
+    await dialog
+      .locator('[data-data-choice]', { hasText: 'Engine CPU' })
+      .getByRole('checkbox')
+      .check()
+
+    await expect(dialog.locator('[data-chart-entry]', { hasText: 'Engine CPU' })).toBeVisible()
+  })
+
+  test('a chart refuses a third unit and says why', async ({ engine, page }) => {
+    await addWidget(page, engine, 'Chart')
+    const dialog = page.getByRole('dialog')
+    const choice = (title: string) =>
+      dialog.locator('[data-data-choice]', { hasText: new RegExp(`^${title}`) })
+    await dialog.getByRole('button', { name: 'Records' }).click()
+    await dialog.getByRole('button', { name: 'Engine' }).click()
+    await choice('Engine CPU').getByRole('checkbox').check()
+    await choice('Message Bytes').getByRole('checkbox').check()
+
+    await expect(choice('Messages').getByRole('checkbox')).toBeDisabled()
+    await choice('Messages').hover()
+    // The tooltip renders its text twice, once hidden for assistive technology.
+    await expect(
+      page.getByText('A chart plots at most two units, one per axis.').first(),
+    ).toBeVisible()
+  })
 })
 
 test.describe('a new metrics widget', () => {

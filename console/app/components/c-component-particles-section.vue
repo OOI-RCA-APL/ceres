@@ -4,12 +4,12 @@ import type { ContextMenuItem } from '@nuxt/ui'
 import type { Address } from '@/api/address'
 import { useEngine } from '@/api/engine'
 import type { ParticleFieldDetails } from '@/components/c-particle-field-details-dialog.vue'
+import { chartWidgetFor, meterWidgetsFor, type NamedDataSource } from '@/data-widgets'
 import { createBlock, createCondition, type FilterItem } from '@/filters/model'
 import icons from '@/icons'
 import {
   fieldRefKey,
   type ParticleFieldRef,
-  particleEntry,
   particleSource,
   type ParticleTypeRef,
 } from '@/particle-series'
@@ -223,39 +223,21 @@ function showDetails() {
   detailsField = { address: contextRef.address, type: contextRef.type, field }
 }
 
-/** One chart plotting every given field, in the order given.
-
-A chart of one field is named after it, since that name is the whole of what it plots. Several
-fields keep the default, no one of them standing for the rest.
-*/
-function chartWidgetFor(refs: ParticleFieldRef[]): ChartWidget | null {
-  if (refs.length === 0) {
-    return null
-  }
-
-  const widget = createWidget('chart') as ChartWidget
-  widget.entries = refs.map((ref) => particleEntry(ref))
-  const [only] = refs
-  if (only != null && refs.length === 1) {
-    widget.name = toTitle(only.field) + connectionSuffix(only)
-  }
-
-  return widget
+/** A field as a builder source, named after the field and the connection it reads from. */
+function namedField(ref: ParticleFieldRef): NamedDataSource {
+  return { source: particleSource(ref), name: toTitle(ref.field) + connectionSuffix(ref) }
 }
 
-/** One meter per given field, each named after the field it shows and the connection it reads
-from. */
-function meterWidgetsFor(refs: ParticleFieldRef[]): MeterWidget[] {
-  return refs.map((ref) => {
-    const widget = createWidget('meter') as MeterWidget
-    widget.name = toTitle(ref.field) + connectionSuffix(ref)
-    widget.source = particleSource(ref)
-    return widget
-  })
+function fieldsChart(refs: ParticleFieldRef[]): ChartWidget | null {
+  return chartWidgetFor(refs.map(namedField))
+}
+
+function fieldsMeters(refs: ParticleFieldRef[]): MeterWidget[] {
+  return meterWidgetsFor(refs.map(namedField))
 }
 
 function createChart() {
-  const widget = chartWidgetFor(selection)
+  const widget = fieldsChart(selection)
   if (widget != null) {
     emit('create', [widget])
   }
@@ -263,7 +245,7 @@ function createChart() {
 
 function createMeters() {
   if (selection.length > 0) {
-    emit('create', meterWidgetsFor(selection))
+    emit('create', fieldsMeters(selection))
   }
 }
 
@@ -271,7 +253,7 @@ function createMeters() {
 function createSeparateCharts() {
   emit(
     'create',
-    selection.flatMap((ref) => chartWidgetFor([ref]) ?? []),
+    selection.flatMap((ref) => fieldsChart([ref]) ?? []),
   )
 }
 
@@ -288,7 +270,7 @@ function onItemPress(event: PointerEvent, ref: ParticleFieldRef) {
 
   const key = fieldRefKey(ref)
   const refs = selection.some((current) => fieldRefKey(current) === key) ? [...selection] : [ref]
-  const widget = chartWidgetFor(refs)
+  const widget = fieldsChart(refs)
   if (widget == null) {
     return
   }
@@ -305,7 +287,7 @@ function dropChart() {
     return
   }
 
-  const widget = chartWidgetFor(pendingDrop.refs)
+  const widget = fieldsChart(pendingDrop.refs)
   if (widget != null) {
     insertAt?.([widget], pendingDrop.placement)
   }
@@ -319,7 +301,7 @@ function dropSeparateCharts() {
     return
   }
 
-  const widgets = pendingDrop.refs.flatMap((ref) => chartWidgetFor([ref]) ?? [])
+  const widgets = pendingDrop.refs.flatMap((ref) => fieldsChart([ref]) ?? [])
   insertAt?.(widgets, pendingDrop.placement)
   pendingDrop = null
 }
@@ -329,7 +311,7 @@ function dropMeters() {
     return
   }
 
-  insertAt?.(meterWidgetsFor(pendingDrop.refs), pendingDrop.placement)
+  insertAt?.(fieldsMeters(pendingDrop.refs), pendingDrop.placement)
   pendingDrop = null
 }
 

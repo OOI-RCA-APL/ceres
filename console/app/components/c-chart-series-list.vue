@@ -111,74 +111,78 @@ function remove(entry: DataEntry) {
     <div v-if="widget.entries.length === 0" class="px-2 py-1">
       <c-text variant="description">No data chosen.</c-text>
     </div>
-    <div
-      v-for="(entry, index) in widget.entries"
-      :key="entry.id"
-      class="flex min-h-6 items-center gap-2 px-2 py-0.5"
-      data-chart-entry
-    >
-      <div class="flex min-w-0 grow flex-col">
-        <div class="flex items-center gap-1.5">
-          <span class="truncate font-mono text-2xs">{{ dataSourceName(entry.source) }}</span>
-          <c-badge
-            v-if="connectionBadge(entry) != null"
-            color="neutral"
-            :label="connectionBadge(entry) ?? ''"
-            size="sm"
-            variant="subtle"
-          />
-          <c-tooltip v-if="entryWarning(entry) != null" :text="entryWarning(entry) ?? ''">
-            <c-icon class="text-warning shrink-0" :name="icons.warning" size="14" />
-          </c-tooltip>
+    <div v-for="(entry, index) in widget.entries" :key="entry.id" data-chart-entry>
+      <div class="flex min-h-6 items-center gap-2 px-2 py-0.5">
+        <div class="flex min-w-0 grow flex-col">
+          <div class="flex items-center gap-1.5">
+            <span class="truncate font-mono text-2xs">{{ dataSourceName(entry.source) }}</span>
+            <c-badge
+              v-if="connectionBadge(entry) != null"
+              color="neutral"
+              :label="connectionBadge(entry) ?? ''"
+              size="sm"
+              variant="subtle"
+            />
+            <c-tooltip v-if="entryWarning(entry) != null" :text="entryWarning(entry) ?? ''">
+              <c-icon class="text-warning shrink-0" :name="icons.warning" size="14" />
+            </c-tooltip>
+          </div>
+          <c-text v-if="particlePath(entry) != null" class="truncate" variant="mono-xs">
+            {{ particlePath(entry) }}
+          </c-text>
         </div>
-        <c-text v-if="particlePath(entry) != null" class="truncate" variant="mono-xs">
-          {{ particlePath(entry) }}
-        </c-text>
-      </div>
-      <input
-        v-model="entry.label"
-        :class="[
-          'border-default focus:border-primary w-40 shrink-0 rounded-sm border',
-          'bg-transparent px-1.5 py-0.5 text-xs outline-none',
-        ]"
-        placeholder="Label"
-        spellcheck="false"
-        type="text"
-      />
-      <c-tooltip text="Series Type">
-        <c-select
-          class="w-24 shrink-0"
-          :items="[...ChartWidgetSeriesTypeModel.options]"
-          :model-value="chartSeriesType(widget, entry)"
-          size="xs"
-          variant="ghost"
-          @update:model-value="(value: ChartWidgetSeriesType) => setType(entry, value)"
+        <input
+          v-model="entry.label"
+          :class="[
+            'border-default focus:border-primary w-40 shrink-0 rounded-sm border',
+            'bg-transparent px-1.5 py-0.5 text-xs outline-none',
+          ]"
+          placeholder="Label"
+          spellcheck="false"
+          type="text"
         />
-      </c-tooltip>
-      <c-tooltip text="Series Color">
-        <c-color-input
-          :model-value="colorOf(entry, index)"
-          @update:model-value="entry.color = $event"
-        />
-      </c-tooltip>
-      <c-dropdown-menu :items="entryItems(entry)" size="sm">
+        <c-tooltip text="Series Type">
+          <c-select
+            class="w-24 shrink-0"
+            :items="[...ChartWidgetSeriesTypeModel.options]"
+            :model-value="chartSeriesType(widget, entry)"
+            size="xs"
+            variant="ghost"
+            @update:model-value="(value: ChartWidgetSeriesType) => setType(entry, value)"
+          />
+        </c-tooltip>
+        <c-tooltip text="Series Color">
+          <c-color-input
+            :model-value="colorOf(entry, index)"
+            @update:model-value="entry.color = $event"
+          />
+        </c-tooltip>
+        <c-dropdown-menu :items="entryItems(entry)" size="sm">
+          <c-button
+            aria-label="More"
+            color="neutral"
+            :icon="icons.more"
+            size="xs"
+            square
+            variant="ghost"
+          />
+        </c-dropdown-menu>
         <c-button
-          aria-label="More"
+          aria-label="Remove"
           color="neutral"
-          :icon="icons.more"
+          :icon="icons.cancel"
           size="xs"
           square
           variant="ghost"
+          @click="remove(entry)"
         />
-      </c-dropdown-menu>
-      <c-button
-        aria-label="Remove"
-        color="neutral"
-        :icon="icons.cancel"
-        size="xs"
-        square
-        variant="ghost"
-        @click="remove(entry)"
+      </div>
+      <!-- Records count by the family's standard filter, a payload prefix included. -->
+      <c-filter-bar
+        v-if="entry.source.kind === 'records'"
+        v-model="entry.source.query"
+        class="px-2 pb-1"
+        :record-kind="entry.source.family"
       />
     </div>
   </div>

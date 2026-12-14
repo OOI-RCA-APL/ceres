@@ -36,7 +36,7 @@ export const ParticleDataSourceModel = z.object({
 export type RecordsDataMeasure = z.infer<typeof RecordsDataMeasureModel>
 export const RecordsDataMeasureModel = z.enum(['count', 'bytes', 'average-size'])
 
-const recordsSource = {
+const recordsShape = {
   kind: z.literal('records'),
   measure: z.literal('count'),
   query: FilterQueryModel.catch(() => []),
@@ -47,29 +47,43 @@ their entity's standard filter and query as the list widgets select them. */
 export type RecordsDataSource = z.infer<typeof RecordsDataSourceModel>
 export const RecordsDataSourceModel = z.discriminatedUnion('family', [
   z.object({
-    ...recordsSource,
+    ...recordsShape,
     family: z.literal('messages'),
     measure: RecordsDataMeasureModel,
     filter: MessageFilterModel.catch(() => ({})),
   }),
   z.object({
-    ...recordsSource,
+    ...recordsShape,
     family: z.literal('particles'),
     filter: ParticleFilterModel.catch(() => ({})),
   }),
   z.object({
-    ...recordsSource,
+    ...recordsShape,
     family: z.literal('alerts'),
     filter: AlertFilterModel.catch(() => ({})),
   }),
   z.object({
-    ...recordsSource,
+    ...recordsShape,
     family: z.literal('logs'),
     filter: LogEntryFilterModel.catch(() => ({})),
   }),
 ])
 
+/** An unfiltered records source of `family`, measuring `measure` where the family allows it and
+counting otherwise, since only a message has a payload to measure. */
+export function recordsSource(
+  family: RecordsDataSource['family'],
+  measure: RecordsDataMeasure = 'count',
+): RecordsDataSource {
+  if (family === 'messages') {
+    return { kind: 'records', family, measure, filter: {}, query: [] }
+  }
+
+  return { kind: 'records', family, measure: 'count', filter: {}, query: [] }
+}
+
 /** An engine figure needing no target. */
+export type EngineDataMetric = z.infer<typeof EngineDataMetricModel>
 export const EngineDataMetricModel = z.enum([
   'process-cpu',
   'process-memory',
@@ -227,6 +241,11 @@ export const DataEntryModel = z.object({
 /** A widget's entries, dropping one that no longer parses rather than the whole list. */
 export const DataEntriesModel = safeArrayOf(DataEntryModel)
 
+/** A new entry showing `source`, with its color left for the view to assign. */
+export function dataEntry(source: DataSource, label: string | null = null): DataEntry {
+  return { id: v7(), source, label, color: null }
+}
+
 /** The axis a source's values share with others: their canonical unit, or `unknown` for values
 whose unit Ceres does not know, such as a particle field's. Unknown never shares with a known
 unit. */
@@ -243,7 +262,7 @@ const recordsNames: Record<RecordsDataSource['family'], [single: string, plural:
   logs: ['Log Entry', 'Log Entries'],
 }
 
-const engineNames: Record<z.infer<typeof EngineDataMetricModel>, string> = {
+const engineNames: Record<EngineDataMetric, string> = {
   'process-cpu': 'Engine CPU',
   'process-memory': 'Engine Memory',
   'system-cpu': 'System CPU',
@@ -262,6 +281,11 @@ const componentNames: Record<ComponentDataSource['metric'], string> = {
   'run-seconds': 'Run Time',
   'average-run': 'Average Run',
   'longest-run': 'Longest Run',
+}
+
+/** What a component metric measures, without the connection or run it may be narrowed to. */
+export function componentMetricName(metric: ComponentDataSource['metric']): string {
+  return componentNames[metric]
 }
 
 /** What `source` measures, as a short title for a series, a row or a meter. A particle source
@@ -295,7 +319,7 @@ export function dataSourceName(source: DataSource): string {
       }
 
     case 'component': {
-      const name = componentNames[source.metric]
+      const name = componentMetricName(source.metric)
       if ('connection' in source && source.connection != null) {
         return `${name} (${source.connection})`
       }

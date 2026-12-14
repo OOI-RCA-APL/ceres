@@ -1,6 +1,7 @@
 import { v7 } from 'uuid'
 
 import { AddressSelector } from '@/api/address'
+import { dataEntry } from '@/data-sources'
 import type { DataConnection, DataEntry, ParticleDataSource } from '@/data-sources'
 
 /** One field of one declared particle type on one connection, as the picker selects them.
@@ -87,7 +88,7 @@ export function entryFieldKey(entry: DataEntry): string | null {
 
 /** A new entry plotting `ref`. */
 export function particleEntry(ref: ParticleFieldRef, label: string | null = null): DataEntry {
-  return { id: v7(), source: particleSource(ref), label, color: null }
+  return dataEntry(particleSource(ref), label)
 }
 
 /** Turn `ref`'s field on or off: an entry plotting it is added at the end, or every entry plotting

@@ -7,6 +7,7 @@ import { useEngine } from '@/api/engine'
 import type { ParticleDataSource } from '@/data-sources'
 import { describeSchemaType, isType } from '@/schema-form'
 import type { Schema } from '@/schema-form'
+import { useWorkspace } from '@/workspace'
 
 /** Declared particle types for one component address, from the store behind `useEngine`.
 
@@ -23,6 +24,41 @@ function declaredParticleTypes(
   } catch {
     return []
   }
+}
+
+/** The component addresses a picker offers: `pinned` alone when given, the component page's case,
+or else every component inside the workspace's scope, all of them for an engine-wide one. A pinned
+value that is not a component address offers none. */
+export function useScopedAddresses(pinned: MaybeRefOrGetter<string | null | undefined>) {
+  const engine = useEngine()
+  // Not called when the address is pinned since the component page hosts a picker outside any
+  // workspace.
+  const workspace = toValue(pinned) == null ? useWorkspace() : null
+
+  const addresses = $computed<Address[]>(() => {
+    const value = toValue(pinned)
+    if (value != null) {
+      try {
+        return [Address.parse(value)]
+      } catch {
+        return []
+      }
+    }
+
+    const all = engine.components.all.map((component) => component.address)
+    const scope = workspace?.scope ?? null
+    if (scope == null || scope.isEngine) {
+      return all
+    }
+
+    const base = scope.toString()
+    return all.filter((address) => {
+      const text = address.toString()
+      return text === base || text.startsWith(`${base}.`)
+    })
+  })
+
+  return { addresses: $$(addresses) }
 }
 
 /** Declared particle types for a component address, read from the components listing. */

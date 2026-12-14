@@ -1,6 +1,7 @@
 <script lang="ts" setup>
-import { chartUnitGroups } from '@/chart-entries'
+import { chartAccepts, chartUnitGroups } from '@/chart-entries'
 import type { ParticleManualEntry } from '@/components/c-particle-manual-entry.vue'
+import type { DataSource } from '@/data-sources'
 import { particleEntry } from '@/particle-series'
 import { storedFields, storedRange, type TimeRange } from '@/time-range'
 import { ChartWidgetFitModel, useMixedFields } from '@/workspace'
@@ -27,6 +28,13 @@ function addEntry(entry: ParticleManualEntry) {
 }
 
 const hasSecondAxis = $computed(() => chartUnitGroups(widget.entries).length > 1)
+
+/** Why the chart cannot take `source`, its axes being full with other units. */
+function chartRefusal(source: DataSource): string | null {
+  return chartAccepts(widget.entries, [source])
+    ? null
+    : 'A chart plots at most two units, one per axis.'
+}
 </script>
 
 <template>
@@ -36,8 +44,9 @@ const hasSecondAxis = $computed(() => chartUnitGroups(widget.entries).length > 1
       <c-workspace-widget-chart preview :widget="widget" />
     </div>
     <c-text class="mb-2" variant="title2">Data</c-text>
-    <c-particle-data-picker
-      v-model="widget.entries"
+    <c-data-picker
+      v-model:entries="widget.entries"
+      :accepts="chartRefusal"
       class="mb-2"
       collapse-unselected
       :focus-search="widget.entries.length === 0"

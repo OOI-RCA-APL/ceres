@@ -1,7 +1,7 @@
 <script lang="ts" setup>
 import { onMounted, useTemplateRef } from 'vue'
 
-import { Address } from '@/api/address'
+import type { Address } from '@/api/address'
 import { useEngine } from '@/api/engine'
 import type { DataEntry } from '@/data-sources'
 import icons from '@/icons'
@@ -13,9 +13,9 @@ import {
   particleTypeEntries,
   type ParticleTypeEntry,
   useParticleTypesByAddress,
+  useScopedAddresses,
 } from '@/particle-types'
 import { createRowSelection } from '@/row-selection'
-import { useWorkspace } from '@/workspace'
 import type { SelectMode } from '@/workspace'
 
 const {
@@ -27,6 +27,8 @@ const {
   collapseUnselected = false,
   maxHeight = 232,
   focusSearch = false,
+  search = null,
+  blockedReason = null,
 } = defineProps<{
   /** Fixes the tree to this one address rather than a workspace's placement subtree, the
   component page's case. */
@@ -49,6 +51,11 @@ const {
   /** Puts the cursor in the search box as the tree mounts, for a host opening on an empty
   choice. */
   focusSearch?: boolean
+  /** What a host's own search input holds, which drops the tree's input, frame and scrolling
+  for the host's, and its no-match note for the host's other results. */
+  search?: string | null
+  /** Why no further field can be toggled on, which disables every field not yet on. */
+  blockedReason?: string | null
 }>()
 
 const emit = defineEmits<{
@@ -194,36 +201,12 @@ function onTypePress(ref: ParticleTypeRef, event: PointerEvent) {
 
 const engine = useEngine()
 
-// Not called when the address is pinned since the component page hosts this outside any
-// workspace's own tree.
-const workspace = pinnedAddress == null ? useWorkspace() : null
-
-const addressNodes = $computed<Address[]>(() => {
-  if (pinnedAddress != null) {
-    try {
-      return [Address.parse(pinnedAddress)]
-    } catch {
-      return []
-    }
-  }
-
-  const all = engine.components.all.map((component) => component.address)
-  const scope = workspace?.scope ?? null
-  if (scope == null || scope.isEngine) {
-    return all
-  }
-
-  const base = scope.toString()
-  return all.filter((address) => {
-    const value = address.toString()
-    return value === base || value.startsWith(`${base}.`)
-  })
-})
+const addressNodes = $(useScopedAddresses(() => pinnedAddress).addresses)
 
 /** What the search input holds, matched case-insensitively across the tree. */
 let filter = $ref<string>('')
 
-const normalizedFilter = $computed(() => filter.trim().toLowerCase())
+const normalizedFilter = $computed(() => (search ?? filter).trim().toLowerCase())
 
 const declaredByAddress = $(
   useParticleTypesByAddress(() => addressNodes.map((node) => node.toString())).types,
@@ -271,47 +254,52 @@ function toggleField(ref: ParticleFieldRef, value: boolean) {
   modelValue = toggleParticleField(modelValue, ref, value)
 }
 
-const search = useTemplateRef<HTMLInputElement>('search')
+const searchInput = useTemplateRef<HTMLInputElement>('searchInput')
 
 // Focused as the tree mounts, ahead of a hosting dialog's own first focus, which leaves focus
 // where it already sits inside the dialog.
 onMounted(() => {
   if (focusSearch) {
-    search.value?.focus()
+    searchInput.value?.focus()
   }
 })
 </script>
 
 <template>
   <div>
-    <div :class="!frameless && 'border-default rounded-md border'">
-      <div class="flex items-center gap-2 px-2">
-        <c-icon class="text-muted shrink-0" :name="icons.search" size="14" />
-        <input
-          ref="search"
-          v-model="filter"
-          aria-label="Search Data"
-          class="h-7 w-full bg-transparent text-xs outline-none"
-          placeholder="Search"
-          spellcheck="false"
-          type="text"
-        />
-        <c-button
-          v-if="filter !== ''"
-          color="neutral"
-          :icon="icons.clear"
-          size="xs"
-          square
-          variant="ghost"
-          @click="filter = ''"
-        />
-      </div>
-      <c-separator />
-      <div class="overflow-y-auto py-1" :style="{ maxHeight: `${maxHeight}px` }">
+    <div :class="!frameless && search == null && 'border-default rounded-md border'">
+      <template v-if="search == null">
+        <div class="flex items-center gap-2 px-2">
+          <c-icon class="text-muted shrink-0" :name="icons.search" size="14" />
+          <input
+            ref="searchInput"
+            v-model="filter"
+            aria-label="Search Data"
+            class="h-7 w-full bg-transparent text-xs outline-none"
+            placeholder="Search"
+            spellcheck="false"
+            type="text"
+          />
+          <c-button
+            v-if="filter !== ''"
+            color="neutral"
+            :icon="icons.clear"
+            size="xs"
+            square
+            variant="ghost"
+            @click="filter = ''"
+          />
+        </div>
+        <c-separator />
+      </template>
+      <div
+        :class="search == null && 'overflow-y-auto py-1'"
+        :style="search == null ? { maxHeight: `${maxHeight}px` } : undefined"
+      >
         <div v-if="addressNodes.length === 0" class="px-2 py-1">
           <c-text variant="description">No components in this scope.</c-text>
         </div>
-        <div v-else-if="visibleNodes.length === 0" class="px-2 py-1">
+        <div v-else-if="visibleNodes.length === 0 && search == null" class="px-2 py-1">
           <c-text variant="description">No matching fields.</c-text>
         </div>
         <c-particle-data-picker-address
@@ -320,6 +308,7 @@ onMounted(() => {
           v-model:expanded-types="expandedTypes"
           :address="node"
           :bare="addressNodes.length === 1"
+          :blocked-reason="blockedReason"
           :collapse-unselected="collapseUnselected"
           :filter="normalizedFilter"
           :item-actions="itemActions"

@@ -5,6 +5,10 @@ import { useAccess } from '@/api/access'
 import { Address } from '@/api/address'
 import type { ActionInfo } from '@/api/components'
 import { useEngine } from '@/api/engine'
+import { chartAccepts } from '@/chart-entries'
+import type { DataSource } from '@/data-sources'
+import { chartWidgetFor, meterWidgetsFor, namedBySource } from '@/data-widgets'
+import icons from '@/icons'
 import { useNotify } from '@/notify'
 import {
   addableWidgetInfos,
@@ -91,6 +95,32 @@ function add(widgets: Widget[], configure: boolean) {
 function addKind(type: WidgetType) {
   add([createWidget(type)], true)
 }
+
+/** The measurements picked to build from, cleared with each new component. */
+let measurements = $ref<DataSource[]>([])
+
+watch(
+  () => address,
+  () => {
+    measurements = []
+  },
+)
+
+/** Why one chart cannot plot the picked measurements, or `null` when it can. */
+const chartRefusal = $computed(() => {
+  if (measurements.length === 0) {
+    return 'Choose the measurements to chart.'
+  }
+
+  return chartAccepts([], measurements) ? null : 'A chart plots at most two units, one per axis.'
+})
+
+function addMeasurementChart() {
+  const widget = chartWidgetFor(measurements.map(namedBySource))
+  if (widget != null) {
+    add([widget], false)
+  }
+}
 </script>
 
 <template>
@@ -168,6 +198,41 @@ function addKind(type: WidgetType) {
               @create="(widgets: Widget[]) => add(widgets, false)"
             />
           </template>
+          <!-- Stored records and the engine's figures belong to no one component, so they are
+          offered whichever is chosen, beside what the chosen component did. -->
+          <c-text variant="title3">Measurements</c-text>
+          <c-data-picker
+            :key="`measurements-${address}`"
+            v-model:selection="measurements"
+            :address
+            collapse-unselected
+            :groups="
+              component == null ? ['records', 'engine'] : ['records', 'engine', 'components']
+            "
+            selection-mode="highlight"
+          />
+          <div class="flex justify-end gap-2">
+            <c-tooltip :disabled="chartRefusal == null" :text="chartRefusal ?? ''">
+              <c-button
+                color="neutral"
+                :disabled="chartRefusal != null"
+                :icon="icons.chart"
+                label="Add Chart"
+                size="sm"
+                variant="soft"
+                @click="addMeasurementChart"
+              />
+            </c-tooltip>
+            <c-button
+              color="neutral"
+              :disabled="measurements.length === 0"
+              :icon="icons.meter"
+              :label="measurements.length > 1 ? 'Add Meters' : 'Add Meter'"
+              size="sm"
+              variant="soft"
+              @click="add(meterWidgetsFor(measurements.map(namedBySource)), false)"
+            />
+          </div>
         </template>
       </div>
     </template>

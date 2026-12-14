@@ -1,8 +1,7 @@
 <script lang="ts" setup>
 import { useEngine } from '@/api/engine'
-import { dataCapabilities } from '@/data-sources'
-import type { ParticleFieldRef } from '@/particle-series'
-import { particleFieldRef, particleSource } from '@/particle-series'
+import { dataCapabilities, type DataSource } from '@/data-sources'
+import { particleSource } from '@/particle-series'
 import { fieldUnit } from '@/particle-types'
 import { TextWeightModel, useMixedFields, useWorkspace } from '@/workspace'
 import type { MeterWidget } from '@/workspace'
@@ -48,22 +47,17 @@ const thresholds = [
 
 // The widget's own source is the selection, so the tree highlights what is stored and a pick
 // writes straight back, single-select since a meter shows one value.
-const selected = $computed<ParticleFieldRef[]>({
-  get: () => {
-    const ref = shownParticle == null ? null : particleFieldRef(shownParticle)
-    if (ref == null || resolvedParticleAddress == null) {
-      return []
-    }
-
-    return [{ ...ref, address: resolvedParticleAddress }]
-  },
-  set: (refs) => {
-    const ref = refs[0]
-    if (ref != null) {
-      widget.source = particleSource(ref)
+const selection = $computed<DataSource[]>({
+  get: () => (widget.source == null ? [] : [widget.source]),
+  set: (sources) => {
+    const [source] = sources
+    if (source != null) {
+      widget.source = source
     }
   },
 })
+
+const shownRecords = $computed(() => (widget.source?.kind === 'records' ? widget.source : null))
 </script>
 
 <template>
@@ -75,13 +69,20 @@ const selected = $computed<ParticleFieldRef[]>({
     </div>
     <div>
       <c-text class="mb-2" variant="title2">Data</c-text>
-      <c-particle-data-picker
-        v-model:selected="selected"
+      <c-data-picker
+        v-model:selection="selection"
         class="mb-2"
         collapse-unselected
         :focus-search="widget.source == null"
         selection-mode="highlight"
         single
+      />
+      <!-- Records count by the family's standard filter, a payload prefix included. -->
+      <c-filter-bar
+        v-if="shownRecords != null"
+        v-model="shownRecords.query"
+        class="mb-2"
+        :record-kind="shownRecords.family"
       />
       <c-particle-manual-entry
         choose-label="Use"
