@@ -356,13 +356,37 @@
       },
       {
         "default": null,
+        "name": "connection",
+        "nullable": false,
+        "type": "TEXT"
+      },
+      {
+        "default": null,
+        "name": "direction",
+        "nullable": false,
+        "type": "TEXT"
+      },
+      {
+        "default": null,
         "name": "level",
         "nullable": false,
         "type": "TEXT"
       },
       {
         "default": null,
+        "name": "type",
+        "nullable": false,
+        "type": "TEXT"
+      },
+      {
+        "default": null,
         "name": "count",
+        "nullable": false,
+        "type": "INTEGER"
+      },
+      {
+        "default": null,
+        "name": "bytes",
         "nullable": false,
         "type": "INTEGER"
       }
@@ -373,9 +397,41 @@
       "table_name",
       "hour",
       "address",
-      "level"
+      "connection",
+      "direction",
+      "level",
+      "type"
     ],
-    "statement": "CREATE TABLE record_counts ( table_name TEXT NOT NULL, hour TEXT NOT NULL, address TEXT NOT NULL, level TEXT NOT NULL, count INTEGER NOT NULL, CONSTRAINT pk_record_counts PRIMARY KEY (table_name, hour, address, level) )"
+    "statement": "CREATE TABLE record_counts ( table_name TEXT NOT NULL, hour TEXT NOT NULL, address TEXT NOT NULL, connection TEXT NOT NULL, direction TEXT NOT NULL, level TEXT NOT NULL, type TEXT NOT NULL, count INTEGER NOT NULL, bytes INTEGER NOT NULL, CONSTRAINT pk_record_counts PRIMARY KEY (table_name, hour, address, connection, direction, level, type) )"
+  },
+  "record_hours": {
+    "columns": [
+      {
+        "default": null,
+        "name": "table_name",
+        "nullable": false,
+        "type": "TEXT"
+      },
+      {
+        "default": null,
+        "name": "hour",
+        "nullable": false,
+        "type": "TEXT"
+      },
+      {
+        "default": null,
+        "name": "generation",
+        "nullable": false,
+        "type": "INTEGER"
+      }
+    ],
+    "foreign_keys": [],
+    "indexes": [],
+    "primary_key": [
+      "table_name",
+      "hour"
+    ],
+    "statement": "CREATE TABLE record_hours ( table_name TEXT NOT NULL, hour TEXT NOT NULL, generation INTEGER NOT NULL, CONSTRAINT pk_record_hours PRIMARY KEY (table_name, hour) )"
   },
   "settings": {
     "columns": [

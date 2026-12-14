@@ -24,7 +24,7 @@ from tests import introspection
 pytestmark = pytest.mark.databases()
 """Every backend, since drift between the migrations and the models is backend specific."""
 
-_UNMODELED_TABLES = {"migrations", "engine_metrics", "record_counts"}
+_UNMODELED_TABLES = {"migrations", "engine_metrics", "record_counts", "record_hours"}
 """Tables owned by the migration runner, the engine's metrics or the record count triggers,
 which no entity describes.
 

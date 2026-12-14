@@ -1532,6 +1532,73 @@ mod tests {
         assert_eq!(first_integer(&left), Some(0));
     }
 
+    #[tokio::test]
+    async fn every_change_to_an_hour_moves_its_generation_on_sqlite() {
+        let directory = tempfile::tempdir().unwrap();
+        let store = logs_store(directory.path()).await;
+        changes_move_generations(store).await;
+    }
+
+    #[tokio::test]
+    async fn every_change_to_an_hour_moves_its_generation_on_turso() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("records.turso");
+        let path = path.to_str().unwrap();
+        let store = RecordStore::turso(path, false, Vec::new(), Vec::new(), Vec::new());
+        changes_move_generations(store).await;
+    }
+
+    /// Check that inserts, content-only updates and deletes each move the hour's generation, and
+    /// that the rollup sums message payload bytes per direction.
+    async fn changes_move_generations(store: RecordStore) {
+        migrate(&store, all(), &mut SilentReporter).await.unwrap();
+        let generation = async || {
+            let rows = store
+                .fetch_dynamic(
+                    None,
+                    "SELECT generation FROM record_hours WHERE table_name = 'logs'",
+                    Vec::new(),
+                )
+                .await
+                .unwrap();
+            first_integer(&rows)
+        };
+        let statements = [
+            "INSERT INTO logs (id, address, timestamp, level, content) \
+             VALUES ('1', '@a', '2026-12-01 10:15:00.000000', 'info', 'x')",
+            "UPDATE logs SET content = 'y' WHERE id = '1'",
+            "DELETE FROM logs WHERE id = '1'",
+        ];
+        let mut seen = vec![generation().await];
+        for statement in statements {
+            store.execute_script(statement).await.unwrap();
+            seen.push(generation().await);
+        }
+        assert_eq!(seen[0], None);
+        assert!(seen[1..].iter().all(Option::is_some), "{seen:?}");
+        assert!(seen[1] != seen[2] && seen[2] != seen[3], "{seen:?}");
+
+        store
+            .execute_script(
+                "INSERT INTO messages (id, address, timestamp, direction, data) VALUES \
+                 ('1', '@a', '2026-12-01 10:15:00.000000', 'receive', X'616263'), \
+                 ('2', '@a', '2026-12-01 10:20:00.000000', 'receive', X'6465'), \
+                 ('3', '@a', '2026-12-01 10:25:00.000000', 'send', X'66')",
+            )
+            .await
+            .unwrap();
+        let bytes = store
+            .fetch_dynamic(
+                None,
+                "SELECT bytes FROM record_counts \
+                 WHERE table_name = 'messages' AND direction = 'receive'",
+                Vec::new(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(first_integer(&bytes), Some(5));
+    }
+
     /// Open a store over a fresh database holding the log table.
     async fn logs_store(directory: &std::path::Path) -> RecordStore {
         let path = directory.join("records.sqlite");

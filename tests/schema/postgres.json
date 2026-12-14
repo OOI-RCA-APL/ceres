@@ -354,7 +354,25 @@
       },
       {
         "default": null,
+        "name": "connection",
+        "nullable": false,
+        "type": "text"
+      },
+      {
+        "default": null,
+        "name": "direction",
+        "nullable": false,
+        "type": "text"
+      },
+      {
+        "default": null,
         "name": "level",
+        "nullable": false,
+        "type": "text"
+      },
+      {
+        "default": null,
+        "name": "type",
         "nullable": false,
         "type": "text"
       },
@@ -363,13 +381,47 @@
         "name": "count",
         "nullable": false,
         "type": "bigint"
+      },
+      {
+        "default": null,
+        "name": "bytes",
+        "nullable": false,
+        "type": "bigint"
       }
     ],
     "constraints": [
-      "PRIMARY KEY (table_name, hour, address, level)"
+      "PRIMARY KEY (table_name, hour, address, connection, direction, level, type)"
     ],
     "indexes": [
-      "CREATE UNIQUE INDEX pk_record_counts ON record_counts USING btree (table_name, hour, address, level)"
+      "CREATE UNIQUE INDEX pk_record_counts ON record_counts USING btree (table_name, hour, address, connection, direction, level, type)"
+    ]
+  },
+  "record_hours": {
+    "columns": [
+      {
+        "default": null,
+        "name": "table_name",
+        "nullable": false,
+        "type": "text"
+      },
+      {
+        "default": null,
+        "name": "hour",
+        "nullable": false,
+        "type": "timestamp without time zone"
+      },
+      {
+        "default": null,
+        "name": "generation",
+        "nullable": false,
+        "type": "bigint"
+      }
+    ],
+    "constraints": [
+      "PRIMARY KEY (table_name, hour)"
+    ],
+    "indexes": [
+      "CREATE UNIQUE INDEX pk_record_hours ON record_hours USING btree (table_name, hour)"
     ]
   },
   "settings": {
