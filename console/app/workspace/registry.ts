@@ -181,22 +181,6 @@ export const widgetInfos = {
       paddingClass: [],
     }),
   },
-  metrics: {
-    type: 'metrics',
-    name: 'Metrics',
-    model: widgetModels.metrics,
-    component: defineAsyncComponent(() => import('@/components/c-workspace-widget-metrics.vue')),
-    settingsComponent: defineAsyncComponent(
-      () => import('@/components/c-workspace-widget-metrics-settings.vue'),
-    ),
-    options: widgetOptions({
-      minHeight: 200,
-      initialHeight: 300,
-      paddingClass: [],
-      reloadOnThemeChange: true,
-      opensSettingsWhenAdded: true,
-    }),
-  },
   section: {
     type: 'section',
     name: 'Section',

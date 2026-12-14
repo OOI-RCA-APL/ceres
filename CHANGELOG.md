@@ -84,8 +84,6 @@ written, and the release workflow refuses a version that has no entry here.
   "Records", and under "Metrics" totals what each connection received and each routine, job and
   procedure call ran. One span, from the last hour to the last year, covers every one of these
   statistics, and the console remembers it.
-- A "Metrics" widget puts any of those figures on a workspace: the engine's CPU, memory, disks or
-  database as a table or a chart, or a component's records or connection and run activity.
 - A component's page shows its workspace, which scrolls on its own and keeps each tab's place.
   "Details" opens the component's status, data, controls, storage and setup beside it, so a source
   is dragged straight onto the workspace, and covers it on a narrow screen. With no workspace

@@ -8,8 +8,8 @@ import {
   comparableWorkspaceData,
   createWidget,
   defaultWidgetName,
+  getWidgetInfo,
   type MeterWidget,
-  MetricsWidgetModel,
   pagesOf,
   resolveWidgetAddress,
   type SectionWidget,
@@ -74,17 +74,14 @@ describe('a chart widget', () => {
   })
 })
 
-describe('a metrics widget', () => {
-  it("shows the engine's CPU as a table until told otherwise", () => {
-    expect(createWidget('metrics')).toMatchObject({ name: 'Metrics', shows: 'cpu', view: 'table' })
-  })
-
-  it('falls back to what it can show when it stored a figure this console lacks', () => {
-    expect(MetricsWidgetModel.parse({ type: 'metrics', shows: 'gpu' }).shows).toBe('cpu')
-  })
-})
-
 describe('a stored widget of an unknown kind', () => {
+  it('keeps a saved preview Metrics widget as one, since it has no converter', () => {
+    const [held] = loaded({ id: 'w1', name: 'Load', width: 60, type: 'metrics', shows: 'cpu' })
+
+    expect(held).toMatchObject({ type: 'metrics', name: 'Load', shows: 'cpu' })
+    expect(getWidgetInfo(held!.type).name).toBe('Unknown Widget')
+  })
+
   it('is kept exactly as it came rather than dropped', () => {
     const data = WorkspaceDataModel.parse({
       layout: [
