@@ -1,6 +1,6 @@
 # Coverage
 
-<!-- coverage:fingerprint:7f49ddd2f39801a5 -->
+<!-- coverage:fingerprint:05d415559fe24cc7 -->
 
 ## Python
 
@@ -128,14 +128,14 @@
 | `rust/ceres-cli/src/client.rs` | 56% |
 | `rust/ceres-cli/src/commands/console.rs` | 59% |
 | `rust/ceres-cli/src/commands/database.rs` | 0% |
-| `rust/ceres-cli/src/commands/dump.rs` | 82% |
+| `rust/ceres-cli/src/commands/dump.rs` | 81% |
 | `rust/ceres-cli/src/commands/engine.rs` | 45% |
 | `rust/ceres-cli/src/commands/entities.rs` | 97% |
 | `rust/ceres-cli/src/commands/exports.rs` | 52% |
 | `rust/ceres-cli/src/commands/follow.rs` | 0% |
 | `rust/ceres-cli/src/commands/generate.rs` | 88% |
 | `rust/ceres-cli/src/commands/offline.rs` | 88% |
-| `rust/ceres-cli/src/commands/records.rs` | 60% |
+| `rust/ceres-cli/src/commands/records.rs` | 59% |
 | `rust/ceres-cli/src/commands/reload.rs` | 64% |
 | `rust/ceres-cli/src/commands/run.rs` | 30% |
 | `rust/ceres-cli/src/commands/service.rs` | 0% |
@@ -169,25 +169,26 @@
 | `rust/ceres-core/src/lib.rs` | 7% |
 | `rust/ceres-core/src/logging.rs` | 28% |
 | `rust/ceres-core/src/media.rs` | 0% |
-| `rust/ceres-core/src/metrics.rs` | 71% |
+| `rust/ceres-core/src/metrics.rs` | 72% |
 | `rust/ceres-core/src/migrations.rs` | 0% |
 | `rust/ceres-core/src/server.rs` | 0% |
 | `rust/ceres-core/src/store.rs` | 0% |
 | `rust/ceres-core/src/writer.rs` | 38% |
+| `rust/ceres-database/src/aggregate.rs` | 90% |
 | `rust/ceres-database/src/backend.rs` | 52% |
 | `rust/ceres-database/src/backlog.rs` | 95% |
 | `rust/ceres-database/src/binder.rs` | 8% |
 | `rust/ceres-database/src/credentials.rs` | 90% |
 | `rust/ceres-database/src/describe.rs` | 100% |
-| `rust/ceres-database/src/dynamic.rs` | 50% |
+| `rust/ceres-database/src/dynamic.rs` | 51% |
 | `rust/ceres-database/src/entities.rs` | 81% |
-| `rust/ceres-database/src/filter.rs` | 79% |
+| `rust/ceres-database/src/filter.rs` | 80% |
 | `rust/ceres-database/src/load.rs` | 94% |
 | `rust/ceres-database/src/migrations.rs` | 97% |
-| `rust/ceres-database/src/records.rs` | 60% |
+| `rust/ceres-database/src/records.rs` | 67% |
 | `rust/ceres-database/src/selector.rs` | 94% |
 | `rust/ceres-database/src/set.rs` | 76% |
-| `rust/ceres-database/src/store.rs` | 69% |
+| `rust/ceres-database/src/store.rs` | 74% |
 | `rust/ceres-database/src/turso.rs` | 67% |
 | `rust/ceres-database/src/writer.rs` | 71% |
 | `rust/ceres-entities/src/address.rs` | 89% |
@@ -222,9 +223,9 @@
 | `rust/ceres-server/src/api/auth.rs` | 95% |
 | `rust/ceres-server/src/api/config.rs` | 100% |
 | `rust/ceres-server/src/api/dispatch.rs` | 90% |
-| `rust/ceres-server/src/api/files.rs` | 95% |
+| `rust/ceres-server/src/api/files.rs` | 96% |
 | `rust/ceres-server/src/api/mod.rs` | 100% |
-| `rust/ceres-server/src/api/records.rs` | 75% |
+| `rust/ceres-server/src/api/records.rs` | 79% |
 | `rust/ceres-server/src/api/schema.rs` | 100% |
 | `rust/ceres-server/src/api/served.rs` | 96% |
 | `rust/ceres-server/src/api/streams.rs` | 93% |
@@ -234,9 +235,9 @@
 | `rust/ceres-server/src/body.rs` | 86% |
 | `rust/ceres-server/src/cookie.rs` | 100% |
 | `rust/ceres-server/src/error.rs` | 100% |
-| `rust/ceres-server/src/host.rs` | 48% |
+| `rust/ceres-server/src/host.rs` | 45% |
 | `rust/ceres-server/src/layers.rs` | 94% |
-| `rust/ceres-server/src/lib.rs` | 98% |
+| `rust/ceres-server/src/lib.rs` | 99% |
 | `rust/ceres-server/src/redirect.rs` | 100% |
 | `rust/ceres-server/src/scrub.rs` | 97% |
 | `rust/ceres-server/src/serve.rs` | 97% |
@@ -251,5 +252,5 @@
 | `rust/ceres-webrtc/src/server.rs` | 85% |
 | `rust/ceres-webrtc/src/session.rs` | 87% |
 | `rust/ceres-webrtc/src/socket.rs` | 96% |
-| **Total** | **76%** |
+| **Total** | **77%** |
 <!-- coverage:rust:end -->
