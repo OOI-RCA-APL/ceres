@@ -335,16 +335,16 @@ export function fieldSeries(aggregate: RecordAggregate): DataSeries {
 }
 
 /** The statistics of `series` that `capabilities` support, leaving out any that its points cannot
-give exactly. A total's average is per interval, a gauge's is weighted by how many measurements
-each point averages, and a ratio's divides its summed parts. An extremum comes only from points
-keeping it, never from a mean. */
+give exactly. A gauge's average is weighted by how many measurements each point averages, and a
+ratio's divides its summed parts. An extremum comes only from points keeping it, never from a
+mean. A total over a span holding nothing is zero, the one statistic an empty series gives. */
 export function dataStatistics(
   series: DataSeries,
   capabilities: DataCapabilities,
 ): Partial<Record<DataStatistic, number>> {
   const points = series.points
   if (points.length === 0) {
-    return {}
+    return capabilities.statistics.includes('total') ? { total: 0 } : {}
   }
 
   const statistics: Partial<Record<DataStatistic, number>> = {}
@@ -393,7 +393,7 @@ function extremum(values: (number | undefined)[], pick: (...values: number[]) =>
 function averageOf(points: DataPoint[], capabilities: DataCapabilities): number | null {
   switch (capabilities.semantics) {
     case 'total':
-      return sum(points.map((point) => point.value)) / points.length
+      return null
     case 'gauge': {
       const weight = sum(points.map((point) => point.weight))
       return weight === 0 ? null : sum(points.map((point) => point.value * point.weight)) / weight
@@ -659,6 +659,10 @@ export function dataReading(
 ): DataReading {
   if (series == null) {
     return { value: undefined, observedAt: null, available: true }
+  }
+
+  if (!series.available) {
+    return { value: undefined, observedAt: null, available: false }
   }
 
   const capabilities = dataCapabilities(source)

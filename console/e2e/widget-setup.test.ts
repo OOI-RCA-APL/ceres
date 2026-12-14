@@ -50,7 +50,7 @@ test.describe('a new chart or meter', () => {
       .getByRole('checkbox')
       .check()
 
-    await expect(dialog.locator('[data-chart-entry]', { hasText: 'Engine CPU' })).toBeVisible()
+    await expect(dialog.locator('[data-entry]', { hasText: 'Engine CPU' })).toBeVisible()
   })
 
   test('a chart refuses a third unit and says why', async ({ engine, page }) => {
@@ -69,6 +69,28 @@ test.describe('a new chart or meter', () => {
     await expect(
       page.getByText('A chart plots at most two units, one per axis.').first(),
     ).toBeVisible()
+  })
+})
+
+test.describe('a new table', () => {
+  test('shows each source now, and a total only where one adds up', async ({ engine, page }) => {
+    await addWidget(page, engine, 'Table')
+    const dialog = page.getByRole('dialog')
+    const choice = (title: string) =>
+      dialog.locator('[data-data-choice]', { hasText: new RegExp(`^${title}`) })
+    await dialog.getByRole('button', { name: 'Records' }).click()
+    await dialog.getByRole('button', { name: 'Engine' }).click()
+    await choice('Engine CPU').getByRole('checkbox').check()
+    await choice('Messages').getByRole('checkbox').check()
+    await dialog.getByRole('checkbox', { name: 'Average' }).check()
+    await dialog.getByRole('checkbox', { name: 'Total' }).check()
+    await page.getByRole('button', { name: 'Done' }).click()
+
+    const table = page.locator('[data-widget-id]').filter({ hasText: 'Table' })
+    const row = (name: string) => table.getByRole('row').filter({ hasText: name })
+    await expect(row('Engine CPU').locator('[data-table-now]')).toHaveText(/%$/)
+    await expect(row('Engine CPU').getByRole('cell').last()).toHaveText('Not Available')
+    await expect(row('Messages').getByRole('cell').last()).toHaveText(/^\d/)
   })
 })
 

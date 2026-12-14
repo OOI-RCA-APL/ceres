@@ -66,7 +66,9 @@ export function unsupportedStatisticReason(
       : 'A ratio does not add up over time.'
   }
 
-  return `This history keeps no ${statistic}.`
+  return capabilities.semantics === 'total'
+    ? `A total has no ${statistic} over one span.`
+    : `This history keeps no ${statistic}.`
 }
 
 type RowStatistics = Pick<DataTableRow, 'statistics' | 'missing'>
@@ -91,16 +93,12 @@ export function seriesStatistics(
       result.missing[statistic] = unsupported
     } else if (!series.available) {
       result.missing[statistic] = 'Nothing measures this here.'
-    } else if (series.points.length === 0) {
-      if (statistic === 'total') {
-        result.statistics.total = 0
-      } else {
-        result.missing[statistic] = 'Nothing was measured over the span.'
-      }
-    } else if (computed[statistic] == null) {
-      result.missing[statistic] = `This history keeps no ${statistic} for part of the span.`
-    } else {
+    } else if (computed[statistic] != null) {
       result.statistics[statistic] = computed[statistic]
+    } else if (series.points.length === 0) {
+      result.missing[statistic] = 'Nothing was measured over the span.'
+    } else {
+      result.missing[statistic] = `This history keeps no ${statistic} for part of the span.`
     }
   }
 

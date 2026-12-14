@@ -52,7 +52,7 @@ function chartRefusal(source: DataSource): string | null {
       :focus-search="widget.entries.length === 0"
     />
     <c-particle-manual-entry class="mb-2" labeled @choose="addEntry" />
-    <c-chart-series-list class="mb-4" :widget />
+    <c-data-entry-list class="mb-4" :widget />
     <c-text class="mb-2" variant="title2">Range</c-text>
     <!-- The range the chart opens with, which each viewer then moves on the chart itself. -->
     <c-time-range v-model="storedDefault" class="mb-4" />

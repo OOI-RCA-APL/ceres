@@ -173,11 +173,13 @@ const gauge = (unit: DataUnit, numeric = true): DataCapabilities => ({
   statistics: ['average', 'minimum', 'maximum'],
 })
 
+/** A total's only statistic over a span is the total itself. Its average, minimum or maximum per
+interval would depend on how the span is cut, and intervals holding nothing go unreported. */
 const total = (unit: DataUnit): DataCapabilities => ({
   numeric: true,
   unit,
   semantics: 'total',
-  statistics: ['average', 'minimum', 'maximum', 'total'],
+  statistics: ['total'],
 })
 
 const ratio = (unit: DataUnit, statistics: DataStatistic[] = ['average']): DataCapabilities => ({

@@ -145,6 +145,9 @@ export const widgetInfos = {
     name: 'Table',
     model: widgetModels.table,
     component: defineAsyncComponent(() => import('@/components/c-workspace-widget-table.vue')),
+    settingsComponent: defineAsyncComponent(
+      () => import('@/components/c-workspace-widget-table-settings.vue'),
+    ),
     options: widgetOptions({
       minHeight: 100,
       initialHeight: 200,

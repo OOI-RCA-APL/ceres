@@ -274,4 +274,17 @@ describe('dataReading', () => {
       observedAt: null,
     })
   })
+
+  it('totals a window holding no records as zero', () => {
+    const source = messages('count')
+
+    expect(dataReading(source, aggregateSeries(source, aggregate([])), 0).value).toBe(0)
+  })
+
+  it('reads nothing, never zero, from what the engine does not measure', () => {
+    const source: EngineDataSource = { kind: 'engine', metric: 'database-cpu' }
+    const series = engineSeries(source, { stored: [], live: [measurement(1, 40)] })
+
+    expect(dataReading(source, series, 0)).toMatchObject({ value: undefined, available: false })
+  })
 })

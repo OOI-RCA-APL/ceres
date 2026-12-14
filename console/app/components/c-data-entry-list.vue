@@ -10,10 +10,18 @@ import icons from '@/icons'
 import { duplicateEntry } from '@/particle-series'
 import { connectionLabel, useParticleTypesByAddress } from '@/particle-types'
 import { ChartWidgetSeriesTypeModel } from '@/workspace'
-import type { ChartWidget, ChartWidgetSeriesType } from '@/workspace'
+import type { ChartWidget, ChartWidgetSeriesType, TableWidget } from '@/workspace'
 
-/** The live working copy whose entries this lists, each with its label, shape and color. */
-const { widget } = defineProps<{ widget: ChartWidget }>()
+/** The live working copy whose entries this lists, each with its label and color, and its shape
+on a chart. */
+const { widget } = defineProps<{ widget: ChartWidget | TableWidget }>()
+
+defineSlots<{
+  /** More settings of one entry, shown under its row. */
+  entry?: (props: { entry: DataEntry }) => unknown
+}>()
+
+const chart = $computed(() => (widget.type === 'chart' ? widget : null))
 
 const engine = useEngine()
 
@@ -89,20 +97,28 @@ function entryItems(entry: DataEntry): DropdownMenuItem[] {
   ]
 }
 
-// What the chart draws this entry in. An entry without a chosen color has none to show, and the
-// swatch must still stand for the line it edits.
+// What the view draws this entry in. An entry without a chosen color has none to show, and the
+// swatch must still stand for the series or row it edits.
 function colorOf(entry: DataEntry, index: number): string {
   return entry.color ?? defaultSeriesColor(index)
 }
 
 function setType(entry: DataEntry, type: ChartWidgetSeriesType) {
-  widget.seriesTypes = { ...widget.seriesTypes, [entry.id]: type }
+  if (chart != null) {
+    chart.seriesTypes = { ...chart.seriesTypes, [entry.id]: type }
+  }
 }
 
+/** Remove `entry` with the settings the widget keeps for it by ID. */
 function remove(entry: DataEntry) {
   widget.entries = widget.entries.filter((current) => current.id !== entry.id)
-  const { [entry.id]: _removed, ...rest } = widget.seriesTypes
-  widget.seriesTypes = rest
+  if (widget.type === 'chart') {
+    const { [entry.id]: _removed, ...rest } = widget.seriesTypes
+    widget.seriesTypes = rest
+  } else {
+    const { [entry.id]: _removed, ...rest } = widget.thresholds
+    widget.thresholds = rest
+  }
 }
 </script>
 
@@ -111,7 +127,7 @@ function remove(entry: DataEntry) {
     <div v-if="widget.entries.length === 0" class="px-2 py-1">
       <c-text variant="description">No data chosen.</c-text>
     </div>
-    <div v-for="(entry, index) in widget.entries" :key="entry.id" data-chart-entry>
+    <div v-for="(entry, index) in widget.entries" :key="entry.id" data-entry>
       <div class="flex min-h-6 items-center gap-2 px-2 py-0.5">
         <div class="flex min-w-0 grow flex-col">
           <div class="flex items-center gap-1.5">
@@ -141,17 +157,17 @@ function remove(entry: DataEntry) {
           spellcheck="false"
           type="text"
         />
-        <c-tooltip text="Series Type">
+        <c-tooltip v-if="chart != null" text="Series Type">
           <c-select
             class="w-24 shrink-0"
             :items="[...ChartWidgetSeriesTypeModel.options]"
-            :model-value="chartSeriesType(widget, entry)"
+            :model-value="chartSeriesType(chart, entry)"
             size="xs"
             variant="ghost"
             @update:model-value="(value: ChartWidgetSeriesType) => setType(entry, value)"
           />
         </c-tooltip>
-        <c-tooltip text="Series Color">
+        <c-tooltip :text="chart == null ? 'Row Color' : 'Series Color'">
           <c-color-input
             :model-value="colorOf(entry, index)"
             @update:model-value="entry.color = $event"
@@ -184,6 +200,7 @@ function remove(entry: DataEntry) {
         class="px-2 pb-1"
         :record-kind="entry.source.family"
       />
+      <slot :entry name="entry" />
     </div>
   </div>
 </template>

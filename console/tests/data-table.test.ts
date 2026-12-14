@@ -82,10 +82,10 @@ describe('seriesStatistics', () => {
     expect(missing).toEqual({ minimum: 'This history keeps no minimum.' })
   })
 
-  it('reads an empty span as a total of zero and nothing else', () => {
+  it('reads an empty span as a total of zero, and gives a total no average', () => {
     const { statistics, missing } = seriesStatistics(runs, series([]), ['total', 'average'])
     expect(statistics).toEqual({ total: 0 })
-    expect(missing).toEqual({ average: 'Nothing was measured over the span.' })
+    expect(missing).toEqual({ average: 'A total has no average over one span.' })
   })
 
   it('never reads an unmeasured source as zero', () => {
