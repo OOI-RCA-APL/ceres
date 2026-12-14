@@ -248,7 +248,10 @@ function createWorkspaceContext(workspaceId: MaybeRef<string>) {
     }
   }
 
+  // An edit still inside the recording debounce is recorded first, so an undo pressed straight
+  // after it takes back that edit and not the one before.
   function undo() {
+    recordHistory()
     const previous = history.back()
     if (previous != null) {
       data = previous
@@ -256,6 +259,7 @@ function createWorkspaceContext(workspaceId: MaybeRef<string>) {
   }
 
   function redo() {
+    recordHistory()
     const next = history.forward()
     if (next != null) {
       data = next

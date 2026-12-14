@@ -121,17 +121,15 @@ export const ChartAxisModel = z.object({
 
 const defaultChartAxis = () => ChartAxisModel.parse({})
 
-export type ChartWidget = z.infer<typeof ChartWidgetModel>
-export const ChartWidgetModel = BaseWidgetModel.extend({
-  type: z.literal('chart'),
-  name: z.string().catch('Chart'),
+/** How a chart draws its entries. */
+export type ChartViewOptions = z.infer<typeof ChartViewOptionsModel>
+export const ChartViewOptionsModel = z.object({
   fit: ChartWidgetFitModel.catch('shown-data'),
   after: DateTimeModel.nullish(),
   timespan: z
     .union([z.number(), z.string()])
     .nullish()
     .catch(60 * 60),
-  entries: DataEntriesModel,
   /** The shape each entry draws in by entry ID, its source's own shape when unset. */
   seriesTypes: z.record(z.string(), ChartWidgetSeriesTypeModel.catch('line')).catch({}),
   /** The left axis, plotting the first unit the entries name. */
@@ -154,11 +152,9 @@ export const ValueThresholdsModel = z.object({
 /** A trailing window a total or a ratio is read over, as a duration such as `1h` or `30d`. */
 const TrailingWindowModel = z.union([z.number(), z.string()]).default('1h').catch('1h')
 
-export type MeterWidget = z.infer<typeof MeterWidgetModel>
-export const MeterWidgetModel = BaseWidgetModel.extend({
-  type: z.literal('meter'),
-  name: z.string().catch('Meter'),
-  source: DataSourceModel.nullish().catch(null),
+/** How a meter draws its one value. */
+export type MeterViewOptions = z.infer<typeof MeterViewOptionsModel>
+export const MeterViewOptionsModel = z.object({
   /** The window a total or a ratio is read over. A gauge shows its latest value instead. */
   over: TrailingWindowModel,
   decimals: DecimalsModel,
@@ -179,11 +175,9 @@ export const MeterWidgetModel = BaseWidgetModel.extend({
 export type TableWidgetStatistic = z.infer<typeof TableWidgetStatisticModel>
 export const TableWidgetStatisticModel = z.enum(['average', 'minimum', 'maximum', 'total'])
 
-export type TableWidget = z.infer<typeof TableWidgetModel>
-export const TableWidgetModel = BaseWidgetModel.extend({
-  type: z.literal('table'),
-  name: z.string().catch('Table'),
-  entries: DataEntriesModel,
+/** What a table shows of its entries. */
+export type TableViewOptions = z.infer<typeof TableViewOptionsModel>
+export const TableViewOptionsModel = z.object({
   /** The statistics columns after "Now", in the order shown. */
   statistics: safeArrayOf(TableWidgetStatisticModel),
   /** The span the statistics columns cover, seeded from the page preference on creation. */
@@ -194,6 +188,42 @@ export const TableWidgetModel = BaseWidgetModel.extend({
   /** Each entry's bounds coloring its "Now", by entry ID, since one bound cannot fit rows of
   different units. */
   thresholds: z.record(z.string(), ValueThresholdsModel).catch({}),
+})
+
+/** The options of the views a chart, a meter or a table was shown as before, so showing it as one
+again restores them. They hold no sources, which the widget's own entries or source carry. */
+export type RetainedViews = z.infer<typeof RetainedViewsModel>
+export const RetainedViewsModel = z.object({
+  chart: ChartViewOptionsModel.optional().catch(undefined),
+  meter: MeterViewOptionsModel.optional().catch(undefined),
+  table: TableViewOptionsModel.optional().catch(undefined),
+})
+
+export type ChartWidget = z.infer<typeof ChartWidgetModel>
+export const ChartWidgetModel = BaseWidgetModel.extend({
+  type: z.literal('chart'),
+  name: z.string().catch('Chart'),
+  entries: DataEntriesModel,
+  ...ChartViewOptionsModel.shape,
+  retained: RetainedViewsModel.optional().catch(undefined),
+})
+
+export type MeterWidget = z.infer<typeof MeterWidgetModel>
+export const MeterWidgetModel = BaseWidgetModel.extend({
+  type: z.literal('meter'),
+  name: z.string().catch('Meter'),
+  source: DataSourceModel.nullish().catch(null),
+  ...MeterViewOptionsModel.shape,
+  retained: RetainedViewsModel.optional().catch(undefined),
+})
+
+export type TableWidget = z.infer<typeof TableWidgetModel>
+export const TableWidgetModel = BaseWidgetModel.extend({
+  type: z.literal('table'),
+  name: z.string().catch('Table'),
+  entries: DataEntriesModel,
+  ...TableViewOptionsModel.shape,
+  retained: RetainedViewsModel.optional().catch(undefined),
 })
 
 export type VideoWidget = z.infer<typeof VideoWidgetModel>

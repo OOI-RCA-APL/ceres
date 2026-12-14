@@ -120,6 +120,36 @@ test.describe('a new table', () => {
     await expect(panel).toBeHidden()
     await expect(page.locator('[data-widget-id]').filter({ hasText: 'Engine CPU' })).toHaveCount(2)
   })
+
+  test('shows as a chart for a look, then for good, and undoes back', async ({ engine, page }) => {
+    await addWidget(page, engine, 'Table')
+    const dialog = page.getByRole('dialog')
+    await dialog.getByRole('button', { name: 'Engine' }).click()
+    await dialog
+      .locator('[data-data-choice]', { hasText: /^Engine CPU/ })
+      .getByRole('checkbox')
+      .check()
+    await page.getByRole('button', { name: 'Done' }).click()
+    await expect(dialog).toBeHidden()
+
+    // Held by its ID, since showing it as a meter renames it.
+    const id = await page
+      .locator('[data-widget-id]')
+      .filter({ has: page.getByRole('columnheader', { name: 'Source' }) })
+      .last()
+      .getAttribute('data-widget-id')
+    const widget = page.locator(`[data-widget-id="${id}"]`)
+    await widget.getByRole('tab', { name: 'Chart' }).click()
+    await expect(widget.locator('[aria-busy]')).toHaveAttribute('aria-busy', 'false')
+    await widget.getByRole('tab', { name: 'Table' }).click()
+    await expect(widget.getByRole('row').filter({ hasText: 'Engine CPU' })).toBeVisible()
+
+    await widget.locator('[data-widget-header]').click({ button: 'right' })
+    await page.getByRole('menuitem', { name: 'Show As Meter' }).click()
+    await expect(page.locator('[data-meter-value]')).toHaveText(/%/)
+    await page.keyboard.press('ControlOrMeta+z')
+    await expect(widget.getByRole('row').filter({ hasText: 'Engine CPU' })).toBeVisible()
+  })
 })
 
 test.describe('a new metrics widget', () => {

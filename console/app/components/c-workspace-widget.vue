@@ -2,8 +2,18 @@
 import type { DropdownMenuItem } from '@nuxt/ui'
 import { onMounted, useTemplateRef, watch } from 'vue'
 
+import type { TableChartView } from '@/components/c-table-chart-slide.vue'
+import {
+  type DataView,
+  dataViewNames,
+  dataViewRefusal,
+  dataViews,
+  isDataViewWidget,
+  shownAs,
+} from '@/data-views'
 import icons from '@/icons'
 import { useNavigation } from '@/navigation'
+import { useNotify } from '@/notify'
 import { usePreferences } from '@/preferences'
 import { keepFocusWhile } from '@/utilities'
 import { isOnWidgetFrame } from '@/widget-drop'
@@ -31,6 +41,7 @@ const { widget, container, row, column, layoutId } = defineProps<{
 }>()
 
 const navigation = useNavigation()
+const notify = useNotify()
 const workspace = useWorkspace()
 const preferences = usePreferences()
 
@@ -46,6 +57,56 @@ const isNameOffered = $computed(() => isEditingName || isNameHovered)
 const menuContent = keepFocusWhile(() => isEditingName)
 
 const info = $computed(() => getWidgetInfo(widget.type))
+
+/** The view a chart or a table shows here for now, switched from its header. It changes nothing
+stored, and unset shows the stored kind. */
+let previewView = $ref<TableChartView | null>(null)
+watch(
+  () => widget.type,
+  () => (previewView = null),
+)
+
+const isPreviewable = $computed(
+  () => (widget.type === 'chart' || widget.type === 'table') && !widget.restricted,
+)
+
+const shownView = $computed<TableChartView>({
+  get: () => previewView ?? (widget.type === 'table' ? 'table' : 'chart'),
+  set: (view) => (previewView = view === widget.type ? null : view),
+})
+
+/** The widget as the header's switch shows it, a copy no edit reaches. */
+const previewed = $computed(() =>
+  previewView == null || !isDataViewWidget(widget) ? null : shownAs(widget, previewView),
+)
+
+/** The kind drawn, the switched-to one while the header shows another. */
+const shownInfo = $computed(() => (previewed == null ? info : getWidgetInfo(previewed.type)))
+
+const viewRefusals = $computed(() =>
+  isDataViewWidget(widget) ? { chart: dataViewRefusal(widget, 'chart') } : {},
+)
+
+const dataViewIcons: Record<DataView, string> = {
+  chart: icons.chart,
+  table: icons.table,
+  meter: icons.meter,
+}
+
+/** Show the widget as `view` from now on, one step to undo. */
+function showAs(view: DataView) {
+  if (!isDataViewWidget(widget)) {
+    return
+  }
+
+  const refusal = dataViewRefusal(widget, view)
+  if (refusal != null) {
+    notify.error(refusal)
+    return
+  }
+
+  workspace.replaceWidget(widget.id, shownAs(widget, view))
+}
 
 /** How the card takes its height. A fixed row gives it the row's. A row sized to its contents
 takes its height from a widget that fits them, and holds one that does not, such as a chart, at
@@ -275,6 +336,15 @@ const menuItems = $computed<MenuItem[][]>(() => {
     )
   }
   arranging.push(...conversions)
+  if (isDataViewWidget(widget) && !actsOnMany) {
+    for (const view of dataViews.filter((view) => view !== widget.type)) {
+      arranging.push({
+        label: `Show As ${dataViewNames[view]}`,
+        icon: dataViewIcons[view],
+        onSelect: () => showAs(view),
+      })
+    }
+  }
 
   // Grouping puts the widget, or everything picked out with it, onto the pages of a fresh tabs,
   // carousel, or section widget standing in its place. Which kind and how the pages are dealt are
@@ -493,6 +563,10 @@ function onFrameHover(event: PointerEvent) {
             </button>
           </c-dropdown-menu>
           <div class="flex-1" />
+          <!-- A look at the other view, which "Show As" in the menu makes stored. -->
+          <span v-if="isPreviewable" class="mr-1" @click.stop @mousedown.stop @touchstart.stop>
+            <c-table-chart-toggle v-model="shownView" compact :refusals="viewRefusals" />
+          </span>
           <c-widget-status v-if="status != null && !container.collapsed" class="mr-1" :status />
           <button
             class="flex items-center rounded-full p-0.5 opacity-60 hover:opacity-100"
@@ -530,24 +604,25 @@ function onFrameHover(event: PointerEvent) {
             'grow',
             sizing === 'floor' ? 'relative' : 'overflow-auto',
             !widget.frameless && 'bg-default',
-            !widget.frameless && sizing !== 'floor' && info.options.paddingClass,
+            !widget.frameless && sizing !== 'floor' && shownInfo.options.paddingClass,
           ]"
           data-widget-frame
           @contextmenu="keepMenuToFrame"
         >
           <c-workspace-widget-restricted v-if="widget.restricted" :widget />
           <component
-            :is="info.component as any"
+            :is="shownInfo.component as any"
             v-else
             :class="[
-              (info.options.fullHeight || widget.frameless) && 'h-full',
+              (shownInfo.options.fullHeight || widget.frameless) && 'h-full',
               sizing === 'floor' && [
                 'absolute! inset-0 h-auto! overflow-auto',
-                !widget.frameless && info.options.paddingClass,
+                !widget.frameless && shownInfo.options.paddingClass,
               ],
             ]"
             :container="container"
-            :widget="widget"
+            v-bind="previewed == null ? {} : { preview: true }"
+            :widget="previewed ?? widget"
             @reload-requested="onReloadRequested"
             @settings-requested="onSettingsRequested"
             @status="(next: WidgetStatus | null) => (status = next)"
