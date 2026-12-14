@@ -1,3 +1,4 @@
+from copy import deepcopy
 from typing import Any
 
 import pytest
@@ -431,3 +432,63 @@ def test_pin_widget_addresses_reaches_a_widget_in_a_flex_layout() -> None:
     )
 
     assert page_widgets(pin_widget_addresses(data, Address("@rig")))[0]["address"] == "@rig.arm"
+
+
+def nested_query(address: str) -> list[dict[str, object]]:
+    """A query whose one address condition sits two blocks deep."""
+    condition = {"id": "c1", "kind": "address", "value": address}
+    inner = {"id": "q2", "op": "or", "children": [{"id": "c2", "kind": "level", "value": "info"}]}
+    return [{"id": "q1", "op": "and", "children": [inner, condition]}]
+
+
+RECORDS = {
+    "kind": "records",
+    "family": "messages",
+    "measure": "count",
+    "filter": {"address": "pump"},
+    "query": nested_query("valve"),
+}
+
+
+@pytest.mark.parametrize(
+    ("widget", "targets"),
+    [
+        ({"type": "files", "component": "pump"}, ["@rig.pump"]),
+        ({"type": "logs", "query": nested_query("pump")}, ["@rig.pump"]),
+        (
+            {
+                "type": "chart",
+                "entries": [
+                    {"id": "e1", "source": {"kind": "particle", "address": "pump"}},
+                    {"id": "e2", "source": {"kind": "component", "address": "@rig.valve"}},
+                ],
+            },
+            ["@rig.pump", "@rig.valve"],
+        ),
+        ({"type": "meter", "source": RECORDS}, ["@rig.pump", "@rig.valve"]),
+    ],
+)
+def test_iter_widget_targets_reads_sources_and_nested_queries(
+    widget: dict[str, Any], targets: list[str]
+) -> None:
+    assert list(iter_widget_targets(widget, Address("@rig"))) == [
+        Address(target) for target in targets
+    ]
+
+
+def test_pin_widget_addresses_reaches_sources_and_nested_queries() -> None:
+    meter = {"id": "m1", "type": "meter", "source": deepcopy(RECORDS)}
+    chart = {"id": "c1", "type": "chart", "entries": [{"source": {"address": "pump"}}]}
+    files = {"id": "f1", "type": "files", "component": "pump"}
+
+    pinned = page_widgets(
+        pin_widget_addresses(
+            in_section({"type": "flex", "widgets": [meter, chart, files]}), Address("@rig")
+        )
+    )
+
+    source = pinned[0]["source"]
+    assert source["filter"]["address"] == "@rig.pump"
+    assert source["query"][0]["children"][1]["value"] == "@rig.valve"
+    assert pinned[1]["entries"][0]["source"]["address"] == "@rig.pump"
+    assert pinned[2]["component"] == "@rig.pump"
