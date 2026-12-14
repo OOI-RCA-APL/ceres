@@ -51,10 +51,11 @@ test.describe('the widget composer', () => {
   })
 
   test('chooses no component for a global workspace', async ({ engine, page }) => {
-    await engine.ceres('workspaces', 'create', '--name', 'Wall', '--scope', '~')
+    // Named apart from every other test's workspace, since a worker's tests share one engine.
+    await engine.ceres('workspaces', 'create', '--name', 'Composer Wall', '--scope', '~')
     await login(page, await engine.createUser('composer', { admin: true }))
     await page.goto('/')
-    await page.getByRole('main').getByText('Wall', { exact: true }).click()
+    await page.getByRole('main').getByText('Composer Wall', { exact: true }).click()
 
     await page.getByRole('button', { name: 'Add Widget' }).first().click()
     await expect(composer(page).getByRole('button', { name: 'Component' })).toHaveText(
