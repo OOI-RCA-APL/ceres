@@ -226,6 +226,11 @@ export function formatByteSize(size: number | null): string {
   return `${(size / 1024 ** power).toFixed(power === 0 ? 0 : 1)} ${units[power]}`
 }
 
+/** A duration of `seconds`, in whole milliseconds under a second and in seconds above it. */
+export function formatSeconds(seconds: number): string {
+  return seconds < 1 ? `${formatNumber(seconds * 1000, 0)} ms` : `${formatNumber(seconds, 2)} s`
+}
+
 /** Render `value` to at most `decimals` places, grouped, and without trailing zeros.
 
 A reading that lands on a whole number reads as one, so a gauge sitting at 15568 does not pad

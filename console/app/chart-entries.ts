@@ -1,6 +1,6 @@
 import { dataCapabilities, dataUnitGroup } from '@/data-sources'
 import type { DataEntry, DataSource, DataUnitGroup } from '@/data-sources'
-import { formatByteSize, formatNumber } from '@/utilities'
+import { formatByteSize, formatNumber, formatSeconds } from '@/utilities'
 import type { ChartWidget, ChartWidgetSeriesType } from '@/workspace'
 
 /** The most unit groups one chart plots, one on each side. */
@@ -62,6 +62,8 @@ export function formatChartValue(
       return formatByteSize(value)
     case 'percent':
       return `${formatNumber(value, decimals)}%`
+    case 'seconds':
+      return formatSeconds(value)
     default:
       return formatNumber(value, decimals)
   }

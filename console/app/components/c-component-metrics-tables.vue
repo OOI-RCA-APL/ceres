@@ -9,7 +9,7 @@ import { useEngine } from '@/api/engine'
 import { usePreferences } from '@/preferences'
 import { statisticsSpanStart } from '@/statistics-span'
 import { displayDuration, duration, useTime, utc } from '@/time'
-import { formatByteSize, formatNumber } from '@/utilities'
+import { formatByteSize, formatNumber, formatSeconds } from '@/utilities'
 
 const { address, enabled = true } = defineProps<{
   address: Address
@@ -41,10 +41,6 @@ defineExpose({
   /** The connections and runs the tables list, or `null` while loading. */
   shown: computed(() => sums),
 })
-
-function seconds(value: number): string {
-  return value < 1 ? `${formatNumber(value * 1000, 0)} ms` : `${formatNumber(value, 2)} s`
-}
 
 function since(timestamp: string | null): string {
   if (timestamp == null) {
@@ -121,10 +117,10 @@ function since(timestamp: string | null): string {
             <c-text variant="body2">{{ formatNumber(run.failures, 0) }}</c-text>
           </td>
           <td class="text-right">
-            <c-text variant="body2">{{ seconds(run.seconds / run.count) }}</c-text>
+            <c-text variant="body2">{{ formatSeconds(run.seconds / run.count) }}</c-text>
           </td>
           <td class="text-right">
-            <c-text variant="body2">{{ seconds(run.longest) }}</c-text>
+            <c-text variant="body2">{{ formatSeconds(run.longest) }}</c-text>
           </td>
         </tr>
       </tbody>

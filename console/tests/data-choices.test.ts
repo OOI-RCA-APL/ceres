@@ -5,6 +5,7 @@ import type { ComponentInfo, ProcedureInfo } from '@/api/components'
 import type { EngineMetrics } from '@/api/engine-metrics'
 import { chartAccepts } from '@/chart-entries'
 import { choiceMatches, componentChoices, engineChoices, recordsChoices } from '@/data-choices'
+import { formatDataValue } from '@/data-format'
 import { dataEntry, recordsSource, type DataSource } from '@/data-sources'
 import { chartWidgetFor, meterWidgetsFor, namedBySource, tableWidgetFor } from '@/data-widgets'
 import { compileQuery } from '@/filters/compile'
@@ -144,6 +145,14 @@ describe('chart eligibility', () => {
 
     expect(chartAccepts(entries, [field])).toBe(false)
     expect(chartAccepts(entries, [{ kind: 'engine', metric: 'system-cpu' }])).toBe(true)
+  })
+})
+
+describe('a value read out of a source', () => {
+  it('carries its unit, a duration in milliseconds under a second', () => {
+    expect(formatDataValue(0.006, 'seconds', 2)).toBe('6 ms')
+    expect(formatDataValue(2.5, 'seconds', 2)).toBe('2.5 s')
+    expect(formatDataValue(2048, 'bytes', 2)).toBe('2.0 KiB')
   })
 })
 
