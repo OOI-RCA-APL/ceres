@@ -20,6 +20,7 @@ import {
   type WorkspaceHeaderActions,
   type WorkspaceHeaderState,
 } from '@/workspace'
+import { useWidgetDeliveries } from '@/workspace/delivery'
 import { useWidgetMarquee } from '@/workspace/marquee'
 import { cssPixels } from '@/zoom'
 
@@ -33,6 +34,7 @@ const emit = defineEmits<{
 }>()
 
 const dialogs = useDialogs()
+const deliveries = useWidgetDeliveries()
 const navigation = useNavigation()
 const notify = useNotify()
 const preferences = usePreferences()
@@ -107,6 +109,24 @@ async function revealWidgets(ids: string[]) {
 }
 
 void workspace.load()
+
+// Widgets sent from a page outside any workspace land once it can take them, as a row of their own
+// at the end, selected and scrolled to so the arrival shows.
+watch(
+  () => [id, workspace.loading, workspace.canEdit] as const,
+  ([current, loading, canEdit]) => {
+    if (loading || !canEdit) {
+      return
+    }
+
+    const widgets = deliveries.take(current)
+    if (widgets.length > 0) {
+      workspace.appendWidgets(widgets)
+      void revealWidgets(widgets.map((widget) => widget.id))
+    }
+  },
+  { immediate: true },
+)
 
 let contentElement = $ref<HTMLElement | null>(null)
 

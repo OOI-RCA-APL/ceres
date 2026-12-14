@@ -2,6 +2,9 @@ import { defineStore } from 'pinia'
 
 import type { ReloadPlan } from '@/api/reload'
 import CConfirmDialog, { type ConfirmDialogProps } from '@/components/base/c-confirm-dialog.vue'
+import CAddToWorkspaceDialog, {
+  type AddToWorkspaceDialogProps,
+} from '@/components/c-add-to-workspace-dialog.vue'
 import CChangePasswordDialog from '@/components/c-change-password-dialog.vue'
 import CExportRunDialog, { type ExportRunDialogProps } from '@/components/c-export-run-dialog.vue'
 import CFileInfoDialog, { type FileInfoDialogProps } from '@/components/c-file-info-dialog.vue'
@@ -46,6 +49,7 @@ export const useDialogs = defineStore('dialogs', () => {
   const exportRunDialog = overlay.create(CExportRunDialog)
   const playbackDialog = overlay.create(CPlaybackDialog)
   const reloadDialog = overlay.create(CReloadDialog)
+  const addToWorkspaceDialog = overlay.create(CAddToWorkspaceDialog)
 
   function handleOf<TPayload>(result: Promise<TPayload>): DialogHandle<TPayload> {
     const handle: DialogHandle<TPayload> = {
@@ -123,6 +127,9 @@ export const useDialogs = defineStore('dialogs', () => {
     /** Ask where a workspace goes and whether it moves there or is copied. */
     moveWorkspace: (props: WorkspaceMoveDialogProps) =>
       handleOf(workspaceMoveDialog.open(props).result) as DialogHandle<WorkspaceMove | false>,
+    /** Ask which workspace the given widgets go into. Resolves with it. */
+    addToWorkspace: (widgets: AddToWorkspaceDialogProps['widgets']) =>
+      handleOf(addToWorkspaceDialog.open({ widgets }).result) as DialogHandle<Workspace | false>,
     workspaceSettings: (workspaceId: string) =>
       handleOf(workspaceDialog.open({ workspaceId, action: 'view' }).result),
     duplicateWorkspace: (workspaceId: string, data?: WorkspaceData) =>

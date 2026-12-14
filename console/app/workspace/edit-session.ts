@@ -507,6 +507,12 @@ function createWorkspaceContext(workspaceId: MaybeRef<string>) {
     layout.set([...rows.slice(0, index), openedRowFor(widgets), ...rows.slice(index)])
   }
 
+  /** Add `widgets` as one new row at the end of the workspace, where nothing it holds moves. */
+  function appendWidgets(widgets: Widget[]) {
+    const rows = findLayout(rootLayoutId)?.rows.length ?? 0
+    insertWidgetsAt(widgets, { layout: rootLayoutId, row: rows, column: null })
+  }
+
   function addWidget(
     type: WidgetType,
     row: number,
@@ -1209,6 +1215,7 @@ function createWorkspaceContext(workspaceId: MaybeRef<string>) {
     layouts: computed(() => layoutRefs()),
     insertWidget,
     insertWidgetsAt,
+    appendWidgets,
     addWidget,
     takeSettingsRequest,
     composition: computed(() => composition),

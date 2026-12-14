@@ -1,7 +1,9 @@
 <script lang="ts" setup>
 import { useEngine } from '@/api/engine'
+import type { TableChartView } from '@/components/c-table-chart-slide.vue'
 import { useDialogs } from '@/dialogs'
 import { useEngineFigures } from '@/engine-figures'
+import { engineDatabaseWidgets, engineDisksWidgets } from '@/engine-widgets'
 import icons from '@/icons'
 
 definePageMeta({ auth: true })
@@ -53,7 +55,12 @@ async function chartKind(series: string) {
         title="Memory"
       />
 
-      <c-engine-card ref="databaseCard" class="col-span-12 lg:col-span-7" title="Database">
+      <c-engine-card
+        ref="databaseCard"
+        class="col-span-12 lg:col-span-7"
+        title="Database"
+        :widgets="engineDatabaseWidgets"
+      >
         <template #table>
           <c-engine-database-table :metrics @pick="chartKind" />
         </template>
@@ -67,7 +74,10 @@ async function chartKind(series: string) {
           <c-engine-facts-table :snapshot />
         </c-section-card>
 
-        <c-engine-card title="Disks">
+        <c-engine-card
+          title="Disks"
+          :widgets="(view: TableChartView) => engineDisksWidgets(metrics, view)"
+        >
           <template #table>
             <c-engine-disks-table :metrics />
           </template>

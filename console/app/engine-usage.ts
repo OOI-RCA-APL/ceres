@@ -5,6 +5,7 @@ import type {
   EngineSpread,
   EngineUsage,
 } from '@/api/engine-metrics'
+import type { EngineDataMetric } from '@/data-sources'
 
 /** What a usage figure measures. */
 export type EngineResource = 'cpu' | 'memory'
@@ -15,6 +16,9 @@ export type EngineUser = {
 
   /** Fixed rather than by position, so a user keeps its color when another has no data. */
   series: number
+  /** The data source metric reading this user's use of each resource, which a copy of the card on
+  a workspace shows. */
+  metrics: Record<EngineResource, EngineDataMetric>
   live: (metrics: EngineMetrics) => EngineUsage | null
   stored: (summary: EngineMetricsSummary, resource: EngineResource) => EngineSpread | null
 }
@@ -23,6 +27,7 @@ export const engineUsers: EngineUser[] = [
   {
     name: 'Engine',
     series: 0,
+    metrics: { cpu: 'process-cpu', memory: 'process-memory' },
     live: (metrics) => metrics.process,
     stored: (summary, resource) =>
       resource === 'cpu' ? summary.process_cpu : summary.process_memory,
@@ -30,6 +35,7 @@ export const engineUsers: EngineUser[] = [
   {
     name: 'Database Server',
     series: 1,
+    metrics: { cpu: 'database-cpu', memory: 'database-memory' },
     live: (metrics) => metrics.database_server,
     stored: (summary, resource) =>
       resource === 'cpu' ? summary.database_cpu : summary.database_memory,
@@ -37,6 +43,7 @@ export const engineUsers: EngineUser[] = [
   {
     name: 'System',
     series: 2,
+    metrics: { cpu: 'system-cpu', memory: 'system-memory' },
     live: (metrics) => metrics.system,
     stored: (summary, resource) =>
       resource === 'cpu' ? summary.system_cpu : summary.system_memory,

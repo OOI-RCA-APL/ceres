@@ -68,6 +68,22 @@ test.describe('engine page', () => {
     await expect(cpu.locator('[inert]').getByRole('button', { name: 'Engine' })).toHaveCount(0)
   })
 
+  test('copies a card onto a chosen workspace in the view it shows', async ({ engine, page }) => {
+    await engine.ceres('workspaces', 'create', '--name', 'Wall', '--scope', '~')
+    await login(page, await engine.createUser('copier', { admin: true }))
+    await page.goto('/engine')
+
+    const cpu = page.locator('section').filter({ has: page.getByRole('heading', { name: 'CPU' }) })
+    await cpu.getByRole('tab', { name: 'Chart' }).click()
+    await cpu.getByRole('button', { name: 'Add To Workspace' }).click()
+    await page.getByRole('dialog', { name: 'Add "CPU" to Workspace' }).getByText('Wall').click()
+
+    await expect(page).toHaveURL(/\/$|\/\?/)
+    await expect(page.getByRole('tab', { name: /Wall/ })).toHaveAttribute('aria-selected', 'true')
+    const copy = page.locator('[data-widget-id]').filter({ hasText: 'CPU' })
+    await expect(copy.locator('.echarts, canvas').first()).toBeVisible()
+  })
+
   test("the span chosen here carries to a component's statistics", async ({ engine, page }) => {
     await login(page, await engine.createUser('span', { admin: true }))
     await page.goto('/engine')
