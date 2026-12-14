@@ -12,8 +12,10 @@ import { statisticsSpans } from '@/statistics-span'
 import { displayDuration, parseDuration } from '@/time'
 import { type TableWidget, useWorkspace } from '@/workspace'
 
-const { widget } = defineProps<{
+const { widget, preview = false } = defineProps<{
   widget: TableWidget
+  /** Drawn in its own settings, where a row's history would open over the settings. */
+  preview?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -109,14 +111,31 @@ const caption = $computed(() => {
     </c-tooltip>
   </div>
   <div v-else class="flex h-full flex-col overflow-auto">
-    <c-table :columns :data="rows" :get-row-id="(row: DataTableRow) => row.key">
+    <c-table
+      :columns
+      :data="rows"
+      :get-row-id="(row: DataTableRow) => row.key"
+      :ui="{ tr: 'group' }"
+    >
       <template #source-cell="{ row }">
         <span class="flex items-center gap-2" data-table-source>
           <span
             class="size-2 shrink-0 rounded-full"
             :style="{ background: rowColor(row.original) }"
           />
-          {{ rowName(row.original) }}
+          <span class="truncate">{{ rowName(row.original) }}</span>
+          <!-- Shown on the row's hover or keyboard focus, and while its history is open, since a
+          column of chart icons would crowd the names. -->
+          <span
+            v-if="!preview"
+            class="opacity-0 group-hover:opacity-100 focus-within:opacity-100 has-data-[state=open]:opacity-100"
+          >
+            <c-data-table-history
+              :name="rowName(row.original)"
+              :row="row.original"
+              :table="widget"
+            />
+          </span>
         </span>
       </template>
       <template #now-cell="{ row }">

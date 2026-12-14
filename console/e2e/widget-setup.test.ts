@@ -92,6 +92,34 @@ test.describe('a new table', () => {
     await expect(row('Engine CPU').getByRole('cell').last()).toHaveText('Not Available')
     await expect(row('Messages').getByRole('cell').last()).toHaveText(/^\d/)
   })
+
+  test("opens a row's history from the keyboard, and adds it as a chart", async ({
+    engine,
+    page,
+  }) => {
+    await addWidget(page, engine, 'Table')
+    const dialog = page.getByRole('dialog')
+    await dialog.getByRole('button', { name: 'Engine' }).click()
+    await dialog
+      .locator('[data-data-choice]', { hasText: /^Engine CPU/ })
+      .getByRole('checkbox')
+      .check()
+    await page.getByRole('button', { name: 'Done' }).click()
+    await expect(dialog).toBeHidden()
+
+    const history = page.getByRole('button', { name: 'Show History of Engine CPU' })
+    await history.focus()
+    await page.keyboard.press('Enter')
+    const panel = page.locator('[data-row-history]')
+    await expect(panel.locator('[aria-busy]')).toHaveAttribute('aria-busy', 'false')
+    await page.keyboard.press('Escape')
+    await expect(panel).toBeHidden()
+
+    await history.click()
+    await panel.getByRole('button', { name: 'Add Chart' }).click()
+    await expect(panel).toBeHidden()
+    await expect(page.locator('[data-widget-id]').filter({ hasText: 'Engine CPU' })).toHaveCount(2)
+  })
 })
 
 test.describe('a new metrics widget', () => {

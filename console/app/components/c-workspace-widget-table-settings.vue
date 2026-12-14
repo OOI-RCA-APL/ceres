@@ -54,7 +54,7 @@ function setThreshold(entry: DataEntry, key: ThresholdKey, value: number | null 
   <c-workspace-widget-settings :widget>
     <!-- The table itself, so every change below shows as it is made. -->
     <div class="border-default mb-4 max-h-48 overflow-auto rounded-md border">
-      <c-workspace-widget-table :widget="widget" />
+      <c-workspace-widget-table preview :widget="widget" />
     </div>
     <c-text class="mb-2" variant="title2">Data</c-text>
     <c-data-picker
@@ -67,7 +67,7 @@ function setThreshold(entry: DataEntry, key: ThresholdKey, value: number | null 
     <c-data-entry-list class="mb-4" :widget>
       <template #entry="{ entry }">
         <!-- Each row's bounds, since one bound cannot fit rows of different units. -->
-        <div class="grid grid-cols-4 gap-2 px-2 pb-1" data-entry-thresholds>
+        <div class="grid grid-cols-2 gap-2 px-2 pb-1" data-entry-thresholds>
           <c-schema-form-value
             v-for="threshold in thresholdKeys"
             :key="threshold.key"
