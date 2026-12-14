@@ -9,7 +9,7 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use ceres_entities::{Entities, RecordCount, RecordCountBucket, Records};
-use chrono::{DateTime, TimeDelta, Utc};
+use chrono::{DateTime, Utc};
 use sea_query::{Alias, OnConflict, SelectStatement};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
@@ -1092,10 +1092,8 @@ impl RecordStore {
         if let (Some(before), Some(last)) = (range.before, hours.last)
             && last < before
         {
-            // `after` excludes its own instant, so the edge opens a microsecond before the hour.
-            let opened = last - TimeDelta::microseconds(1);
             add(self
-                .count_filter_by(&range.edge(table, opened, before)?, bucket)
+                .count_filter_by(&range.edge(table, last, before)?, bucket)
                 .await?);
         }
 
@@ -1478,6 +1476,7 @@ mod tests {
             ("@a", "2026-11-30 22:10:00.000000", "error"),
             ("@a.b", "2026-11-30 23:30:00.000000", "info"),
             ("@c", "2026-12-01 00:10:00.000000", "info"),
+            ("@c", "2026-12-01 00:59:59.999999", "info"),
             ("@a", "2026-12-01 01:45:00.000000", "info"),
         ];
         for (index, (address, timestamp, level)) in rows.into_iter().enumerate() {

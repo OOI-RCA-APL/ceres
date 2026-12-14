@@ -71,7 +71,8 @@ impl RolledRange {
         Some(HourSpan { first, last })
     }
 
-    /// A filter of this range's records strictly between `after` and `before`.
+    /// A filter of this range's records from `after`, included, up to `before`, excluded, the
+    /// window semantics of every record filter.
     pub fn edge(
         &self,
         table: RecordTable,
