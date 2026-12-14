@@ -16,9 +16,9 @@ written, and the release workflow refuses a version that has no entry here.
   effects or interrupt synchronous work. Clients must keep the connection open until the call
   returns to avoid requesting cancellation.
 - Workspaces store each button as a widget of its own, and a "Controls" widget loads as a section
-  laying its buttons out as flex. A console older than this release drops the widgets of a flex
-  page when it saves the workspace, so reload consoles left open across the upgrade before
-  editing.
+  laying its buttons out as flex. Charts and meters store data sources. A console older than this
+  release drops the widgets of a flex page and the sources of a chart or meter when it saves the
+  workspace, so reload consoles left open across the upgrade before editing.
 - `POST /api/reload` takes `{dry_run, fingerprint}` and answers the changes it planned or made,
   with their failures, rather than the scrubbed configuration. A `fingerprint` other than the
   configuration file's current SHA-256 is refused with `reload-config-changed-error` (409).
@@ -51,11 +51,16 @@ written, and the release workflow refuses a version that has no entry here.
   answers the newest measurement with the Ceres version, the Python build as uv names it and the
   start time, and `GET /api/engine/metrics` the history, both to every signed-in user.
 - Each record table's count route takes `every=hour|day|month` and answers counts per calendar
-  bucket in UTC, log entries per level. A count filtered by nothing but `after`, `before` and
-  `address` reads the hourly `record_counts` table, which triggers on every record table keep
-  exact, so a year of counts takes milliseconds rather than a scan of every record. Migration 12
-  fills it from the stored records, about 20 s for 60 million, and the triggers add about a fifth
-  to each SQLite insert.
+  bucket in UTC, log entries per level. Migration 12 adds the hourly `record_counts` table, which
+  triggers on every record table keep exact per address, connection, level, direction and type,
+  with message payload bytes. A count filtered by nothing but `after`, `before` and `address`
+  reads it rather than scanning every record. Migration 12 fills it from the stored records.
+- `GET /api/{messages,particles,alerts,logs}/aggregate` totals the records a standard filter
+  selects, in one window or per `every` calendar bucket in UTC, split `by` level, direction, type
+  or connection. Each total carries the count, a message total its payload bytes, and with
+  `field` a particle total the count, sum, minimum and maximum of that data field's numbers. Whole
+  hours come from the rollup and a cache the engine checks against each hour's changes, so a long
+  window stays fast whatever the filter, and the partial hours at either edge are read exactly.
 - The engine counts per component what each connection received (bytes, messages, reconnects,
   last message) and each routine, job and procedure call it ran (runs, failures, durations), and
   stores the counts with its own metrics. `GET /api/components/{address}/metrics` answers them to
@@ -130,6 +135,19 @@ written, and the release workflow refuses a version that has no entry here.
   same settings dialog as every other widget.
 - Chart and meter settings open with a live preview and share one data picker, with "Manual
   Entry" for fields a component does not declare, now with a connection for both.
+- Charts, meters and the new "Table" widget read data sources: a particle field, a count of stored
+  messages, particles, alerts or log entries selected by the same filters a list widget takes,
+  message payload bytes or average size, the engine's CPU, memory, disks, database and table sizes,
+  or what a component's connections received and its routines, jobs and procedures ran. The data
+  picker offers all of them under one search, and a chart plots at most two units, one per axis.
+  A meter counts over a trailing window such as the last 30 days. A table lists each source's value
+  now beside its average, minimum, maximum or total over a span, opens a row's history, and adds
+  that history as a chart. Saved charts and meters read as sources unchanged.
+- "Show As" turns a chart, a meter or a table into another, keeping the settings each view had,
+  and the switch in a chart's or table's header previews the other view without saving it.
+- "Add To Workspace" on each Engine page card asks for a workspace, opens it and adds the card as
+  a chart or a table there, in the view the card shows. A component's "Metrics" and "Records"
+  sections add theirs to the open workspace.
 - A meter follows a change of its data at once, rather than only after a reload.
 - The data picker lists a type whose records come in on several connections once per connection,
   by the connection's label, and its search matches every word across component, connection,
