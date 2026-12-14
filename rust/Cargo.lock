@@ -805,6 +805,7 @@ dependencies = [
  "csv",
  "email_address",
  "futures-util",
+ "hashlink",
  "idna",
  "include_dir",
  "sea-query",

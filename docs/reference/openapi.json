@@ -57,6 +57,27 @@
         ]
       }
     },
+    "/api/alerts/aggregate": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "The request succeeded."
+          },
+          "default": {
+            "description": "The request failed, carrying an error."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Total alerts per calendar bucket and dimension.",
+        "tags": [
+          "alerts"
+        ]
+      }
+    },
     "/api/alerts/count": {
       "get": {
         "responses": {
@@ -1769,6 +1790,27 @@
         ]
       }
     },
+    "/api/logs/aggregate": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "The request succeeded."
+          },
+          "default": {
+            "description": "The request failed, carrying an error."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Total logs per calendar bucket and dimension.",
+        "tags": [
+          "logs"
+        ]
+      }
+    },
     "/api/logs/count": {
       "get": {
         "responses": {
@@ -1834,6 +1876,27 @@
           }
         ],
         "summary": "List messages, or stream them.",
+        "tags": [
+          "messages"
+        ]
+      }
+    },
+    "/api/messages/aggregate": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "The request succeeded."
+          },
+          "default": {
+            "description": "The request failed, carrying an error."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Total messages per calendar bucket and dimension.",
         "tags": [
           "messages"
         ]
@@ -1926,6 +1989,27 @@
           }
         ],
         "summary": "List particles, or stream them.",
+        "tags": [
+          "particles"
+        ]
+      }
+    },
+    "/api/particles/aggregate": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "The request succeeded."
+          },
+          "default": {
+            "description": "The request failed, carrying an error."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Total particles per calendar bucket and dimension.",
         "tags": [
           "particles"
         ]

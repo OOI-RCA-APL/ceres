@@ -24,6 +24,7 @@ caller themselves against the resource they name.
 | Method | Path | Token | Description |
 | --- | --- | --- | --- |
 | `GET` | `/api/alerts` | required | List alerts, or stream them. |
+| `GET` | `/api/alerts/aggregate` | required | Total alerts per calendar bucket and dimension. |
 | `GET` | `/api/alerts/count` | required | Count alerts. |
 | `GET` | `/api/alerts/{id}` | required | Fetch one of the alerts. |
 
@@ -132,6 +133,7 @@ caller themselves against the resource they name.
 | Method | Path | Token | Description |
 | --- | --- | --- | --- |
 | `GET` | `/api/logs` | required | List logs, or stream them. |
+| `GET` | `/api/logs/aggregate` | required | Total logs per calendar bucket and dimension. |
 | `GET` | `/api/logs/count` | required | Count logs. |
 | `GET` | `/api/logs/{id}` | required | Fetch one of the logs. |
 
@@ -148,6 +150,7 @@ caller themselves against the resource they name.
 | Method | Path | Token | Description |
 | --- | --- | --- | --- |
 | `GET` | `/api/messages` | required | List messages, or stream them. |
+| `GET` | `/api/messages/aggregate` | required | Total messages per calendar bucket and dimension. |
 | `GET` | `/api/messages/count` | required | Count messages. |
 | `GET` | `/api/messages/{id}` | required | Fetch one of the messages. |
 
@@ -156,6 +159,7 @@ caller themselves against the resource they name.
 | Method | Path | Token | Description |
 | --- | --- | --- | --- |
 | `GET` | `/api/particles` | required | List particles, or stream them. |
+| `GET` | `/api/particles/aggregate` | required | Total particles per calendar bucket and dimension. |
 | `GET` | `/api/particles/count` | required | Count particles. |
 | `GET` | `/api/particles/{id}` | required | Fetch one of the particles. |
 

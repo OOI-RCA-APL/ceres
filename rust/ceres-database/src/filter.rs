@@ -2537,7 +2537,7 @@ pub(crate) fn parse_timestamp(text: &str) -> Result<NaiveDateTime, Refusal> {
 ///
 /// Every record filter duration is non-negative on the wire so a negative one
 /// refuses here.
-fn parse_duration(text: &str) -> Result<Duration, Refusal> {
+pub(crate) fn parse_duration(text: &str) -> Result<Duration, Refusal> {
     let invalid = || Refusal::invalid(format!("invalid duration {text:?}"));
 
     if let Ok(duration) =

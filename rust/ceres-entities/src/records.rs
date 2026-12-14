@@ -4,6 +4,8 @@
 //! Serialization order matches that layout, and each type's serialized form is the API's
 //! wire format for it.
 
+use std::collections::BTreeMap;
+
 use ceres_config::Level;
 use ceres_macros::{FilterValues, Filterable};
 use enum_dispatch::enum_dispatch;
@@ -367,7 +369,7 @@ impl<T: Serialize + Filterable> RenderRows for Vec<T> {
 }
 
 /// The span a bucketed record count groups by, aligned to the UTC calendar.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Deserialize, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum RecordCountBucket {
     Hour,
@@ -397,7 +399,168 @@ pub struct RecordCount {
     pub count: u64,
 }
 
-/// The records of one query result, all of a single entity type.
+/// A column an aggregate can split its totals by.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Deserialize, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum RecordDimension {
+    Level,
+    Direction,
+    Type,
+    Connection,
+}
+
+impl RecordDimension {
+    /// Parse a `by` query value.
+    pub fn parse(text: &str) -> Option<Self> {
+        match text {
+            "level" => Some(Self::Level),
+            "direction" => Some(Self::Direction),
+            "type" => Some(Self::Type),
+            "connection" => Some(Self::Connection),
+            _ => None,
+        }
+    }
+
+    /// The column holding this dimension, which is also its `by` value.
+    pub fn column(self) -> &'static str {
+        match self {
+            Self::Level => "level",
+            Self::Direction => "direction",
+            Self::Type => "type",
+            Self::Connection => "connection",
+        }
+    }
+
+    /// The dimensions the record table named `table` holds.
+    pub fn of_table(table: &str) -> &'static [Self] {
+        match table {
+            "messages" => &[Self::Direction, Self::Connection],
+            "particles" => &[Self::Type, Self::Connection],
+            "alerts" => &[Self::Level, Self::Type],
+            "logs" => &[Self::Level],
+            _ => &[],
+        }
+    }
+}
+
+/// What an aggregate computes beyond the filter that picks its records.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, Deserialize, Serialize)]
+pub struct RecordAggregateRequest {
+    /// The calendar span of each bucket, `None` for one total over the window.
+    pub every: Option<RecordCountBucket>,
+    /// The dimensions each bucket splits by, in the order asked.
+    pub by: Vec<RecordDimension>,
+    /// The dotted path of a particle data field to take number statistics of.
+    pub field: Option<String>,
+}
+
+impl RecordAggregateRequest {
+    /// The filter keys an aggregate refuses, since it has no row order or page.
+    pub const UNORDERED_KEYS: [&str; 6] = [
+        "order",
+        "limit",
+        "offset",
+        "subsample",
+        "subsample_every",
+        "subsample_select",
+    ];
+
+    /// The segments of a particle data field path, `None` unless every segment is a plain
+    /// name, which keeps the path safe to write into SQL.
+    pub fn field_path(field: &str) -> Option<Vec<&str>> {
+        let plain = |segment: &&str| {
+            !segment.is_empty()
+                && segment
+                    .chars()
+                    .all(|character| character.is_ascii_alphanumeric() || "_-".contains(character))
+        };
+        let segments: Vec<&str> = field.split('.').collect();
+        segments.iter().all(plain).then_some(segments)
+    }
+}
+
+/// The totals of a stored record query, per calendar bucket and over its whole window.
+#[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
+pub struct RecordAggregate {
+    /// The window's inclusive start, ISO 8601 in UTC, `None` when the window has none.
+    pub after: Option<String>,
+    /// The window's exclusive end, ISO 8601 in UTC.
+    pub before: String,
+    pub every: Option<RecordCountBucket>,
+    /// The buckets holding records, oldest first, those with keys in key order.
+    pub buckets: Vec<RecordAggregateBucket>,
+    pub total: RecordTotals,
+}
+
+/// One calendar bucket of an aggregate, clipped to its window.
+#[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
+pub struct RecordAggregateBucket {
+    /// The bucket's start, or the window's when the window starts inside it.
+    pub start: String,
+    /// The bucket's end, or the window's when the window ends inside it.
+    pub end: String,
+    /// The value of each `by` dimension, `None` for a record with no connection.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub key: Option<BTreeMap<RecordDimension, Option<String>>>,
+    #[serde(flatten)]
+    pub totals: RecordTotals,
+}
+
+/// How many records a span holds, with their payload size and a field's statistics where
+/// asked.
+#[derive(Clone, Debug, Default, PartialEq, Deserialize, Serialize)]
+pub struct RecordTotals {
+    pub count: u64,
+    /// The sum of the records' payload octets, present for messages alone.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bytes: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub field: Option<FieldStatistics>,
+}
+
+impl RecordTotals {
+    /// Add `other`'s records to these.
+    pub fn absorb(&mut self, other: &Self) {
+        self.count += other.count;
+        if let Some(bytes) = other.bytes {
+            *self.bytes.get_or_insert(0) += bytes;
+        }
+
+        if let Some(field) = &other.field {
+            self.field
+                .get_or_insert_with(FieldStatistics::default)
+                .absorb(field);
+        }
+    }
+}
+
+/// Statistics of the JSON numbers one particle data field holds, which combine exactly across
+/// spans.
+#[derive(Clone, Debug, Default, PartialEq, Deserialize, Serialize)]
+pub struct FieldStatistics {
+    /// How many records hold a number in the field.
+    pub count: u64,
+    pub sum: f64,
+    /// The least number held, `None` when no record holds one.
+    pub minimum: Option<f64>,
+    pub maximum: Option<f64>,
+}
+
+impl FieldStatistics {
+    /// Add `other`'s numbers to these.
+    pub fn absorb(&mut self, other: &Self) {
+        self.count += other.count;
+        self.sum += other.sum;
+        self.minimum = [self.minimum, other.minimum]
+            .into_iter()
+            .flatten()
+            .reduce(f64::min);
+        self.maximum = [self.maximum, other.maximum]
+            .into_iter()
+            .flatten()
+            .reduce(f64::max);
+    }
+}
 #[enum_dispatch(RenderRows)]
 #[derive(Clone, Debug, PartialEq)]
 pub enum Records {

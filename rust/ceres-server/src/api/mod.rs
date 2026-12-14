@@ -89,6 +89,8 @@ pub(crate) fn documented_routes() -> Vec<schema::Documented> {
             $(routes.extend(described! {
                 Get concat!("/api/", $name) => concat!("List ", $name, ", or stream them."), $name;
                 Get concat!("/api/", $name, "/count") => concat!("Count ", $name, "."), $name;
+                Get concat!("/api/", $name, "/aggregate") =>
+                    concat!("Total ", $name, " per calendar bucket and dimension."), $name;
                 Get concat!("/api/", $name, "/{id}") => concat!("Fetch one of the ", $name, "."),
                     $name, params("id");
             });)*

@@ -317,7 +317,7 @@ async fn serve_authority(State(state): State<Arc<AppState>>) -> Response {
     }
 }
 
-/// Register the three routes of every record table.
+/// Register the routes of every record table.
 fn record_routes(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
     /// Chain every table's routes onto the router in scope.
     macro_rules! register {
@@ -331,6 +331,10 @@ fn record_routes(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
                     .route(
                         concat!("/api/", $name, "/count"),
                         get(crate::api::records::$module::count),
+                    )
+                    .route(
+                        concat!("/api/", $name, "/aggregate"),
+                        get(crate::api::records::$module::aggregate),
                     )
                     .route(
                         concat!("/api/", $name, "/{id}"),

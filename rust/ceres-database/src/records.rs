@@ -103,9 +103,17 @@ pub(crate) struct HourSpan {
 }
 
 /// The start of the UTC hour `moment` falls in.
-fn hour_start(moment: DateTime<Utc>) -> DateTime<Utc> {
+pub(crate) fn hour_start(moment: DateTime<Utc>) -> DateTime<Utc> {
     let seconds = moment.timestamp();
     DateTime::from_timestamp(seconds - seconds.rem_euclid(3600), 0).unwrap_or(moment)
+}
+
+/// The SQL literal of the hour starting at `moment` as a rollup `hour` column stores it.
+pub(crate) fn hour_literal(moment: DateTime<Utc>, dialect: SqlDialect) -> String {
+    match dialect {
+        SqlDialect::SqliteText => moment.format("'%Y-%m-%dT%H:00:00Z'").to_string(),
+        SqlDialect::Postgres => moment.format("'%Y-%m-%d %H:00:00'").to_string(),
+    }
 }
 
 /// The column a count reads its bucket from.
@@ -153,7 +161,7 @@ pub(crate) fn bucket_start_sql(
 }
 
 /// One of the record tables.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum RecordTable {
     Messages,
     Particles,

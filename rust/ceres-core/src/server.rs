@@ -17,7 +17,7 @@ use std::time::Duration;
 
 use ceres_config::{Level, ServerWebrtcConfig};
 use ceres_database::{RecordFilter, RecordStore, RecordTable};
-use ceres_entities::RecordCountBucket;
+use ceres_entities::{RecordAggregateRequest, RecordCountBucket};
 use ceres_server::axum::Router;
 use ceres_server::{
     Answer, AppConfig, AuthSettings, Authority, BoundServer, CertificateStatus, ConsolePaths,
@@ -294,6 +294,22 @@ impl Host for PyHost {
         let filter = RecordFilter::parse(table, pairs).ok()?;
         let counts = store.count_by(&filter, pairs, bucket).await.ok()?;
         serde_json::to_string(&counts).ok()
+    }
+
+    async fn native_record_aggregate(
+        &self,
+        table: &str,
+        pairs: &[(String, String)],
+        request: &RecordAggregateRequest,
+    ) -> Option<String> {
+        let store = self.store.as_ref()?;
+        let table = RecordTable::parse(table).ok()?;
+        RecordFilter::parse(table, pairs).ok()?;
+        let aggregate = store
+            .aggregate(table, pairs, request.clone(), chrono::Utc::now())
+            .await
+            .ok()?;
+        serde_json::to_string(&aggregate).ok()
     }
 
     async fn native_record(&self, table: &str, id: Uuid) -> Option<String> {

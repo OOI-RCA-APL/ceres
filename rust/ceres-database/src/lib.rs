@@ -8,6 +8,7 @@
 //! the writer are written once against a database rather than three times against three
 //! of them.
 
+mod aggregate;
 mod backend;
 mod backlog;
 mod binder;

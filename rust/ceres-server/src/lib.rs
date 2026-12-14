@@ -40,7 +40,7 @@ pub use trust::Authority;
 mod tests {
     use axum::body::Body;
     use axum::http::{Request, StatusCode, header};
-    use ceres_entities::RecordCountBucket;
+    use ceres_entities::{RecordAggregateRequest, RecordCountBucket};
     use http_body_util::BodyExt;
     use tower::ServiceExt;
 
@@ -298,6 +298,18 @@ mod tests {
         ) -> Option<String> {
             Some(
                 serde_json::json!({"table": table, "bucket": bucket, "pairs": pairs.len()})
+                    .to_string(),
+            )
+        }
+
+        async fn native_record_aggregate(
+            &self,
+            table: &str,
+            pairs: &[(String, String)],
+            request: &RecordAggregateRequest,
+        ) -> Option<String> {
+            Some(
+                serde_json::json!({"table": table, "request": request, "pairs": pairs.len()})
                     .to_string(),
             )
         }
@@ -772,6 +784,33 @@ mod tests {
             body["problems"][0]["location"],
             serde_json::json!(["query", "every"])
         );
+
+        let response = request!(
+            app, get "/api/messages/aggregate?every=hour&by=direction&by=direction&address=@a",
+            header::AUTHORIZATION => format!("Bearer {token}")
+        );
+        let body = json_of(assert_response!(response, OK)).await;
+        assert_eq!(
+            body,
+            serde_json::json!({
+                "table": "messages",
+                "request": {"every": "hour", "by": ["direction"], "field": null},
+                "pairs": 1,
+            })
+        );
+
+        for refused in [
+            "/api/logs/aggregate?by=direction",
+            "/api/logs/aggregate?field=value",
+            "/api/particles/aggregate?field=a..b",
+            "/api/logs/aggregate?limit=5",
+        ] {
+            let response = request!(
+                app, get refused,
+                header::AUTHORIZATION => format!("Bearer {token}")
+            );
+            assert_response!(response, UNPROCESSABLE_ENTITY);
+        }
 
         // A non-UUID path segment never matched the route so it stays a plain 404.
         assert_response!(

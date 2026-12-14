@@ -16,13 +16,16 @@ use serde::de::DeserializeOwned;
 use sqlx::postgres::{PgConnectOptions, PgPoolOptions};
 use sqlx::sqlite::{SqliteConnectOptions, SqlitePoolOptions};
 
+use crate::aggregate::AggregateCache;
 use crate::backend::{DatabaseBackend, PostgresBackend, Sink, SqliteBackend, Write, Writing};
 use crate::credentials::Credentials;
 use crate::dynamic::{Cell, Row};
 use crate::entities::EntityTable;
 use crate::filter::{EntityFilter, Filter, RecordFilter, SqlDialect, Tabled};
 use crate::load::Conflict;
-use crate::records::{CountedTime, HourSpan, RecordTable, RolledRange, bucket_start_sql};
+use crate::records::{
+    CountedTime, HourSpan, RecordTable, RolledRange, bucket_start_sql, hour_literal,
+};
 use crate::selector::Scope;
 use crate::turso::TursoBackend;
 
@@ -286,6 +289,7 @@ pub struct GateUser {
 /// so every operation below is written once.
 pub struct RecordStore {
     backend: Arc<dyn DatabaseBackend>,
+    pub(crate) aggregates: AggregateCache,
 }
 
 impl RecordStore {
@@ -304,6 +308,7 @@ impl RecordStore {
             .connect_lazy_with(options);
         Ok(Self {
             backend: Arc::new(SqliteBackend(pool)),
+            aggregates: AggregateCache::default(),
         })
     }
 
@@ -345,6 +350,7 @@ impl RecordStore {
         .connect_lazy_with(options);
         Ok(Self {
             backend: Arc::new(SqliteBackend(pool)),
+            aggregates: AggregateCache::default(),
         })
     }
 
@@ -371,6 +377,7 @@ impl RecordStore {
             .connect_lazy_with(options);
         Ok(Self {
             backend: Arc::new(PostgresBackend(pool)),
+            aggregates: AggregateCache::default(),
         })
     }
 
@@ -393,6 +400,7 @@ impl RecordStore {
     ) -> Self {
         Self {
             backend: Arc::new(TursoBackend::new(path, mvcc, on_init, on_connect, on_close)),
+            aggregates: AggregateCache::default(),
         }
     }
 
@@ -1117,13 +1125,17 @@ impl RecordStore {
         bucket: RecordCountBucket,
     ) -> Result<Vec<RecordCount>, Error> {
         let dialect = self.dialect();
-        let hour = |moment: DateTime<Utc>| match dialect {
-            SqlDialect::SqliteText => moment.format("'%Y-%m-%dT%H:00:00Z'").to_string(),
-            SqlDialect::Postgres => moment.format("'%Y-%m-%d %H:00:00'").to_string(),
-        };
         let mut conditions = vec![format!("table_name = '{}'", table.name())];
-        conditions.extend(hours.first.map(|first| format!("hour >= {}", hour(first))));
-        conditions.extend(hours.last.map(|last| format!("hour < {}", hour(last))));
+        conditions.extend(
+            hours
+                .first
+                .map(|first| format!("hour >= {}", hour_literal(first, dialect))),
+        );
+        conditions.extend(
+            hours
+                .last
+                .map(|last| format!("hour < {}", hour_literal(last, dialect))),
+        );
         if let Some(address) = &range.address {
             let pairs = [("address".to_string(), address.clone())];
             let filter = RecordFilter::parse(table, &pairs).map_err(|_| Error::Unsupported)?;
