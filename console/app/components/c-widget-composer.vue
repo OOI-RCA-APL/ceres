@@ -7,7 +7,7 @@ import type { ActionInfo } from '@/api/components'
 import { useEngine } from '@/api/engine'
 import { chartAccepts } from '@/chart-entries'
 import type { DataSource } from '@/data-sources'
-import { chartWidgetFor, meterWidgetsFor, namedBySource } from '@/data-widgets'
+import { chartWidgetFor, meterWidgetsFor, namedBySource, tableWidgetFor } from '@/data-widgets'
 import icons from '@/icons'
 import { useNotify } from '@/notify'
 import {
@@ -121,6 +121,13 @@ function addMeasurementChart() {
     add([widget], false)
   }
 }
+
+function addMeasurementTable() {
+  const widget = tableWidgetFor(measurements.map(namedBySource))
+  if (widget != null) {
+    add([widget], false)
+  }
+}
 </script>
 
 <template>
@@ -223,6 +230,15 @@ function addMeasurementChart() {
                 @click="addMeasurementChart"
               />
             </c-tooltip>
+            <c-button
+              color="neutral"
+              :disabled="measurements.length === 0"
+              :icon="icons.table"
+              label="Add Table"
+              size="sm"
+              variant="soft"
+              @click="addMeasurementTable"
+            />
             <c-button
               color="neutral"
               :disabled="measurements.length === 0"

@@ -4,7 +4,12 @@ import type { ContextMenuItem } from '@nuxt/ui'
 import type { Address } from '@/api/address'
 import { useEngine } from '@/api/engine'
 import type { ParticleFieldDetails } from '@/components/c-particle-field-details-dialog.vue'
-import { chartWidgetFor, meterWidgetsFor, type NamedDataSource } from '@/data-widgets'
+import {
+  chartWidgetFor,
+  meterWidgetsFor,
+  type NamedDataSource,
+  tableWidgetFor,
+} from '@/data-widgets'
 import { createBlock, createCondition, type FilterItem } from '@/filters/model'
 import icons from '@/icons'
 import {
@@ -21,6 +26,7 @@ import {
   createWidget,
   type MeterWidget,
   type ParticlesWidget,
+  type TableWidget,
   type Widget,
   type WidgetPlacement,
 } from '@/workspace'
@@ -122,6 +128,12 @@ const menuItems = $computed<ContextMenuItem[][]>(() => {
         disabled: selection.length === 0,
         onSelect: createMeters,
       },
+      {
+        label: 'Create Table',
+        icon: icons.table,
+        disabled: selection.length === 0,
+        onSelect: createTable,
+      },
     ],
   ]
 })
@@ -138,6 +150,7 @@ const addItems = $computed<ContextMenuItem[][]>(() => [
       icon: icons.meter,
       onSelect: createMeters,
     },
+    { label: 'Create Table', icon: icons.table, onSelect: createTable },
   ],
 ])
 
@@ -236,6 +249,17 @@ function fieldsMeters(refs: ParticleFieldRef[]): MeterWidget[] {
   return meterWidgetsFor(refs.map(namedField))
 }
 
+function fieldsTable(refs: ParticleFieldRef[]): TableWidget | null {
+  return tableWidgetFor(refs.map(namedField))
+}
+
+function createTable() {
+  const widget = fieldsTable(selection)
+  if (widget != null) {
+    emit('create', [widget])
+  }
+}
+
 function createChart() {
   const widget = fieldsChart(selection)
   if (widget != null) {
@@ -257,7 +281,7 @@ function createSeparateCharts() {
   )
 }
 
-/** A drop waiting on the chart-or-values prompt, with the fields that were dragged. */
+/** A drop waiting on the prompt asking what to build, with the fields that were dragged. */
 let pendingDrop = $ref<{ placement: WidgetPlacement; refs: ParticleFieldRef[] } | null>(null)
 
 // The drag carries the pressed field, or the whole selection when the press landed inside it,
@@ -312,6 +336,19 @@ function dropMeters() {
   }
 
   insertAt?.(fieldsMeters(pendingDrop.refs), pendingDrop.placement)
+  pendingDrop = null
+}
+
+function dropTable() {
+  if (pendingDrop == null) {
+    return
+  }
+
+  const widget = fieldsTable(pendingDrop.refs)
+  if (widget != null) {
+    insertAt?.([widget], pendingDrop.placement)
+  }
+
   pendingDrop = null
 }
 
@@ -394,7 +431,7 @@ function dropTypeViews(form: 'combined' | 'separate') {
     </c-detail-section>
     <c-particle-field-details-dialog v-model="detailsField" />
     <!-- What a dragged field becomes is only asked once it lands, since the same drag can build
-    either a plot of the fields or a value readout of each. -->
+    a plot of the fields, a readout of each or a table of them all. -->
     <c-modal
       :open="pendingDrop != null"
       title="Add Widgets"
@@ -429,6 +466,15 @@ function dropTypeViews(form: 'combined' | 'separate') {
             :ui="{ label: 'grow text-left' }"
             variant="ghost"
             @click="dropMeters"
+          />
+          <c-button
+            block
+            color="neutral"
+            :icon="icons.table"
+            label="Create Table"
+            :ui="{ label: 'grow text-left' }"
+            variant="ghost"
+            @click="dropTable"
           />
         </div>
       </template>

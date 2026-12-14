@@ -6,7 +6,7 @@ import type { EngineMetrics } from '@/api/engine-metrics'
 import { chartAccepts } from '@/chart-entries'
 import { choiceMatches, componentChoices, engineChoices, recordsChoices } from '@/data-choices'
 import { dataEntry, recordsSource, type DataSource } from '@/data-sources'
-import { chartWidgetFor, meterWidgetsFor, namedBySource } from '@/data-widgets'
+import { chartWidgetFor, meterWidgetsFor, namedBySource, tableWidgetFor } from '@/data-widgets'
 import { compileQuery } from '@/filters/compile'
 import { createCondition } from '@/filters/model'
 
@@ -161,5 +161,18 @@ describe('widgets built from sources', () => {
       ['Engine CPU', cpu],
       ['Messages', messages],
     ])
+  })
+
+  it('build one table with a row per source, whatever their units', () => {
+    const table = tableWidgetFor([
+      namedBySource(cpu),
+      namedBySource(messages),
+      namedBySource(field),
+    ])
+
+    expect(table?.name).toBe('Table')
+    expect(table?.entries.map((entry) => entry.source)).toEqual([cpu, messages, field])
+    expect(tableWidgetFor([namedBySource(cpu)])?.name).toBe('Engine CPU')
+    expect(tableWidgetFor([])).toBeNull()
   })
 })

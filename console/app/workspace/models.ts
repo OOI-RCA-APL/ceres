@@ -180,7 +180,7 @@ export type TableViewOptions = z.infer<typeof TableViewOptionsModel>
 export const TableViewOptionsModel = z.object({
   /** The statistics columns after "Now", in the order shown. */
   statistics: safeArrayOf(TableWidgetStatisticModel),
-  /** The span the statistics columns cover, seeded from the page preference on creation. */
+  /** The span the statistics columns cover. */
   span: z.enum(statisticsSpanNames).catch('day'),
   /** The window "Now" reads a total or a ratio over. A gauge's "Now" is its latest value. */
   over: TrailingWindowModel,

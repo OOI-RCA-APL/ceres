@@ -33,6 +33,23 @@ test.describe('the widget composer', () => {
     await expect(hold).toHaveCount(before + 1)
   })
 
+  test('builds a table from measurements picked "From Data"', async ({ engine, page }) => {
+    await openDevice(page, engine)
+    const add = page.getByRole('button', { name: 'Add Widget' }).last()
+    await add.scrollIntoViewIfNeeded()
+    await add.click()
+    // The measurements picker follows the component's particles, each with its own search.
+    await composer(page).getByRole('textbox', { name: 'Search Data' }).last().fill('engine cpu')
+    await composer(page)
+      .locator('[data-data-choice]', { hasText: /^Engine CPU/ })
+      .click()
+    await composer(page).getByRole('button', { name: 'Add Table' }).click()
+
+    await expect(composer(page)).toBeHidden()
+    const table = page.locator('[data-widget-id]').filter({ hasText: 'Engine CPU' }).last()
+    await expect(table.getByRole('columnheader', { name: 'Now' })).toBeVisible()
+  })
+
   test('chooses no component for a global workspace', async ({ engine, page }) => {
     await engine.ceres('workspaces', 'create', '--name', 'Wall', '--scope', '~')
     await login(page, await engine.createUser('composer', { admin: true }))
