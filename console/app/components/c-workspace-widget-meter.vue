@@ -3,14 +3,14 @@ import { useElementSize } from '@vueuse/core'
 import type { ComponentPublicInstance } from 'vue'
 
 import { useEngine } from '@/api/engine'
-import { formatChartValue } from '@/chart-entries'
+import { formatDataValue } from '@/data-format'
 import { useDataReading } from '@/data-loading'
 import { dataCapabilities, dataUnitGroup } from '@/data-sources'
 import icons from '@/icons'
 import { useLatestParticle } from '@/particle-data'
 import { connectionName } from '@/particle-series'
 import { connectionLabel, fieldUnit } from '@/particle-types'
-import { formatParticleValue, particleFieldValue, thresholdLevel } from '@/particle-values'
+import { particleFieldValue, thresholdLevel } from '@/particle-values'
 import { displayDuration, parseDuration, useTime, utc } from '@/time'
 import { useWorkspace } from '@/workspace'
 import type { MeterWidget } from '@/workspace'
@@ -157,12 +157,9 @@ const display = $computed(() => {
 
   const source = widget.source
   const group = source == null ? 'unknown' : dataUnitGroup(source)
-  const read =
-    group === 'unknown' || typeof value !== 'number'
-      ? formatParticleValue(value, widget.decimals)
-      : formatChartValue(group, value, widget.decimals)
   const suffix = group === 'unknown' || widget.unit?.trim() ? unit : ''
-  return `${widget.prefix ?? ''}${read}${suffix === '' ? '' : ` ${suffix}`}${widget.suffix ?? ''}`
+  const read = formatDataValue(value, group, widget.decimals, suffix)
+  return `${widget.prefix ?? ''}${read}${widget.suffix ?? ''}`
 })
 
 const level = $computed(() => thresholdLevel(value, widget))

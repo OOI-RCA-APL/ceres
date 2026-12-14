@@ -140,6 +140,18 @@ export const widgetInfos = {
       opensSettingsWhenAdded: true,
     }),
   },
+  table: {
+    type: 'table',
+    name: 'Table',
+    model: widgetModels.table,
+    component: defineAsyncComponent(() => import('@/components/c-workspace-widget-table.vue')),
+    options: widgetOptions({
+      minHeight: 100,
+      initialHeight: 200,
+      paddingClass: [],
+      opensSettingsWhenAdded: true,
+    }),
+  },
   video: {
     type: 'video',
     name: 'Video',

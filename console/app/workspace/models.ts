@@ -12,6 +12,7 @@ import { DateTimeModel } from '@/api/shared'
 import { DataEntriesModel, DataSourceModel } from '@/data-sources'
 import type { DataSource } from '@/data-sources'
 import { FilterQueryModel } from '@/filters/model'
+import { statisticsSpanNames } from '@/statistics-span'
 import { safeArrayOf } from '@/utilities'
 
 export type BaseWidget = z.infer<typeof BaseWidgetModel>
@@ -142,14 +143,24 @@ export const ChartWidgetModel = BaseWidgetModel.extend({
 export type TextWeight = z.infer<typeof TextWeightModel>
 export const TextWeightModel = z.enum(['slim', 'normal', 'bold'])
 
+/** Bounds coloring a numeric value, warning first and error over it. Each is optional. */
+export const ValueThresholdsModel = z.object({
+  warningBelow: z.number().nullish().catch(null),
+  warningAbove: z.number().nullish().catch(null),
+  errorBelow: z.number().nullish().catch(null),
+  errorAbove: z.number().nullish().catch(null),
+})
+
+/** A trailing window a total or a ratio is read over, as a duration such as `1h` or `30d`. */
+const TrailingWindowModel = z.union([z.number(), z.string()]).default('1h').catch('1h')
+
 export type MeterWidget = z.infer<typeof MeterWidgetModel>
 export const MeterWidgetModel = BaseWidgetModel.extend({
   type: z.literal('meter'),
   name: z.string().catch('Meter'),
   source: DataSourceModel.nullish().catch(null),
-  /** The trailing window a total or a ratio is read over, as a duration such as `1h` or `30d`. A
-  gauge shows its latest value instead. */
-  over: z.union([z.number(), z.string()]).default('1h').catch('1h'),
+  /** The window a total or a ratio is read over. A gauge shows its latest value instead. */
+  over: TrailingWindowModel,
   decimals: DecimalsModel,
   fontSize: z.number().min(1).max(60).nullish(),
   /** Shrinks the value to fit the meter, never past "Font Size". */
@@ -159,13 +170,30 @@ export const MeterWidgetModel = BaseWidgetModel.extend({
   suffix: z.string().nullish(),
   /** The unit after the value, the field's declared unit when unset. */
   unit: z.string().nullish(),
-  /** Bounds coloring a numeric value, warning first and error over it. Each is optional. */
-  warningBelow: z.number().nullish().catch(null),
-  warningAbove: z.number().nullish().catch(null),
-  errorBelow: z.number().nullish().catch(null),
-  errorAbove: z.number().nullish().catch(null),
+  ...ValueThresholdsModel.shape,
   /** How old the newest record may grow before the value dims, as a duration such as `5m`. */
   staleAfter: z.union([z.number(), z.string()]).nullish().catch(null),
+})
+
+/** A statistic a table shows in a column after "Now". */
+export type TableWidgetStatistic = z.infer<typeof TableWidgetStatisticModel>
+export const TableWidgetStatisticModel = z.enum(['average', 'minimum', 'maximum', 'total'])
+
+export type TableWidget = z.infer<typeof TableWidgetModel>
+export const TableWidgetModel = BaseWidgetModel.extend({
+  type: z.literal('table'),
+  name: z.string().catch('Table'),
+  entries: DataEntriesModel,
+  /** The statistics columns after "Now", in the order shown. */
+  statistics: safeArrayOf(TableWidgetStatisticModel),
+  /** The span the statistics columns cover, seeded from the page preference on creation. */
+  span: z.enum(statisticsSpanNames).catch('day'),
+  /** The window "Now" reads a total or a ratio over. A gauge's "Now" is its latest value. */
+  over: TrailingWindowModel,
+  decimals: DecimalsModel,
+  /** Each entry's bounds coloring its "Now", by entry ID, since one bound cannot fit rows of
+  different units. */
+  thresholds: z.record(z.string(), ValueThresholdsModel).catch({}),
 })
 
 export type VideoWidget = z.infer<typeof VideoWidgetModel>
@@ -400,6 +428,7 @@ export type Widget =
   | ProceduresWidget
   | ChartWidget
   | MeterWidget
+  | TableWidget
   | VideoWidget
   | FilesWidget
   | MetricsWidget
@@ -439,6 +468,7 @@ export const widgetModels = {
   procedures: ProceduresWidgetModel,
   chart: ChartWidgetModel,
   meter: MeterWidgetModel,
+  table: TableWidgetModel,
   video: VideoWidgetModel,
   files: FilesWidgetModel,
   metrics: MetricsWidgetModel,
@@ -613,6 +643,7 @@ export const WidgetModel = z.preprocess(
       ProceduresWidgetModel,
       ChartWidgetModel,
       MeterWidgetModel,
+      TableWidgetModel,
       VideoWidgetModel,
       FilesWidgetModel,
       MetricsWidgetModel,

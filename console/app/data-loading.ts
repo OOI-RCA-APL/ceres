@@ -11,7 +11,7 @@ import type {
   EngineMetricsHistory,
   EngineMetricsSummary,
 } from '@/api/engine-metrics'
-import type { RecordAggregate, RecordCountBucket } from '@/api/records'
+import type { RecordAggregate, RecordCountBucket, RecordTotals } from '@/api/records'
 import { dataCapabilities } from '@/data-sources'
 import type {
   ComponentDataSource,
@@ -20,6 +20,7 @@ import type {
   DataSource,
   DataStatistic,
   EngineDataSource,
+  ParticleDataSource,
   RecordsDataSource,
 } from '@/data-sources'
 import { compileQuery } from '@/filters/compile'
@@ -788,4 +789,85 @@ export function useRecordAggregate(options: {
   })
 
   return computed(() => query.data.value ?? null)
+}
+
+/** The totals of one particle field over a span for one connection, `null` naming records no
+connection produced. */
+export type ParticleFieldTotals = { connection: string | null; totals: RecordTotals }
+
+/** The number statistics of each particle entry's field over `span`, per entry ID and split by
+connection, read from the records themselves since a chart's points are subsampled.
+
+An entry whose address does not resolve, or that names no field, has none. The split reads every
+connection at once, so a table finds connections the type does not declare.
+*/
+export function useParticleFieldTotals(options: {
+  entries: MaybeRefOrGetter<readonly DataEntry[]>
+  span: MaybeRefOrGetter<StatisticsSpan>
+  resolve: (address: AddressSelector | null | undefined) => AddressSelector | null
+}) {
+  const engine = useEngine()
+
+  type Loaded = { entry: DataEntry; source: ParticleDataSource; address: AddressSelector }
+
+  const loaded = computed(() =>
+    toValue(options.entries).flatMap((entry): Loaded[] => {
+      const { source } = entry
+      if (source.kind !== 'particle' || source.field == null) {
+        return []
+      }
+
+      const address = options.resolve(source.address)
+      return address == null ? [] : [{ entry, source, address }]
+    }),
+  )
+
+  const results = useQueries({
+    queries: computed(() => {
+      const span = toValue(options.span)
+      return loaded.value.map(({ source, address }) => {
+        const named = source.connection.kind === 'named' ? source.connection.name : undefined
+        return {
+          queryKey: [
+            'particle-field-totals',
+            address.toString(),
+            source.type,
+            source.field,
+            named,
+            span,
+          ],
+          queryFn: () =>
+            engine.particles.aggregate(
+              {
+                address,
+                type: source.type ?? undefined,
+                connection: named,
+                after: statisticsSpanStart(span),
+              },
+              { by: ['connection'], field: source.field ?? undefined },
+            ),
+          refetchInterval,
+          placeholderData: keepPrevious,
+        }
+      })
+    }),
+  })
+
+  return computed(() => {
+    const byId = new Map<string, ParticleFieldTotals[]>()
+    for (const [index, { entry }] of loaded.value.entries()) {
+      const aggregate = results.value[index]?.data
+      if (aggregate != null) {
+        byId.set(
+          entry.id,
+          aggregate.buckets.map((bucket) => ({
+            connection: bucket.key?.connection ?? null,
+            totals: bucket,
+          })),
+        )
+      }
+    }
+
+    return byId
+  })
 }
