@@ -129,5 +129,13 @@ test.describe('component metrics', () => {
 
     const row = page.getByRole('row').filter({ hasText: 'echo' })
     await expect(row).toContainText('Procedure')
+
+    // The Records section is closed, so the only copy offered is the Metrics section's.
+    await page
+      .getByRole('complementary', { name: 'Details' })
+      .getByRole('button', { name: 'Add To Workspace' })
+      .click()
+    const copy = page.locator('[data-widget-id]').filter({ hasText: 'Metrics' })
+    await expect(copy.getByRole('row', { name: /^Runs \(echo\).* 1 1$/ })).toBeVisible()
   })
 })

@@ -37,6 +37,11 @@ const sums = $computed(() =>
   query.data.value == null ? null : sumComponentMetrics(query.data.value),
 )
 
+defineExpose({
+  /** The connections and runs the tables list, or `null` while loading. */
+  shown: computed(() => sums),
+})
+
 function seconds(value: number): string {
   return value < 1 ? `${formatNumber(value * 1000, 0)} ms` : `${formatNumber(value, 2)} s`
 }

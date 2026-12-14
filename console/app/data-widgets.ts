@@ -1,5 +1,13 @@
+import type { TableChartView } from '@/components/c-table-chart-slide.vue'
 import { dataEntry, dataSourceName, type DataSource } from '@/data-sources'
-import { type ChartWidget, createWidget, type MeterWidget, type TableWidget } from '@/workspace'
+import {
+  type ChartWidget,
+  createWidget,
+  type MeterWidget,
+  type TableWidget,
+  type TableWidgetStatistic,
+  type Widget,
+} from '@/workspace'
 
 /** A source to build a widget from, with the name a widget showing it alone takes. */
 export type NamedDataSource = { source: DataSource; name: string }
@@ -42,6 +50,28 @@ export function chartWidgetFor(sources: readonly NamedDataSource[]): ChartWidget
 /** One table with a row per given source, or `null` for none. A table takes any mix of units. */
 export function tableWidgetFor(sources: readonly NamedDataSource[]): TableWidget | null {
   return entriesWidgetFor('table', sources)
+}
+
+/** The workspace copy of a page's card or section: the same sources, in the view it shows, named
+after it, a table with `statistics` beside "Now". Empty when it shows no sources. */
+export function cardWidget(
+  title: string,
+  sources: DataSource[],
+  view: TableChartView,
+  statistics: TableWidgetStatistic[],
+): Widget[] {
+  const named = sources.map(namedBySource)
+  const widget = view === 'chart' ? chartWidgetFor(named) : tableWidgetFor(named)
+  if (widget == null) {
+    return []
+  }
+
+  widget.name = title
+  if (widget.type === 'table') {
+    widget.statistics = statistics
+  }
+
+  return [widget]
 }
 
 /** One meter per given source, each named after it. */

@@ -17,6 +17,7 @@ import type {
 import { canInvokeProcedure, describeProcedurePermissions } from '@/api/components'
 import { useEngine } from '@/api/engine'
 import type { ComponentAccessLevel } from '@/api/permissions'
+import { componentRecordsWidgets } from '@/component-widgets'
 import CWorkspaceHost from '@/components/c-workspace-host.vue'
 import { useDialogs } from '@/dialogs'
 import icons from '@/icons'
@@ -344,7 +345,11 @@ const insertDrag = $computed(() => hostRef?.workspace?.startInsertDrag)
                   </div>
                 </c-list-item>
               </c-detail-section>
-              <c-component-metrics-section v-model:expanded="persisted.metrics" :address />
+              <c-component-metrics-section
+                v-model:expanded="persisted.metrics"
+                :address
+                @create="createWidgetsScoped"
+              />
             </c-list>
           </section>
 
@@ -360,8 +365,18 @@ const insertDrag = $computed(() => hostRef?.workspace?.startInsertDrag)
             />
             <c-list class="mt-2">
               <c-detail-section v-model:expanded="persisted.records" title="Records">
-                <div class="flex justify-end px-3">
+                <div class="flex items-center justify-end gap-1 px-3">
                   <c-statistics-span-select />
+                  <c-tooltip text="Add To Workspace">
+                    <c-button
+                      aria-label="Add To Workspace"
+                      color="neutral"
+                      :icon="icons.add"
+                      size="xs"
+                      variant="ghost"
+                      @click="createWidgetsScoped(componentRecordsWidgets(address.toString()))"
+                    />
+                  </c-tooltip>
                 </div>
                 <c-record-counts-chart v-if="persisted.records" :address />
               </c-detail-section>

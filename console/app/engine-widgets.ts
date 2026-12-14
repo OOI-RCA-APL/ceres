@@ -1,31 +1,9 @@
 import type { EngineMetrics, EngineMetricsHistory } from '@/api/engine-metrics'
 import type { TableChartView } from '@/components/c-table-chart-slide.vue'
 import { type DataSource, type EngineDataSource, recordsSource } from '@/data-sources'
-import { chartWidgetFor, namedBySource, tableWidgetFor } from '@/data-widgets'
+import { cardWidget } from '@/data-widgets'
 import { type EngineResource, engineUsageSums } from '@/engine-usage'
-import type { TableWidgetStatistic, Widget } from '@/workspace'
-
-/** The workspace copy of an Engine page card: the same sources, in the view the card shows, named
-after the card. Empty when the card shows no sources. */
-function cardWidget(
-  title: string,
-  sources: DataSource[],
-  view: TableChartView,
-  statistics: TableWidgetStatistic[],
-): Widget[] {
-  const named = sources.map(namedBySource)
-  const widget = view === 'chart' ? chartWidgetFor(named) : tableWidgetFor(named)
-  if (widget == null) {
-    return []
-  }
-
-  widget.name = title
-  if (widget.type === 'table') {
-    widget.statistics = statistics
-  }
-
-  return [widget]
-}
+import type { Widget } from '@/workspace'
 
 /** The use of `resource` by each user the card lists over `history`, in its order. A user with no
 figures, such as a database server SQLite does not have, is left out as the card leaves it out. */
