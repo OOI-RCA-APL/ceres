@@ -1,7 +1,7 @@
 <script lang="ts" setup>
 import type { ContextMenuItem } from '@nuxt/ui'
 
-import { type Address, AddressSelector } from '@/api/address'
+import type { Address } from '@/api/address'
 import { useEngine } from '@/api/engine'
 import type { ParticleFieldDetails } from '@/components/c-particle-field-details-dialog.vue'
 import { createBlock, createCondition, type FilterItem } from '@/filters/model'
@@ -9,15 +9,15 @@ import icons from '@/icons'
 import {
   fieldRefKey,
   type ParticleFieldRef,
+  particleEntry,
+  particleSource,
   type ParticleTypeRef,
-  toggleParticleField,
 } from '@/particle-series'
 import { connectionLabel, useParticleTypes } from '@/particle-types'
 import { clearOnOutsidePress } from '@/row-selection'
 import { toTitle } from '@/utilities'
 import {
   type ChartWidget,
-  type ChartWidgetParticle,
   createWidget,
   type MeterWidget,
   type ParticlesWidget,
@@ -223,7 +223,7 @@ function showDetails() {
   detailsField = { address: contextRef.address, type: contextRef.type, field }
 }
 
-/** One chart plotting every given field, grouped the same way the selectors' toggles group.
+/** One chart plotting every given field, in the order given.
 
 A chart of one field is named after it, since that name is the whole of what it plots. Several
 fields keep the default, no one of them standing for the rest.
@@ -234,10 +234,7 @@ function chartWidgetFor(refs: ParticleFieldRef[]): ChartWidget | null {
   }
 
   const widget = createWidget('chart') as ChartWidget
-  widget.particles = refs.reduce<ChartWidgetParticle[]>(
-    (particles, ref) => toggleParticleField(particles, ref, true),
-    [],
-  )
+  widget.entries = refs.map((ref) => particleEntry(ref))
   const [only] = refs
   if (only != null && refs.length === 1) {
     widget.name = toTitle(only.field) + connectionSuffix(only)
@@ -252,10 +249,7 @@ function meterWidgetsFor(refs: ParticleFieldRef[]): MeterWidget[] {
   return refs.map((ref) => {
     const widget = createWidget('meter') as MeterWidget
     widget.name = toTitle(ref.field) + connectionSuffix(ref)
-    widget.particleAddress = new AddressSelector(ref.address)
-    widget.particleType = ref.type
-    widget.particleConnection = ref.connection
-    widget.particleField = ref.field
+    widget.source = particleSource(ref)
     return widget
   })
 }

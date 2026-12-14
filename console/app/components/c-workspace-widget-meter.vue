@@ -3,8 +3,12 @@ import { useElementSize } from '@vueuse/core'
 import type { ComponentPublicInstance } from 'vue'
 
 import { useEngine } from '@/api/engine'
+import { formatChartValue } from '@/chart-entries'
+import { useDataReading } from '@/data-loading'
+import { dataCapabilities, dataUnitGroup } from '@/data-sources'
 import icons from '@/icons'
 import { useLatestParticle } from '@/particle-data'
+import { connectionName } from '@/particle-series'
 import { connectionLabel, fieldUnit } from '@/particle-types'
 import { formatParticleValue, particleFieldValue, thresholdLevel } from '@/particle-values'
 import { displayDuration, parseDuration, useTime, utc } from '@/time'
@@ -24,34 +28,45 @@ const engine = useEngine()
 const time = useTime()
 const workspace = useWorkspace()
 
-const address = $computed(
-  () => workspace.resolveAddress(widget.particleAddress)?.toString() ?? null,
+const particleSource = $computed(() => (widget.source?.kind === 'particle' ? widget.source : null))
+
+const address = $computed(() =>
+  particleSource == null
+    ? null
+    : (workspace.resolveAddress(particleSource.address)?.toString() ?? null),
 )
 
 /** A connection chosen from the prompt by someone who cannot edit the workspace, which holds for
 this view alone. */
 let chosen = $ref<string | null>(null)
 
-const connection = $computed(() => widget.particleConnection ?? chosen)
+const connection = $computed(() =>
+  particleSource == null ? null : (connectionName(particleSource.connection) ?? chosen),
+)
 
 /** The connections the type is known to carry, from its declaration. The records the meter reads
 add the rest, since an unnarrowed meter learns of a second one only when it arrives. */
 const declared = $computed(() => {
-  if (address == null || widget.particleType == null) {
+  if (address == null || particleSource?.type == null) {
     return []
   }
 
   return (
-    engine.components.get(address)?.particles.find((type) => type.type === widget.particleType)
+    engine.components.get(address)?.particles.find((type) => type.type === particleSource.type)
       ?.connections ?? []
   )
 })
 
-const latest = useLatestParticle(() => ({
-  address,
-  type: widget.particleType ?? null,
-  connection,
-}))
+const latest = useLatestParticle(() =>
+  particleSource == null
+    ? null
+    : {
+        address,
+        type: particleSource.type ?? null,
+        connection,
+        unattributed: particleSource.connection.kind === 'unattributed',
+      },
+)
 const particle = $(latest.particle)
 const seen = $(latest.connections)
 
@@ -59,7 +74,7 @@ const seen = $(latest.connections)
 records naming no connection counting as one. Those cannot be chosen, since no filter reads them
 alone. */
 const choices = $computed(() => {
-  if (connection != null) {
+  if (particleSource?.connection.kind !== 'all' || connection != null) {
     return []
   }
 
@@ -69,12 +84,30 @@ const choices = $computed(() => {
 })
 
 function choose(name: string) {
-  if (workspace.canEdit) {
-    widget.particleConnection = name
+  if (workspace.canEdit && particleSource != null) {
+    widget.source = { ...particleSource, connection: { kind: 'named', name } }
   } else {
     chosen = name
   }
 }
+
+/** The trailing window totals and ratios are read over, an hour where the setting is unreadable. */
+const over = $computed(() => {
+  try {
+    return parseDuration(widget.over).asMilliseconds()
+  } catch {
+    return parseDuration('1h').asMilliseconds()
+  }
+})
+
+const reading = $(
+  useDataReading({
+    source: () => widget.source ?? null,
+    over: () => over,
+    resolveFilter: workspace.resolveFilterAddress,
+    resolveComponent: workspace.resolveComponentAddress,
+  }).reading,
+)
 
 const textWeight = $computed(() => {
   switch (widget.fontWeight) {
@@ -89,34 +122,60 @@ const textWeight = $computed(() => {
   }
 })
 
-const value = $computed(() =>
-  particle == null ? undefined : particleFieldValue(particle, widget.particleField),
-)
+const value = $computed((): unknown => {
+  if (particleSource != null) {
+    return particle == null ? undefined : particleFieldValue(particle, particleSource.field)
+  }
+
+  return reading?.value
+})
+
+/** When the shown value was measured, `null` before anything is read. */
+const observedAt = $computed(() => {
+  if (particleSource != null) {
+    return particle == null ? null : utc(particle.timestamp).valueOf()
+  }
+
+  return reading?.observedAt ?? null
+})
+
+const hasValue = $computed(() => value !== undefined)
 
 const declaredUnit = $computed(() => {
   const types = address == null ? [] : (engine.components.get(address)?.particles ?? [])
-  return fieldUnit(types, widget.particleType, widget.particleField)
+  return fieldUnit(types, particleSource?.type, particleSource?.field)
 })
 
-/** The unit after the value: the setting, or the unit the field declares. */
+/** The unit after the value: the setting, or the unit the field declares. A known unit is part of
+the formatted value instead, scaled with it. */
 const unit = $computed(() => widget.unit?.trim() || declaredUnit || '')
 
 const display = $computed(() => {
-  if (particle == null) {
+  if (!hasValue) {
     return ''
   }
 
-  const read = formatParticleValue(value, widget.decimals)
-  return `${widget.prefix ?? ''}${read}${unit === '' ? '' : ` ${unit}`}${widget.suffix ?? ''}`
+  const source = widget.source
+  const group = source == null ? 'unknown' : dataUnitGroup(source)
+  const read =
+    group === 'unknown' || typeof value !== 'number'
+      ? formatParticleValue(value, widget.decimals)
+      : formatChartValue(group, value, widget.decimals)
+  const suffix = group === 'unknown' || widget.unit?.trim() ? unit : ''
+  return `${widget.prefix ?? ''}${read}${suffix === '' ? '' : ` ${suffix}`}${widget.suffix ?? ''}`
 })
 
 const level = $computed(() => thresholdLevel(value, widget))
 
-const age = $computed(() =>
-  particle == null ? null : time.nowFast.diff(utc(particle.timestamp), 'millisecond'),
-)
+const age = $computed(() => (observedAt == null ? null : time.nowFast.valueOf() - observedAt))
 
+/** How old the value may grow before it dims. A total or a ratio is read over a window, so it
+holds no single measurement to age. */
 const staleAfter = $computed(() => {
+  if (widget.source != null && dataCapabilities(widget.source).semantics !== 'gauge') {
+    return null
+  }
+
   try {
     return widget.staleAfter == null ? null : parseDuration(widget.staleAfter).asMilliseconds()
   } catch {
@@ -126,7 +185,12 @@ const staleAfter = $computed(() => {
 
 const isStale = $computed(() => age != null && staleAfter != null && age > staleAfter)
 
+/** What the line under the value says: when a gauge was measured, or the window a total covers. */
 const updatedAt = $computed(() => {
+  if (widget.source != null && dataCapabilities(widget.source).semantics !== 'gauge') {
+    return `Over ${displayDuration(over / 1000, { decimals: 0, short: true })}`
+  }
+
   if (age == null) {
     return ''
   }
@@ -160,10 +224,7 @@ const fontSize = $computed(() => {
 </script>
 
 <template>
-  <div
-    v-if="widget.particleType == null"
-    class="flex min-h-full flex-1 items-center justify-center"
-  >
+  <div v-if="widget.source == null" class="flex min-h-full flex-1 items-center justify-center">
     <c-tooltip text="Choose Data">
       <c-button
         aria-label="Choose Data"

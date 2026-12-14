@@ -4,9 +4,9 @@ import type { MaybeRefOrGetter } from 'vue'
 import { Address } from '@/api/address'
 import type { ParticleTypeInfo } from '@/api/components'
 import { useEngine } from '@/api/engine'
+import type { ParticleDataSource } from '@/data-sources'
 import { describeSchemaType, isType } from '@/schema-form'
 import type { Schema } from '@/schema-form'
-import type { ChartWidgetParticle } from '@/workspace'
 
 /** Declared particle types for one component address, from the store behind `useEngine`.
 
@@ -167,65 +167,54 @@ export function describeFieldDescription(schema: unknown): string | undefined {
     : undefined
 }
 
-/** The Y axis unit a chart derives when its setting is blank, the units its plotted fields
-declare, joined when they differ. `resolveAddress` maps a particle entry's address selector
-to the concrete address its types are keyed by. */
-function deriveChartUnit(
-  particles: ChartWidgetParticle[],
-  resolveAddress: (address: ChartWidgetParticle['address']) => string | null,
+/** The unit particle `sources` declare for their fields, joined when they differ. `resolveAddress`
+maps a source's address selector to the concrete address its types are keyed by. */
+function deriveParticleUnit(
+  sources: readonly ParticleDataSource[],
+  resolveAddress: (address: ParticleDataSource['address']) => string | null,
   typesByAddress: Map<string, ParticleTypeInfo[]>,
 ): string {
   const units = new Set<string>()
-  for (const particle of particles) {
-    const address = resolveAddress(particle.address)
-    const info =
-      address == null
-        ? undefined
-        : typesByAddress.get(address)?.find((type) => type.type === particle.type)
-    if (info == null) {
-      continue
-    }
-
-    for (const series of particle.series) {
-      const field = info.fields.find((field) => field.name === series.field)
-      const fieldUnit = field == null ? undefined : describeFieldUnit(field.schema)
-      if (fieldUnit != null) {
-        units.add(fieldUnit)
-      }
+  for (const source of sources) {
+    const address = resolveAddress(source.address)
+    const types = address == null ? [] : (typesByAddress.get(address) ?? [])
+    const unit = fieldUnit(types, source.type, source.field)
+    if (unit != null) {
+      units.add(unit)
     }
   }
 
   return [...units].join(', ')
 }
 
-/** The derived Y axis unit for a chart widget, recomputed as its particles change.
+/** The unit particle `sources` declare, recomputed as they change, which a chart's axis and a
+meter show when their own unit setting is blank.
 
-Both the chart and its settings dialog show this, so the resolution lives here once.
-`workspace` resolves each particle entry's address selector to the concrete component.
+`workspace` resolves each source's address selector to the concrete component.
 */
-export function useDerivedChartUnit(
-  widget: MaybeRefOrGetter<{ particles?: ChartWidgetParticle[] }>,
+export function useDerivedParticleUnit(
+  sources: MaybeRefOrGetter<readonly ParticleDataSource[]>,
   workspace: {
     resolveAddress: (
-      value: ChartWidgetParticle['address'],
+      value: ParticleDataSource['address'],
     ) => { toString(): string } | null | undefined
   },
 ) {
-  const particles = $computed(() => toValue(widget).particles ?? [])
+  const shown = $computed(() => toValue(sources))
 
-  const resolve = (value: ChartWidgetParticle['address']) =>
+  const resolve = (value: ParticleDataSource['address']) =>
     workspace.resolveAddress(value)?.toString() ?? null
 
   const addresses = $computed(() =>
-    particles.flatMap((particle) => {
-      const resolved = resolve(particle.address)
+    shown.flatMap((source) => {
+      const resolved = resolve(source.address)
       return resolved == null ? [] : [resolved]
     }),
   )
 
   const types = $(useParticleTypesByAddress(() => addresses).types)
 
-  const unit = $computed(() => deriveChartUnit(particles, resolve, types))
+  const unit = $computed(() => deriveParticleUnit(shown, resolve, types))
 
   return { unit: $$(unit) }
 }

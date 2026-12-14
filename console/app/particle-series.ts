@@ -1,6 +1,7 @@
+import { v7 } from 'uuid'
+
 import { AddressSelector } from '@/api/address'
-import { ChartWidgetParticleModel, ChartWidgetSeriesModel } from '@/workspace'
-import type { ChartWidgetParticle, ChartWidgetSeries } from '@/workspace'
+import type { DataConnection, DataEntry, ParticleDataSource } from '@/data-sources'
 
 /** One field of one declared particle type on one connection, as the picker selects them.
 `connection` is null for a type no connection is known to produce. */
@@ -32,144 +33,88 @@ export function fieldRefKey(ref: ParticleFieldRef): string {
   return `${typeRefKey(ref)}||${ref.field}`
 }
 
-/** The connection a group is narrowed to, `null` standing for every connection. */
-export function groupConnection(particle: ChartWidgetParticle): string | null {
-  return particle.connection ?? null
+/** The connection a picker row stands for as a source's selection: the one it names, or every
+connection for a type no connection is known to produce. */
+export function connectionFor(connection: string | null): DataConnection {
+  return connection == null ? { kind: 'all' } : { kind: 'named', name: connection }
 }
 
-function isSameGroup(
-  particle: ChartWidgetParticle,
-  address: string,
-  type: string,
-  connection: string | null,
-): boolean {
-  return (
-    (particle.address?.toString() ?? null) === address &&
-    particle.type === type &&
-    groupConnection(particle) === connection
-  )
+/** The connection name a source's selection narrows to, `null` when it reads every connection or
+only particles no connection produced. */
+export function connectionName(connection: DataConnection): string | null {
+  return connection.kind === 'named' ? connection.name : null
 }
 
-/** Every series `address`'s `type` carries on `connection`, merged across any duplicate entries a
-stored widget carries for the same three. */
-export function seriesForGroup(
-  particles: ChartWidgetParticle[],
-  address: string,
-  type: string,
-  connection: string | null = null,
-): ChartWidgetSeries[] {
-  return particles
-    .filter((particle) => isSameGroup(particle, address, type, connection))
-    .flatMap((particle) => particle.series)
+/** The particle source `ref` names. */
+export function particleSource(ref: ParticleFieldRef): ParticleDataSource {
+  return {
+    kind: 'particle',
+    address: new AddressSelector(ref.address),
+    type: ref.type,
+    field: ref.field,
+    connection: connectionFor(ref.connection),
+  }
 }
 
-/** Replace every entry for the group with one carrying `series`, dropping it entirely once
-`series` is empty. Entries this group does not touch keep their order. */
-function withGroupSeries(
-  particles: ChartWidgetParticle[],
-  address: string,
-  type: string,
-  connection: string | null,
-  series: ChartWidgetSeries[],
-): ChartWidgetParticle[] {
-  const merged: ChartWidgetParticle[] = []
-  let inserted = false
-
-  function group() {
-    return ChartWidgetParticleModel.parse({
-      address: new AddressSelector(address),
-      type,
-      connection,
-      series,
-    })
+/** The picker row `source` stands for, `null` for a source naming no concrete field or reading only
+particles no connection produced, which no row offers. */
+export function particleFieldRef(source: ParticleDataSource): ParticleFieldRef | null {
+  if (source.address == null || source.type == null || source.field == null) {
+    return null
   }
 
-  for (const particle of particles) {
-    if (!isSameGroup(particle, address, type, connection)) {
-      merged.push(particle)
-      continue
-    }
-
-    if (!inserted && series.length > 0) {
-      merged.push(group())
-      inserted = true
-    }
+  if (source.connection.kind === 'unattributed') {
+    return null
   }
 
-  if (!inserted && series.length > 0) {
-    merged.push(group())
+  return {
+    address: source.address.toString(),
+    type: source.type,
+    connection: connectionName(source.connection),
+    field: source.field,
   }
-
-  return merged
 }
 
-/** Turn `ref`'s field on or off, merging into a single entry for its address, type and connection
-and removing that entry once its last field goes off. */
+/** The picker key of the field `entry` plots, `null` where it plots no particle field. */
+export function entryFieldKey(entry: DataEntry): string | null {
+  if (entry.source.kind !== 'particle') {
+    return null
+  }
+
+  const ref = particleFieldRef(entry.source)
+  return ref == null ? null : fieldRefKey(ref)
+}
+
+/** A new entry plotting `ref`. */
+export function particleEntry(ref: ParticleFieldRef, label: string | null = null): DataEntry {
+  return { id: v7(), source: particleSource(ref), label, color: null }
+}
+
+/** Turn `ref`'s field on or off: an entry plotting it is added at the end, or every entry plotting
+it is removed. Other entries keep their order. */
 export function toggleParticleField(
-  particles: ChartWidgetParticle[],
+  entries: readonly DataEntry[],
   ref: ParticleFieldRef,
   value: boolean,
-): ChartWidgetParticle[] {
-  const { address, type, connection, field } = ref
-  const current = seriesForGroup(particles, address, type, connection)
-  const hasField = current.some((series) => series.field === field)
-
-  const series = value
-    ? hasField
-      ? current
-      : [...current, ChartWidgetSeriesModel.parse({ field })]
-    : current.filter((series) => series.field !== field)
-
-  return withGroupSeries(particles, address, type, connection, series)
-}
-
-/** Add one series entry for `address`'s `type` on `connection`, merging into any existing entry
-for the group the way a toggle does. */
-export function addParticleSeries(
-  particles: ChartWidgetParticle[],
-  address: string,
-  type: string,
-  series: ChartWidgetSeries,
-  connection: string | null = null,
-): ChartWidgetParticle[] {
-  return withGroupSeries(particles, address, type, connection, [
-    ...seriesForGroup(particles, address, type, connection),
-    series,
-  ])
-}
-
-/** Copy the group at `index`, giving every series of the copy an ID of its own so the chart
-draws it as its own line. The copy sits directly after the original. */
-export function duplicateParticleGroup(
-  particles: ChartWidgetParticle[],
-  index: number,
-): ChartWidgetParticle[] {
-  const original = particles[index]
-  if (original == null) {
-    return particles
+): DataEntry[] {
+  const key = fieldRefKey(ref)
+  const plotted = entries.some((entry) => entryFieldKey(entry) === key)
+  if (value) {
+    return plotted ? [...entries] : [...entries, particleEntry(ref)]
   }
 
-  const copy = ChartWidgetParticleModel.parse({
-    address: original.address,
-    type: original.type,
-    connection: original.connection,
-    // Parsed without an ID so the model mints a fresh one, and without a color so the copy
-    // takes the next of the palette rather than the original's line.
-    series: original.series.map((series) => ({ field: series.field, label: series.label })),
-  })
-
-  return [...particles.slice(0, index + 1), copy, ...particles.slice(index + 1)]
+  return entries.filter((entry) => entryFieldKey(entry) !== key)
 }
 
-/** Remove one series entry by ID across every particle entry, dropping any entry left empty. */
-export function removeParticleSeries(
-  particles: ChartWidgetParticle[],
-  seriesId: string,
-): ChartWidgetParticle[] {
-  return particles
-    .map((particle) => ({
-      ...particle,
-      series: particle.series.filter((series) => series.id !== seriesId),
-    }))
-    .filter((particle) => particle.series.length > 0)
+/** A copy of the entry with ID `id`, under an ID of its own and without its color so it takes the
+next of the palette, placed right after the original. */
+export function duplicateEntry(entries: readonly DataEntry[], id: string): DataEntry[] {
+  const index = entries.findIndex((entry) => entry.id === id)
+  const original = entries[index]
+  if (original == null) {
+    return [...entries]
+  }
+
+  const copy = { ...original, id: v7(), color: null }
+  return [...entries.slice(0, index + 1), copy, ...entries.slice(index + 1)]
 }

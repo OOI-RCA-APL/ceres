@@ -32,11 +32,30 @@ const editable = vi.hoisted(() => ({ value: true }))
 vi.mock('@/workspace', () => ({
   useWorkspace: () => ({
     resolveAddress: (raw: unknown) => raw,
+    resolveFilterAddress: (raw: unknown) => raw,
+    resolveComponentAddress: (raw: unknown) => raw,
     get canEdit() {
       return editable.value
     },
   }),
 }))
+
+/** What a meter on a source other than a particle's reads, and the window it asked for. */
+const windowed = vi.hoisted(() => ({
+  reading: null as unknown,
+  over: [] as number[],
+}))
+vi.mock('@/data-loading', async () => {
+  const { computed, toValue } = await import('vue')
+  return {
+    useDataReading: (options: { over: () => number }) => ({
+      reading: computed(() => {
+        windowed.over.push(toValue(options.over))
+        return windowed.reading
+      }),
+    }),
+  }
+})
 
 /** The sources meters read, and the newest record and the connections each reads. */
 const sources = vi.hoisted(() => [] as unknown[])
@@ -67,16 +86,21 @@ const Button = defineComponent({
 })
 
 function render(connection: string | null, settings: object = {}) {
+  return renderSource(
+    {
+      kind: 'particle',
+      address: '@gauge',
+      type: 'reading',
+      field: 'value',
+      connection: connection == null ? { kind: 'all' } : { kind: 'named', name: connection },
+    },
+    settings,
+  )
+}
+
+function renderSource(source: object, settings: object = {}) {
   const widget = reactive(
-    MeterWidgetModel.parse({
-      id: 'meter',
-      type: 'meter',
-      particleAddress: '@gauge',
-      particleType: 'reading',
-      particleField: 'value',
-      particleConnection: connection,
-      ...settings,
-    }),
+    MeterWidgetModel.parse({ id: 'meter', type: 'meter', source, ...settings }),
   )
   const meter = mount(CWorkspaceWidgetMeter, {
     props: { widget },
@@ -125,7 +149,7 @@ describe('a meter on a type with several connections', () => {
     await meter.find('button').trigger('click')
     await flushPromises()
 
-    expect(widget.particleConnection).toBe('one')
+    expect(widget.source).toMatchObject({ connection: { kind: 'named', name: 'one' } })
   })
 
   it('shows a viewer the choice without storing it', async () => {
@@ -135,7 +159,7 @@ describe('a meter on a type with several connections', () => {
     await meter.findAll('button')[1]!.trigger('click')
     await flushPromises()
 
-    expect(widget.particleConnection ?? null).toBeNull()
+    expect(widget.source).toMatchObject({ connection: { kind: 'all' } })
     expect(meter.text()).not.toContain('Choose Connection')
     expect(sources.at(-1)).toMatchObject({ value: { connection: 'two' } })
   })
@@ -183,5 +207,41 @@ describe('a meter reading', () => {
   it('dims once its newest record is older than "Stale After"', () => {
     expect(valueOf(1, { staleAfter: '5m' }, 1).classes()).not.toContain('opacity-40')
     expect(valueOf(1, { staleAfter: '5m' }, 10).classes()).toContain('opacity-40')
+  })
+})
+
+describe('a meter on stored records', () => {
+  const prefixed = {
+    kind: 'records',
+    family: 'messages',
+    measure: 'count',
+    filter: { prefix: 'GPS' },
+  }
+
+  beforeEach(() => {
+    windowed.reading = { value: 1234, observedAt: Date.now(), available: true }
+    windowed.over = []
+  })
+
+  it('totals the messages a prefix selects over the window it is set to', () => {
+    const { meter } = renderSource(prefixed, { over: '30d' })
+
+    expect(meter.find('[data-meter-value]').text()).toBe('1,234')
+    expect(meter.find('[data-meter-age]').text()).toBe('Over 30d')
+    expect(windowed.over.at(-1)).toBe(30 * 24 * 60 * 60 * 1000)
+  })
+
+  it('reads over the last hour by default and never dims, holding no one measurement', () => {
+    const { meter } = renderSource(prefixed, { staleAfter: '1s' })
+
+    expect(windowed.over.at(-1)).toBe(60 * 60 * 1000)
+    expect(meter.find('[data-meter-value]').classes()).not.toContain('opacity-40')
+  })
+
+  it('scales a byte total to a readable unit', () => {
+    windowed.reading = { value: 1536, observedAt: Date.now(), available: true }
+    const { meter } = renderSource({ ...prefixed, measure: 'bytes' })
+
+    expect(meter.find('[data-meter-value]').text()).toBe('1.5 KiB')
   })
 })

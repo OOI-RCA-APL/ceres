@@ -8,7 +8,7 @@ import { LogEntryFilterModel } from '@/api/logs'
 import { MessageFilterModel } from '@/api/messages'
 import { ParticleFilterModel } from '@/api/particles'
 import { FilterQueryModel } from '@/filters/model'
-import { safeArrayOf } from '@/utilities'
+import { safeArrayOf, toTitle } from '@/utilities'
 
 /** Which connections' particles a particle source reads.
 
@@ -227,67 +227,84 @@ export const DataEntryModel = z.object({
 /** A widget's entries, dropping one that no longer parses rather than the whole list. */
 export const DataEntriesModel = safeArrayOf(DataEntryModel)
 
-/** A legacy connection field as a selection, unset meaning every connection. */
-function connectionOf(connection: unknown): DataConnection {
-  return typeof connection === 'string' && connection !== ''
-    ? { kind: 'named', name: connection }
-    : { kind: 'all' }
+/** The axis a source's values share with others: their canonical unit, or `unknown` for values
+whose unit Ceres does not know, such as a particle field's. Unknown never shares with a known
+unit. */
+export type DataUnitGroup = Exclude<DataUnit, null> | 'unknown'
+
+export function dataUnitGroup(source: DataSource): DataUnitGroup {
+  return dataCapabilities(source).unit ?? 'unknown'
 }
 
-type Raw = Record<string, unknown>
-
-const isRaw = (value: unknown): value is Raw => typeof value === 'object' && value != null
-
-/** A stored chart's particle groups and their series as entries, one per series, in order.
-
-Each entry keeps its series' ID, label and color. A series without an ID takes one derived from
-the widget's ID and its place, so every read of the same stored chart yields the same entries. */
-export function entriesFromLegacyChart(stored: Raw): unknown[] {
-  const widget = typeof stored.id === 'string' ? stored.id : ''
-  const groups = Array.isArray(stored.particles) ? stored.particles.filter(isRaw) : []
-
-  return groups.flatMap((group, groupIndex) => {
-    const series = Array.isArray(group.series) ? group.series.filter(isRaw) : []
-    return series.map((line, lineIndex) => ({
-      id: typeof line.id === 'string' ? line.id : `${widget}-${groupIndex}-${lineIndex}`,
-      source: {
-        kind: 'particle',
-        address: group.address ?? null,
-        type: group.type ?? null,
-        field: line.field ?? null,
-        connection: connectionOf(group.connection),
-      },
-      label: line.label ?? null,
-      color: line.color ?? null,
-    }))
-  })
+const recordsNames: Record<RecordsDataSource['family'], [single: string, plural: string]> = {
+  messages: ['Message', 'Messages'],
+  particles: ['Particle', 'Particles'],
+  alerts: ['Alert', 'Alerts'],
+  logs: ['Log Entry', 'Log Entries'],
 }
 
-/** The shape each legacy chart series was drawn in, by its entry's ID. */
-export function seriesTypesFromLegacyChart(stored: Raw): Record<string, unknown> {
-  const entries = entriesFromLegacyChart(stored) as { id: string }[]
-  const groups = Array.isArray(stored.particles) ? stored.particles.filter(isRaw) : []
-  const series = groups.flatMap((group) =>
-    Array.isArray(group.series) ? group.series.filter(isRaw) : [],
-  )
-
-  return Object.fromEntries(entries.map((entry, index) => [entry.id, series[index]?.type]))
+const engineNames: Record<z.infer<typeof EngineDataMetricModel>, string> = {
+  'process-cpu': 'Engine CPU',
+  'process-memory': 'Engine Memory',
+  'system-cpu': 'System CPU',
+  'system-memory': 'System Memory',
+  'database-cpu': 'Database Server CPU',
+  'database-memory': 'Database Server Memory',
+  'database-size': 'Database Size',
 }
 
-/** A stored meter's particle fields as its source, `null` when it names no field yet. */
-export function sourceFromLegacyMeter(stored: Raw): unknown {
-  const named = [stored.particleAddress, stored.particleType, stored.particleField].some(
-    (part) => part != null,
-  )
-  if (!named) {
-    return null
-  }
+const componentNames: Record<ComponentDataSource['metric'], string> = {
+  'received-bytes': 'Bytes Received',
+  'received-messages': 'Messages Received',
+  reconnects: 'Reconnects',
+  runs: 'Runs',
+  failures: 'Failures',
+  'run-seconds': 'Run Time',
+  'average-run': 'Average Run',
+  'longest-run': 'Longest Run',
+}
 
-  return {
-    kind: 'particle',
-    address: stored.particleAddress ?? null,
-    type: stored.particleType ?? null,
-    field: stored.particleField ?? null,
-    connection: connectionOf(stored.particleConnection),
+/** What `source` measures, as a short title for a series, a row or a meter. A particle source
+names its field, the part a reader picked it by. */
+export function dataSourceName(source: DataSource): string {
+  switch (source.kind) {
+    case 'particle':
+      return toTitle(source.field ?? source.type ?? 'particle')
+    case 'records': {
+      const [single, plural] = recordsNames[source.family]
+      switch (source.measure) {
+        case 'count':
+          return plural
+        case 'bytes':
+          return `${single} Bytes`
+        case 'average-size':
+          return `Average ${single} Size`
+      }
+
+      break
+    }
+
+    case 'engine':
+      switch (source.metric) {
+        case 'disk-used':
+          return `Disk Used (${source.mount})`
+        case 'table-size':
+          return `Table Size (${source.table})`
+        default:
+          return engineNames[source.metric]
+      }
+
+    case 'component': {
+      const name = componentNames[source.metric]
+      if ('connection' in source && source.connection != null) {
+        return `${name} (${source.connection})`
+      }
+
+      if ('run' in source && source.run != null) {
+        return `${name} (${source.run.name})`
+      }
+
+      return name
+    }
   }
 }

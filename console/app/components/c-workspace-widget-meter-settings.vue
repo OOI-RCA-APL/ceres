@@ -1,7 +1,8 @@
 <script lang="ts" setup>
-import { AddressSelector } from '@/api/address'
 import { useEngine } from '@/api/engine'
+import { dataCapabilities } from '@/data-sources'
 import type { ParticleFieldRef } from '@/particle-series'
+import { particleFieldRef, particleSource } from '@/particle-series'
 import { fieldUnit } from '@/particle-types'
 import { TextWeightModel, useMixedFields, useWorkspace } from '@/workspace'
 import type { MeterWidget } from '@/workspace'
@@ -16,8 +17,12 @@ const isMixed = useMixedFields()
 const engine = useEngine()
 const workspace = useWorkspace()
 
-const resolvedParticleAddress = $computed(
-  () => workspace.resolveAddress(widget.particleAddress)?.toString() ?? null,
+const shownParticle = $computed(() => (widget.source?.kind === 'particle' ? widget.source : null))
+
+const resolvedParticleAddress = $computed(() =>
+  shownParticle == null
+    ? null
+    : (workspace.resolveAddress(shownParticle.address)?.toString() ?? null),
 )
 
 // Offered as the unit input's placeholder so a blank setting says what the meter will show.
@@ -26,8 +31,13 @@ const declaredUnit = $computed(() => {
     resolvedParticleAddress == null
       ? []
       : (engine.components.get(resolvedParticleAddress)?.particles ?? [])
-  return fieldUnit(types, widget.particleType, widget.particleField)
+  return fieldUnit(types, shownParticle?.type, shownParticle?.field)
 })
+
+/** Whether the meter reads a total or a ratio over a window rather than a gauge's latest value. */
+const readsWindow = $computed(
+  () => widget.source != null && dataCapabilities(widget.source).semantics !== 'gauge',
+)
 
 const thresholds = [
   { key: 'warningBelow', title: 'Warning Below' },
@@ -36,42 +46,24 @@ const thresholds = [
   { key: 'errorAbove', title: 'Error Above' },
 ] as const
 
-// The widget's own fields are the selection, so the tree highlights what is stored and a pick
-// writes straight back, single-select since a meter shows one field.
+// The widget's own source is the selection, so the tree highlights what is stored and a pick
+// writes straight back, single-select since a meter shows one value.
 const selected = $computed<ParticleFieldRef[]>({
   get: () => {
-    if (
-      resolvedParticleAddress == null ||
-      widget.particleType == null ||
-      widget.particleField == null
-    ) {
+    const ref = shownParticle == null ? null : particleFieldRef(shownParticle)
+    if (ref == null || resolvedParticleAddress == null) {
       return []
     }
 
-    return [
-      {
-        address: resolvedParticleAddress,
-        type: widget.particleType,
-        connection: widget.particleConnection ?? null,
-        field: widget.particleField,
-      },
-    ]
+    return [{ ...ref, address: resolvedParticleAddress }]
   },
-  // The picker's entry names the connection, so a pick sets all four at once.
   set: (refs) => {
     const ref = refs[0]
     if (ref != null) {
-      useSource(ref.address, ref.type, ref.field, ref.connection)
+      widget.source = particleSource(ref)
     }
   },
 })
-
-function useSource(address: string, type: string, field: string, connection: string | null) {
-  widget.particleAddress = new AddressSelector(address)
-  widget.particleType = type
-  widget.particleField = field
-  widget.particleConnection = connection
-}
 </script>
 
 <template>
@@ -87,17 +79,30 @@ function useSource(address: string, type: string, field: string, connection: str
         v-model:selected="selected"
         class="mb-2"
         collapse-unselected
-        :focus-search="widget.particleField == null"
+        :focus-search="widget.source == null"
         selection-mode="highlight"
         single
       />
       <c-particle-manual-entry
         choose-label="Use"
         class="mb-4"
-        @choose="(entry) => useSource(entry.address, entry.type, entry.field, entry.connection)"
+        @choose="(entry) => (widget.source = particleSource(entry))"
       />
       <c-text class="mb-2" variant="title2">Display</c-text>
       <div class="mb-4 grid grid-cols-2 gap-2">
+        <c-schema-form-value
+          v-if="readsWindow"
+          v-model="widget.over"
+          class="col-span-2"
+          :mixed="isMixed('over')"
+          :schema="{
+            type: 'string',
+            format: 'duration',
+            title: 'Over',
+            description: 'The trailing window the value totals, such as 1h or 30d.',
+            default: '1h',
+          }"
+        />
         <c-schema-form-value
           v-model="widget.unit"
           :mixed="isMixed('unit')"
@@ -177,6 +182,7 @@ function useSource(address: string, type: string, field: string, connection: str
           :schema="{ type: 'number', title: threshold.title, optional: true }"
         />
         <c-schema-form-value
+          v-if="!readsWindow"
           v-model="widget.staleAfter"
           :mixed="isMixed('staleAfter')"
           :schema="{

@@ -6,6 +6,7 @@ import type { RecordAggregate } from '@/api/records'
 import {
   aggregateSeries,
   componentSeries,
+  dataReading,
   dataStatistics,
   engineSeries,
   fieldSeries,
@@ -238,5 +239,39 @@ describe('fieldSeries', () => {
 
     expect(series.points.map((point) => point.value)).toEqual([3, 1])
     expect(statistics).toEqual({ average: 10 / 6, minimum: 0, maximum: 5 })
+  })
+})
+
+describe('dataReading', () => {
+  const answer = aggregate([
+    { start: at(0), end: at(60), count: 2, bytes: 10 },
+    { start: at(60), end: at(90), count: 8, bytes: 70 },
+  ])
+
+  it("reads a gauge's latest value, wherever the window starts", () => {
+    const history = { stored: [summary(0, 10)], live: [measurement(1, 40)] }
+    const reading = dataReading(processCpu, engineSeries(processCpu, history), 99 * minute)
+
+    expect(reading).toMatchObject({ value: 40, observedAt: minute, available: true })
+  })
+
+  it('totals only what started inside the window', () => {
+    const source = messages('count')
+
+    expect(dataReading(source, aggregateSeries(source, answer), 0).value).toBe(10)
+    expect(dataReading(source, aggregateSeries(source, answer), 30 * minute).value).toBe(8)
+  })
+
+  it('reads a ratio through its parts over the window', () => {
+    const source = messages('average-size')
+
+    expect(dataReading(source, aggregateSeries(source, answer), 0).value).toBe(8)
+  })
+
+  it('has no value before anything was read', () => {
+    expect(dataReading(processCpu, undefined, 0)).toMatchObject({
+      value: undefined,
+      observedAt: null,
+    })
   })
 })

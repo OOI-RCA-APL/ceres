@@ -34,6 +34,42 @@ describe('pinWidgetAddresses', () => {
     expect(e!.particleAddress).toBeNull()
   })
 
+  it("resolves every address a widget's data sources name, a query's nested conditions too", () => {
+    const data = dataOf(
+      { id: 'meter', type: 'meter', source: { kind: 'component', address: 'arm' } },
+      {
+        id: 'chart',
+        type: 'chart',
+        entries: [
+          { id: 'one', source: { kind: 'particle', address: 'gauge' } },
+          {
+            id: 'two',
+            source: {
+              kind: 'records',
+              filter: { address: 'all' },
+              query: [
+                {
+                  id: 'block',
+                  op: 'or',
+                  children: [{ id: 'nested', kind: 'address', value: 'arm' }],
+                },
+              ],
+            },
+          },
+        ],
+      },
+    )
+
+    const [meter, chart] = widgetsOf(pinWidgetAddresses(data, Address.parse('@rig')))
+    const [one, two] = chart!.entries as { source: Record<string, unknown> }[]
+    const condition = (two!.source.query as { children: { value: string }[] }[])[0]!.children[0]!
+
+    expect((meter!.source as { address: string }).address).toBe('@rig.arm')
+    expect(one!.source.address).toBe('@rig.gauge')
+    expect((two!.source.filter as { address: string }).address).toBe('@rig:all')
+    expect(condition.value).toBe('@rig.arm')
+  })
+
   it('reaches a widget on a tab page and leaves the original alone', () => {
     const inner = { id: 'inner', type: 'controls', address: 'arm' }
     const data = dataOf({

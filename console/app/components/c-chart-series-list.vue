@@ -3,187 +3,183 @@ import type { DropdownMenuItem } from '@nuxt/ui'
 
 import { useEngine } from '@/api/engine'
 import { defaultSeriesColor } from '@/chart'
+import { chartSeriesType } from '@/chart-entries'
+import { dataSourceName } from '@/data-sources'
+import type { DataEntry } from '@/data-sources'
 import icons from '@/icons'
-import { duplicateParticleGroup, groupConnection, removeParticleSeries } from '@/particle-series'
+import { duplicateEntry } from '@/particle-series'
 import { connectionLabel, useParticleTypesByAddress } from '@/particle-types'
 import { ChartWidgetSeriesTypeModel } from '@/workspace'
-import type { ChartWidgetParticle, ChartWidgetSeries, ChartWidgetSeriesType } from '@/workspace'
+import type { ChartWidget, ChartWidgetSeriesType } from '@/workspace'
 
-/** The series a chart draws, grouped by the component and type they read, each with its label,
-line type and color. */
-let modelValue = $(defineModel<ChartWidgetParticle[]>({ default: () => [] }))
+/** The live working copy whose entries this lists, each with its label, shape and color. */
+const { widget } = defineProps<{ widget: ChartWidget }>()
 
 const engine = useEngine()
 
-type SelectedTypeGroup = {
-  type: string
-  connection: string | null
-  /** Where the group sits in the model, for the actions that act on the whole group. */
-  index: number
-  series: ChartWidgetSeries[]
-  warning: string | null
-}
-type SelectedAddressGroup = { address: string; types: SelectedTypeGroup[] }
-
 const declaredByAddress = $(
   useParticleTypesByAddress(() =>
-    modelValue.flatMap((particle) => particle.address?.toString() ?? []),
+    widget.entries.flatMap((entry) =>
+      entry.source.kind === 'particle' ? (entry.source.address?.toString() ?? []) : [],
+    ),
   ).types,
 )
 
-/** Why a stored series names something the components do not declare, if it does.
-
-A driver rename leaves the series behind pointing at a type nothing produces, and the chart
-then draws an empty plot with nothing on screen saying why.
-*/
-function seriesWarning(address: string, type: string): string | null {
-  // Nothing is known before the component list lands, which is not the same as nothing existing.
-  if (engine.components.all.length === 0) {
+/** Where a particle entry reads from, in the established path notation. */
+function particlePath(entry: DataEntry): string | null {
+  if (entry.source.kind !== 'particle') {
     return null
   }
 
+  const address = entry.source.address?.toString() ?? '(no address)'
+  return `${address}::particles::${entry.source.type ?? '(no type)'}`
+}
+
+/** The connection a particle entry is narrowed to, for its badge. */
+function connectionBadge(entry: DataEntry): string | null {
+  const { source } = entry
+  if (source.kind !== 'particle') {
+    return null
+  }
+
+  switch (source.connection.kind) {
+    case 'all':
+      return null
+    case 'unattributed':
+      return 'No Connection'
+    case 'named':
+      return source.address == null
+        ? source.connection.name
+        : connectionLabel(engine, source.address.toString(), source.connection.name)
+  }
+}
+
+/** Why a particle entry names something the components do not declare, if it does.
+
+A driver rename leaves the entry behind pointing at a type nothing produces, and the chart then
+draws an empty plot with nothing on screen saying why.
+*/
+function entryWarning(entry: DataEntry): string | null {
+  const { source } = entry
+  // Nothing is known before the component list lands, which is not the same as nothing existing.
+  if (source.kind !== 'particle' || engine.components.all.length === 0) {
+    return null
+  }
+
+  const address = source.address?.toString() ?? ''
   const declared = declaredByAddress.get(address)
   if (declared == null || engine.components.get(address) == null) {
     return `No component at ${address}.`
   }
 
-  if (!declared.some((current) => current.type === type)) {
-    return `${address} declares no particle type "${type}".`
+  if (!declared.some((current) => current.type === source.type)) {
+    return `${address} declares no particle type "${source.type}".`
   }
 
   return null
 }
 
-// Grouped for display under the address and type the picker uses, merging any stored entries
-// that happen to share an address and type rather than assuming one entry per pair.
-const selectedGroups = $computed<SelectedAddressGroup[]>(() => {
-  const byAddress = new Map<string, Map<string, SelectedTypeGroup>>()
-
-  for (const [index, particle] of modelValue.entries()) {
-    const address = particle.address?.toString() ?? '(no address)'
-    const type = particle.type ?? '(no type)'
-    const connection = groupConnection(particle)
-    const byType = byAddress.get(address) ?? new Map<string, SelectedTypeGroup>()
-
-    // Narrowing to a connection is what separates two groups of the same type, so it belongs
-    // in the key rather than merging them back into one row.
-    const key = `${type}|${connection ?? ''}`
-    const existing = byType.get(key)
-    byType.set(key, {
-      type,
-      connection,
-      index: existing?.index ?? index,
-      series: [...(existing?.series ?? []), ...particle.series],
-      warning: seriesWarning(address, type),
-    })
-    byAddress.set(address, byType)
-  }
-
-  return [...byAddress.entries()].map(([address, byType]) => ({
-    address,
-    types: [...byType.values()],
-  }))
-})
-
-function groupItems(group: SelectedTypeGroup): DropdownMenuItem[] {
+function entryItems(entry: DataEntry): DropdownMenuItem[] {
   return [
     {
-      label: 'Duplicate Group',
+      label: 'Duplicate',
       icon: icons.duplicate,
-      onSelect: () => (modelValue = duplicateParticleGroup(modelValue, group.index)),
+      onSelect: () => (widget.entries = duplicateEntry(widget.entries, entry.id)),
     },
   ]
 }
 
-// What the chart draws this series in. A widget stored before series carried a color has none to
-// show, and the swatch must still stand for the line it edits.
-function colorOf(series: ChartWidgetSeries): string {
-  if (series.color != null) {
-    return series.color
-  }
-
-  const drawn = modelValue.flatMap((particle) => particle.series)
-  return defaultSeriesColor(Math.max(0, drawn.indexOf(series)))
+// What the chart draws this entry in. An entry without a chosen color has none to show, and the
+// swatch must still stand for the line it edits.
+function colorOf(entry: DataEntry, index: number): string {
+  return entry.color ?? defaultSeriesColor(index)
 }
 
-function removeSeries(seriesId: string) {
-  modelValue = removeParticleSeries(modelValue, seriesId)
+function setType(entry: DataEntry, type: ChartWidgetSeriesType) {
+  widget.seriesTypes = { ...widget.seriesTypes, [entry.id]: type }
+}
+
+function remove(entry: DataEntry) {
+  widget.entries = widget.entries.filter((current) => current.id !== entry.id)
+  const { [entry.id]: _removed, ...rest } = widget.seriesTypes
+  widget.seriesTypes = rest
 }
 </script>
 
 <template>
-  <div class="border-default rounded-md border pb-1">
-    <div v-if="selectedGroups.length === 0" class="px-2 py-1">
-      <c-text variant="description">No particle series selected.</c-text>
+  <div class="border-default rounded-md border py-1">
+    <div v-if="widget.entries.length === 0" class="px-2 py-1">
+      <c-text variant="description">No data chosen.</c-text>
     </div>
-    <template v-for="group in selectedGroups" :key="group.address">
-      <template
-        v-for="typeGroup in group.types"
-        :key="`${group.address}|${typeGroup.type}|${typeGroup.connection ?? ''}`"
-      >
-        <!-- The established path notation, one line standing in for the address and type
-        levels. -->
-        <div class="flex items-center gap-1.5 px-2 py-1">
-          <c-text variant="mono-sm">{{ group.address }}::particles::{{ typeGroup.type }}</c-text>
-          <!-- The picker chooses the connection, so the list only names it. -->
+    <div
+      v-for="(entry, index) in widget.entries"
+      :key="entry.id"
+      class="flex min-h-6 items-center gap-2 px-2 py-0.5"
+      data-chart-entry
+    >
+      <div class="flex min-w-0 grow flex-col">
+        <div class="flex items-center gap-1.5">
+          <span class="truncate font-mono text-2xs">{{ dataSourceName(entry.source) }}</span>
           <c-badge
-            v-if="typeGroup.connection != null"
+            v-if="connectionBadge(entry) != null"
             color="neutral"
-            :label="connectionLabel(engine, group.address, typeGroup.connection)"
+            :label="connectionBadge(entry) ?? ''"
             size="sm"
             variant="subtle"
           />
-          <c-tooltip v-if="typeGroup.warning != null" :text="typeGroup.warning">
+          <c-tooltip v-if="entryWarning(entry) != null" :text="entryWarning(entry) ?? ''">
             <c-icon class="text-warning shrink-0" :name="icons.warning" size="14" />
           </c-tooltip>
-          <div class="grow" />
-          <c-dropdown-menu :items="groupItems(typeGroup)" size="sm">
-            <c-button color="neutral" :icon="icons.more" size="xs" square variant="ghost" />
-          </c-dropdown-menu>
         </div>
-        <div
-          v-for="series in typeGroup.series"
-          :key="series.id"
-          class="flex min-h-6 items-center gap-2 py-0.5 pr-2 pl-5"
-        >
-          <span class="min-w-28 font-mono text-2xs">{{ series.field }}</span>
-          <input
-            v-model="series.label"
-            :class="[
-              'border-default focus:border-primary w-45 rounded-sm border',
-              'bg-transparent px-1.5 py-0.5 text-xs outline-none',
-            ]"
-            placeholder="Label"
-            spellcheck="false"
-            type="text"
-          />
-          <div class="grow" />
-          <c-tooltip text="Series Type">
-            <c-select
-              class="w-24 shrink-0"
-              :items="[...ChartWidgetSeriesTypeModel.options]"
-              :model-value="series.type"
-              size="xs"
-              variant="ghost"
-              @update:model-value="(value: ChartWidgetSeriesType) => (series.type = value)"
-            />
-          </c-tooltip>
-          <c-tooltip text="Series Color">
-            <c-color-input
-              :model-value="colorOf(series)"
-              @update:model-value="series.color = $event"
-            />
-          </c-tooltip>
-          <c-button
-            color="neutral"
-            :icon="icons.cancel"
-            size="xs"
-            square
-            variant="ghost"
-            @click="removeSeries(series.id)"
-          />
-        </div>
-      </template>
-    </template>
+        <c-text v-if="particlePath(entry) != null" class="truncate" variant="mono-xs">
+          {{ particlePath(entry) }}
+        </c-text>
+      </div>
+      <input
+        v-model="entry.label"
+        :class="[
+          'border-default focus:border-primary w-40 shrink-0 rounded-sm border',
+          'bg-transparent px-1.5 py-0.5 text-xs outline-none',
+        ]"
+        placeholder="Label"
+        spellcheck="false"
+        type="text"
+      />
+      <c-tooltip text="Series Type">
+        <c-select
+          class="w-24 shrink-0"
+          :items="[...ChartWidgetSeriesTypeModel.options]"
+          :model-value="chartSeriesType(widget, entry)"
+          size="xs"
+          variant="ghost"
+          @update:model-value="(value: ChartWidgetSeriesType) => setType(entry, value)"
+        />
+      </c-tooltip>
+      <c-tooltip text="Series Color">
+        <c-color-input
+          :model-value="colorOf(entry, index)"
+          @update:model-value="entry.color = $event"
+        />
+      </c-tooltip>
+      <c-dropdown-menu :items="entryItems(entry)" size="sm">
+        <c-button
+          aria-label="More"
+          color="neutral"
+          :icon="icons.more"
+          size="xs"
+          square
+          variant="ghost"
+        />
+      </c-dropdown-menu>
+      <c-button
+        aria-label="Remove"
+        color="neutral"
+        :icon="icons.cancel"
+        size="xs"
+        square
+        variant="ghost"
+        @click="remove(entry)"
+      />
+    </div>
   </div>
 </template>

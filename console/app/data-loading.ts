@@ -1,3 +1,4 @@
+import { useQueries } from '@tanstack/vue-query'
 import type { MaybeRefOrGetter } from 'vue'
 import { computed, toValue } from 'vue'
 
@@ -11,16 +12,24 @@ import type {
   EngineMetricsSummary,
 } from '@/api/engine-metrics'
 import type { RecordAggregate, RecordCountBucket } from '@/api/records'
+import { dataCapabilities } from '@/data-sources'
 import type {
   ComponentDataSource,
   DataCapabilities,
+  DataEntry,
+  DataSource,
   DataStatistic,
   EngineDataSource,
   RecordsDataSource,
 } from '@/data-sources'
 import { compileQuery } from '@/filters/compile'
 import type { CompiledFilter } from '@/filters/compile'
-import { type StatisticsSpan, statisticsSpanStart } from '@/statistics-span'
+import {
+  type StatisticsSpan,
+  statisticsSpanNames,
+  statisticsSpans,
+  statisticsSpanStart,
+} from '@/statistics-span'
 import { duration, utc } from '@/time'
 import type { TimeBounds, TimeRange } from '@/time-range'
 
@@ -407,15 +416,315 @@ function sum(values: number[]): number {
 
 const refetchInterval = duration(5, 's').asMilliseconds()
 
-/** The engine's metrics over `span`, refreshed each measurement. Every caller asking for one span
-shares one query, so a page and any number of widgets fetch it once. */
+type Engine = ReturnType<typeof useEngine>
+
+/** Turns a records source's address selector into the one the server reads, such as a workspace
+resolving a relative address. */
+export type FilterAddressResolver = (
+  address: string | AddressSelector | null | undefined,
+) => AddressSelector | null
+
+/** Turns a component source's address, relative or absolute, into the component it names. */
+export type ComponentAddressResolver = (address: string) => Address | null
+
+/** The smallest statistics span reaching back to `start`, in milliseconds since the epoch. */
+export function spanReaching(start: number, now = Date.now()): StatisticsSpan {
+  const hours = (now - start) / duration(1, 'hour').asMilliseconds()
+  return statisticsSpanNames.find((span) => statisticsSpans[span].hours >= hours) ?? 'year'
+}
+
+const longestHourly = duration(2, 'days').asMilliseconds()
+const longestDaily = duration(92, 'days').asMilliseconds()
+
+/** The aggregate bucket drawing a span of `length` milliseconds as a readable number of bars. */
+export function bucketFor(length: number): RecordCountBucket {
+  if (length <= longestHourly) {
+    return 'hour'
+  }
+
+  return length <= longestDaily ? 'day' : 'month'
+}
+
+/** When `range` starts, a live range counting back from now. */
+function rangeStart(range: TimeRange, now = Date.now()): number {
+  return range.mode === 'live' ? now - range.span : range.start
+}
+
+/** How long `range` is, in milliseconds. */
+function rangeLength(range: TimeRange): number {
+  return range.mode === 'live' ? range.span : range.end - range.start
+}
+
+/** Keeps the last answer up while a changed key loads, so a view does not blank between them. */
+function keepPrevious<Data>(previous: Data | undefined): Data | undefined {
+  return previous
+}
+
+/** The shared query for the engine's metrics over `span`. Every caller asking for one span shares
+it, so a page and any number of widgets fetch it once. */
+function engineMetricsQuery(engine: Engine, span: StatisticsSpan) {
+  return {
+    queryKey: ['engine-metrics', span],
+    queryFn: () => engine.metrics(statisticsSpanStart(span)),
+  }
+}
+
+/** The shared query for a component's metrics over `span`, one per component and span. */
+function componentMetricsQuery(engine: Engine, address: Address, span: StatisticsSpan) {
+  return {
+    queryKey: ['component-metrics', address.toString(), span],
+    queryFn: () => engine.components.getMetrics(address, statisticsSpanStart(span)),
+  }
+}
+
+/** The window a range asks an aggregate for, a live range counting back from when it fetches. */
+function windowOf(range: TimeRange): { after: string; before?: string } {
+  if (range.mode === 'live') {
+    return { after: utc(Date.now() - range.span).toISOString() }
+  }
+
+  return { after: utc(range.start).toISOString(), before: utc(range.end).toISOString() }
+}
+
+/** The shared query for the stored records `source` selects, totaled per `every` bucket.
+
+`range` replaces the filter's own window when given, and a live range is keyed by its span alone
+so its moving ends do not refetch on every tick. A fixed range is history, so it is fetched once
+rather than polled. The server keeps whole hours cached against each hour's generation, so the
+refresh of a live range costs its edges.
+*/
+function recordAggregateQuery(
+  engine: Engine,
+  source: RecordsDataSource,
+  every: RecordCountBucket | undefined,
+  range: TimeRange | null,
+  resolve: FilterAddressResolver | undefined,
+) {
+  const rangeKey =
+    range == null
+      ? null
+      : range.mode === 'live'
+        ? `live|${range.span}`
+        : `fixed|${range.start}|${range.end}`
+
+  const interval: number | false = range?.mode === 'fixed' ? false : refetchInterval
+
+  return {
+    queryKey: ['record-aggregate', JSON.stringify(source), every, rangeKey],
+    queryFn: async () => {
+      const compiled = recordsFilter(source)
+      const address = compiled.address as string | AddressSelector | null | undefined
+      // The compiled query carries `and` and `or` groups, which the server reads and the typed
+      // filter models do not describe.
+      const filter = {
+        ...compiled,
+        ...(resolve == null ? {} : { address: resolve(address) }),
+        ...(range == null ? {} : { timespan: undefined, ...windowOf(range) }),
+      } as never
+      const request = { every }
+      switch (source.family) {
+        case 'messages':
+          return await engine.messages.aggregate(filter, request)
+        case 'particles':
+          return await engine.particles.aggregate(filter, request)
+        case 'alerts':
+          return await engine.alerts.aggregate(filter, request)
+        case 'logs':
+          return await engine.logs.aggregate(filter, request)
+      }
+    },
+    refetchInterval: interval,
+  }
+}
+
+/** The values of every entry in `entries` that is not a particle source, by entry ID, over
+`range`. Particle entries load through `useParticleHistory`, which streams them.
+
+Entries naming one target over one range share one query, so a chart plotting several measures
+of one engine history fetches it once. An entry whose target does not resolve, or whose query has
+not answered yet, has no series.
+*/
+export function useDataSeries(options: {
+  entries: MaybeRefOrGetter<readonly DataEntry[]>
+  range: MaybeRefOrGetter<TimeRange>
+  resolveFilter?: FilterAddressResolver
+  resolveComponent?: ComponentAddressResolver
+}) {
+  const engine = useEngine()
+
+  type Loaded =
+    | { kind: 'engine'; entry: DataEntry; source: EngineDataSource }
+    | { kind: 'component'; entry: DataEntry; source: ComponentDataSource; address: Address }
+    | { kind: 'records'; entry: DataEntry; source: RecordsDataSource }
+
+  const loaded = computed(() =>
+    toValue(options.entries).flatMap((entry): Loaded[] => {
+      const { source } = entry
+      switch (source.kind) {
+        case 'particle':
+          return []
+        case 'component': {
+          const address = options.resolveComponent?.(source.address) ?? null
+          return address == null ? [] : [{ kind: 'component', entry, source, address }]
+        }
+
+        case 'engine':
+          return [{ kind: 'engine', entry, source }]
+        case 'records':
+          return [{ kind: 'records', entry, source }]
+      }
+    }),
+  )
+
+  const results = useQueries({
+    queries: computed(() => {
+      const range = toValue(options.range)
+      const span = spanReaching(rangeStart(range))
+      return loaded.value.map((item) => {
+        switch (item.kind) {
+          case 'engine':
+            return {
+              ...engineMetricsQuery(engine, span),
+              refetchInterval,
+              placeholderData: keepPrevious,
+            }
+          case 'component':
+            return {
+              ...componentMetricsQuery(engine, item.address, span),
+              refetchInterval,
+              placeholderData: keepPrevious,
+            }
+          case 'records':
+            return {
+              ...recordAggregateQuery(
+                engine,
+                item.source,
+                bucketFor(rangeLength(range)),
+                range,
+                options.resolveFilter,
+              ),
+              placeholderData: keepPrevious,
+            }
+        }
+      })
+    }),
+  })
+
+  const series = computed(() => {
+    const byId = new Map<string, DataSeries>()
+    for (const [index, item] of loaded.value.entries()) {
+      const data: unknown = results.value[index]?.data
+      if (data == null) {
+        continue
+      }
+
+      // Each query's key fixes what it answers with, which is the one its source's kind asks.
+      switch (item.kind) {
+        case 'engine':
+          byId.set(item.entry.id, engineSeries(item.source, data as EngineMetricsHistory))
+          break
+        case 'component':
+          byId.set(item.entry.id, componentSeries(item.source, data as ComponentMetricsHistory))
+          break
+        case 'records':
+          byId.set(item.entry.id, aggregateSeries(item.source, data as RecordAggregate))
+          break
+      }
+    }
+
+    return byId
+  })
+
+  const isLoading = computed(() => results.value.some((result) => result.isPending))
+
+  return { series, isLoading }
+}
+
+/** A source's value as a meter shows it: a gauge's latest, or a total's or a ratio's over the
+trailing window. `value` is unset where nothing was read. */
+export type DataReading = {
+  value: number | undefined
+  /** When the value was measured, `null` when nothing was read. */
+  observedAt: number | null
+  /** Whether the source holds values at all, which differs from values of zero. */
+  available: boolean
+}
+
+/** `source`'s reading from its values `series` over the window that starts at `windowStart`. */
+export function dataReading(
+  source: DataSource,
+  series: DataSeries | undefined,
+  windowStart: number,
+): DataReading {
+  if (series == null) {
+    return { value: undefined, observedAt: null, available: true }
+  }
+
+  const capabilities = dataCapabilities(source)
+  if (capabilities.semantics === 'gauge') {
+    return {
+      value: series.points.at(-1)?.value,
+      observedAt: series.observedAt,
+      available: series.available,
+    }
+  }
+
+  const inWindow = {
+    ...series,
+    points: series.points.filter((point) => point.start >= windowStart),
+  }
+  const statistic = capabilities.semantics === 'total' ? 'total' : capabilities.statistics[0]
+  return {
+    value: statistic == null ? undefined : dataStatistics(inWindow, capabilities)[statistic],
+    observedAt: series.observedAt,
+    available: series.available,
+  }
+}
+
+/** The reading of a source other than a particle's, which a meter reads through
+`useLatestParticle`, over the trailing window `over` milliseconds long. */
+export function useDataReading(options: {
+  source: MaybeRefOrGetter<DataSource | null>
+  over: MaybeRefOrGetter<number>
+  resolveFilter?: FilterAddressResolver
+  resolveComponent?: ComponentAddressResolver
+}) {
+  const entries = computed((): DataEntry[] => {
+    const source = toValue(options.source)
+    return source == null || source.kind === 'particle'
+      ? []
+      : [{ id: 'reading', source, label: null, color: null }]
+  })
+
+  const loading = useDataSeries({
+    entries,
+    range: () => ({ mode: 'live', span: toValue(options.over) }),
+    resolveFilter: options.resolveFilter,
+    resolveComponent: options.resolveComponent,
+  })
+
+  const reading = computed(() => {
+    const source = toValue(options.source)
+    if (source == null || source.kind === 'particle') {
+      return null
+    }
+
+    const windowStart = Date.now() - toValue(options.over)
+    return dataReading(source, loading.series.value.get('reading'), windowStart)
+  })
+
+  return { reading, isLoading: loading.isLoading }
+}
+
+/** The engine's metrics over `span`, refreshed each measurement and shared per span. */
 export function useEngineMetricsHistory(span: MaybeRefOrGetter<StatisticsSpan>) {
   const engine = useEngine()
+  const definition = computed(() => engineMetricsQuery(engine, toValue(span)))
   const query = useQuery({
-    queryKey: computed(() => ['engine-metrics', toValue(span)]),
-    queryFn: () => engine.metrics(statisticsSpanStart(toValue(span))),
+    queryKey: computed(() => definition.value.queryKey),
+    queryFn: () => definition.value.queryFn(),
     refetchInterval,
-    placeholderData: (previous) => previous,
+    placeholderData: keepPrevious,
   })
 
   return computed(() => query.data.value ?? null)
@@ -428,14 +737,15 @@ export function useComponentMetricsHistory(
   span: MaybeRefOrGetter<StatisticsSpan>,
 ) {
   const engine = useEngine()
+
+  // Read only while enabled, which needs an address.
+  const definition = () => componentMetricsQuery(engine, toValue(address)!, toValue(span))
   const query = useQuery({
     queryKey: computed(() => ['component-metrics', toValue(address)?.toString(), toValue(span)]),
-    queryFn: () =>
-      // Enabled only with an address.
-      engine.components.getMetrics(toValue(address)!, statisticsSpanStart(toValue(span))),
+    queryFn: () => definition().queryFn(),
     enabled: computed(() => toValue(address) != null),
     refetchInterval,
-    placeholderData: (previous) => previous,
+    placeholderData: keepPrevious,
   })
 
   return computed(() => query.data.value ?? null)
@@ -447,73 +757,34 @@ export function recordsFilter(source: RecordsDataSource): CompiledFilter {
   return source.query.length > 0 ? compileQuery(source.query) : { ...source.filter }
 }
 
-/** The window a range asks an aggregate for, a live range counting back from when it fetches. */
-function windowOf(range: TimeRange): { after: string; before?: string } {
-  if (range.mode === 'live') {
-    return { after: utc(Date.now() - range.span).toISOString() }
-  }
-
-  return { after: utc(range.start).toISOString(), before: utc(range.end).toISOString() }
-}
-
-/** The stored records `source` selects, totaled per `every` bucket, or `null` while loading.
-
-`range` replaces the filter's own window when given, and a live range is keyed by its span alone
-so its moving ends do not refetch on every tick. `resolve` turns the filter's address selector into
-the one the server reads, such as a workspace resolving a relative address. The server keeps whole
-hours cached against each hour's generation, so the refresh each measurement costs the edges.
-*/
+/** The stored records `source` selects, totaled per `every` bucket, or `null` while loading. See
+`recordAggregateQuery` for how `range` and `resolve` apply. */
 export function useRecordAggregate(options: {
   source: MaybeRefOrGetter<RecordsDataSource | null>
   every: MaybeRefOrGetter<RecordCountBucket | undefined>
   range?: MaybeRefOrGetter<TimeRange | null>
-  resolve?: (address: string | AddressSelector | null | undefined) => AddressSelector | null
+  resolve?: FilterAddressResolver
 }) {
   const engine = useEngine()
-  const rangeKey = computed(() => {
-    const range = toValue(options.range) ?? null
-    if (range == null) {
-      return null
-    }
 
-    return range.mode === 'live' ? `live|${range.span}` : `fixed|${range.start}|${range.end}`
-  })
+  // Read only while enabled, which needs a source.
+  const definition = () =>
+    recordAggregateQuery(
+      engine,
+      toValue(options.source)!,
+      toValue(options.every),
+      toValue(options.range) ?? null,
+      options.resolve,
+    )
 
   const query = useQuery({
-    queryKey: computed(() => [
-      'record-aggregate',
-      JSON.stringify(toValue(options.source)),
-      toValue(options.every),
-      rangeKey.value,
-    ]),
-    queryFn: async () => {
-      // Enabled only with a source.
-      const source = toValue(options.source)!
-      const range = toValue(options.range) ?? null
-      const compiled = recordsFilter(source)
-      const address = compiled.address as string | AddressSelector | null | undefined
-      // The compiled query carries `and` and `or` groups, which the server reads and the typed
-      // filter models do not describe.
-      const filter = {
-        ...compiled,
-        ...(options.resolve == null ? {} : { address: options.resolve(address) }),
-        ...(range == null ? {} : { timespan: undefined, ...windowOf(range) }),
-      } as never
-      const request = { every: toValue(options.every) }
-      switch (source.family) {
-        case 'messages':
-          return await engine.messages.aggregate(filter, request)
-        case 'particles':
-          return await engine.particles.aggregate(filter, request)
-        case 'alerts':
-          return await engine.alerts.aggregate(filter, request)
-        case 'logs':
-          return await engine.logs.aggregate(filter, request)
-      }
-    },
+    queryKey: computed(() =>
+      toValue(options.source) == null ? ['record-aggregate', null] : definition().queryKey,
+    ),
+    queryFn: () => definition().queryFn(),
     enabled: computed(() => toValue(options.source) != null),
-    refetchInterval,
-    placeholderData: (previous) => previous,
+    refetchInterval: () => (toValue(options.source) == null ? false : definition().refetchInterval),
+    placeholderData: keepPrevious,
   })
 
   return computed(() => query.data.value ?? null)

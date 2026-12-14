@@ -3,8 +3,9 @@ import { onMounted, useTemplateRef } from 'vue'
 
 import { Address } from '@/api/address'
 import { useEngine } from '@/api/engine'
+import type { DataEntry } from '@/data-sources'
 import icons from '@/icons'
-import { fieldRefKey, toggleParticleField, typeRefKey } from '@/particle-series'
+import { entryFieldKey, fieldRefKey, toggleParticleField, typeRefKey } from '@/particle-series'
 import type { ParticleFieldRef, ParticleTypeRef } from '@/particle-series'
 import {
   connectionLabel,
@@ -15,7 +16,7 @@ import {
 } from '@/particle-types'
 import { createRowSelection } from '@/row-selection'
 import { useWorkspace } from '@/workspace'
-import type { ChartWidgetParticle, SelectMode } from '@/workspace'
+import type { SelectMode } from '@/workspace'
 
 const {
   address: pinnedAddress,
@@ -64,7 +65,10 @@ const emit = defineEmits<{
   typePress: [event: PointerEvent, refs: ParticleTypeRef[]]
 }>()
 
-let modelValue = $(defineModel<ChartWidgetParticle[]>({ default: () => [] }))
+let modelValue = $(defineModel<DataEntry[]>({ default: () => [] }))
+
+/** The fields the model plots, which toggle mode marks as on. */
+const onKeys = $computed(() => new Set(modelValue.flatMap((entry) => entryFieldKey(entry) ?? [])))
 
 /** The highlight-mode selection, in the order the rows were chosen. */
 let selected = $(defineModel<ParticleFieldRef[]>('selected', { default: () => [] }))
@@ -319,7 +323,7 @@ onMounted(() => {
           :collapse-unselected="collapseUnselected"
           :filter="normalizedFilter"
           :item-actions="itemActions"
-          :particles="modelValue"
+          :on-keys="onKeys"
           :selected-keys="selectedKeys"
           :selected-type-keys="selectedTypeKeys"
           :selection-mode="selectionMode"

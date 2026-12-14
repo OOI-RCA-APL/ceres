@@ -17,8 +17,7 @@ import {
 import * as z from 'zod'
 
 import { useAccess } from '@/api/access'
-import type { Address } from '@/api/address'
-import { AddressSelector, engineRoot } from '@/api/address'
+import { Address, AddressSelector, engineRoot } from '@/api/address'
 import { useAuth } from '@/api/auth'
 import { useClient, useQuery } from '@/api/client'
 import { useConsoleVersion } from '@/console-version'
@@ -215,6 +214,17 @@ function createWorkspaceContext(workspaceId: MaybeRef<string>) {
     }
 
     return AddressSelector.parse(value).asAbsolute(scope)
+  }
+
+  /** The one component `value` names, relative to this workspace's placement, or null where it
+  names none, such as a selector of several. */
+  function resolveComponentAddress(value: string): Address | null {
+    try {
+      const resolved = resolveAddress(value)
+      return resolved == null ? null : Address.parse(resolved.toString())
+    } catch {
+      return null
+    }
   }
 
   let data = $ref<WorkspaceData | null>(null)
@@ -1171,6 +1181,7 @@ function createWorkspaceContext(workspaceId: MaybeRef<string>) {
     name: computed(() => workspace?.name ?? null),
     scope: computed(() => scope),
     resolveAddress,
+    resolveComponentAddress,
     resolveFilterAddress,
     isWithinScope,
     isBound: computed(() => isBound),

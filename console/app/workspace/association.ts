@@ -14,6 +14,68 @@ function isRaw(value: unknown): value is Raw {
   return value != null && typeof value === 'object' && !Array.isArray(value)
 }
 
+/** One field holding an address, as the holder and the key it sits under. */
+type AddressSlot = [holder: Raw, key: string]
+
+/** The `value` slot of every address condition in a filter query, at any depth. */
+function* querySlots(query: unknown): Generator<AddressSlot> {
+  if (!Array.isArray(query)) {
+    return
+  }
+
+  for (const item of query.filter(isRaw)) {
+    if (item.kind === 'address') {
+      yield [item, 'value']
+    }
+
+    yield* querySlots(item.children)
+  }
+}
+
+/** The address slots of the standard filter and query `holder` keeps. */
+function* filteredSlots(holder: Raw): Generator<AddressSlot> {
+  if (isRaw(holder.filter)) {
+    yield [holder.filter, 'address']
+  }
+
+  yield* querySlots(holder.query)
+}
+
+/** The address slots of one data source: its own, and a records source's filter and query. */
+function* sourceSlots(source: unknown): Generator<AddressSlot> {
+  if (!isRaw(source)) {
+    return
+  }
+
+  yield [source, 'address']
+  yield* filteredSlots(source)
+}
+
+/** Every field of `widget` holding a component address or selector, the same fields the server's
+`_address_slots` reads and rewrites. A slot whose key is missing reads as unset. */
+function* addressSlots(widget: Raw): Generator<AddressSlot> {
+  for (const key of addressKeys) {
+    yield [widget, key]
+  }
+
+  for (const key of listKeys) {
+    const entries = widget[key]
+    if (Array.isArray(entries)) {
+      for (const entry of entries.filter(isRaw)) {
+        yield [entry, 'address']
+      }
+    }
+  }
+
+  yield* filteredSlots(widget)
+  yield* sourceSlots(widget.source)
+  if (Array.isArray(widget.entries)) {
+    for (const entry of widget.entries.filter(isRaw)) {
+      yield* sourceSlots(entry.source)
+    }
+  }
+}
+
 /** Every widget in a raw layout, including those on carousel slides and tab pages. */
 function* widgetsIn(layout: unknown): Generator<Raw> {
   if (!Array.isArray(layout)) {
@@ -63,49 +125,31 @@ function pin(value: unknown, scope: Address): unknown {
   }
 }
 
-/** Every address value a raw widget holds, with the query's leading address standing for it. */
+/** The query string a video widget reads, `@component::queries::name`, whose leading address
+names its component. */
+function videoQueryAddress(widget: Raw): string | null {
+  return typeof widget.query === 'string' && widget.query.includes('::')
+    ? (widget.query.split('::', 1)[0] ?? null)
+    : null
+}
+
+/** Every address value a raw widget holds. */
 function addressValues(widget: Raw): unknown[] {
-  const values: unknown[] = addressKeys.map((key) => widget[key])
-
-  if (typeof widget.query === 'string' && widget.query.includes('::')) {
-    values.push(widget.query.split('::', 1)[0])
-  }
-  if (isRaw(widget.filter)) {
-    values.push(widget.filter.address)
-  }
-  for (const key of listKeys) {
-    const entries = widget[key]
-    if (Array.isArray(entries)) {
-      values.push(...entries.filter(isRaw).map((entry) => entry.address))
-    }
-  }
-
-  return values
+  return [...addressSlots(widget)]
+    .map(([holder, key]) => holder[key])
+    .concat(videoQueryAddress(widget))
 }
 
 function pinWidget(widget: Raw, scope: Address) {
-  for (const key of addressKeys) {
-    if (key in widget) {
-      widget[key] = pin(widget[key], scope)
+  for (const [holder, key] of addressSlots(widget)) {
+    if (key in holder) {
+      holder[key] = pin(holder[key], scope)
     }
   }
 
   if (typeof widget.query === 'string' && widget.query.includes('::')) {
     const at = widget.query.indexOf('::')
     widget.query = `${pin(widget.query.slice(0, at), scope) as string}${widget.query.slice(at)}`
-  }
-  if (isRaw(widget.filter) && 'address' in widget.filter) {
-    widget.filter.address = pin(widget.filter.address, scope)
-  }
-  for (const key of listKeys) {
-    const entries = widget[key]
-    if (Array.isArray(entries)) {
-      for (const entry of entries.filter(isRaw)) {
-        if ('address' in entry) {
-          entry.address = pin(entry.address, scope)
-        }
-      }
-    }
   }
 }
 

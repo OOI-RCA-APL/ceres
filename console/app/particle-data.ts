@@ -8,13 +8,19 @@ import { ParticleModel } from '@/api/particles'
 import type { Particle } from '@/api/particles'
 import { utc } from '@/time'
 
-/** A component's particle type, narrowed to one connection when `connection` is set. `address` is
-the concrete address a selector resolved to, null while it resolves to none. */
+/** A component's particle type, narrowed to one connection when `connection` is set, or to records
+naming none when `unattributed` is. `address` is the concrete address a selector resolved to, null
+while it resolves to none. */
 export type ParticleSource = {
   address: string | null
   type: string | null
   connection: string | null
+  unattributed?: boolean
 }
+
+/** How many newest records an unattributed source reads to find one naming no connection, since
+no filter selects those alone. */
+const unattributedReach = 100
 
 /** The query a source reads through, the same for its fetch and its stream. */
 function queryOf(source: ParticleSource) {
@@ -26,7 +32,8 @@ can fail. */
 function belongsTo(particle: Particle, source: ParticleSource): boolean {
   return (
     (source.type == null || particle.type === source.type) &&
-    (source.connection == null || particle.connection === source.connection)
+    (source.connection == null || particle.connection === source.connection) &&
+    (source.unattributed !== true || particle.connection == null)
   )
 }
 
@@ -62,7 +69,7 @@ export function useLatestParticle(source: MaybeRefOrGetter<ParticleSource | null
   }
 
   watch(
-    () => (current == null ? null : JSON.stringify(queryOf(current))),
+    () => (current == null ? null : JSON.stringify(current)),
     async () => {
       const fetched = ++generation
       particle = null
@@ -71,14 +78,13 @@ export function useLatestParticle(source: MaybeRefOrGetter<ParticleSource | null
         return
       }
 
-      const latest = (
-        await engine.particles.getAll({
-          ...queryOf(current),
-          address: new AddressSelector(current.address),
-          order: 'timestamp:desc',
-          limit: 1,
-        })
-      )?.[0]
+      const newest = await engine.particles.getAll({
+        ...queryOf(current),
+        address: new AddressSelector(current.address),
+        order: 'timestamp:desc',
+        limit: current.unattributed === true ? unattributedReach : 1,
+      })
+      const latest = newest?.find((candidate) => belongsTo(candidate, current))
       if (latest != null && fetched === generation) {
         offer(latest)
       }

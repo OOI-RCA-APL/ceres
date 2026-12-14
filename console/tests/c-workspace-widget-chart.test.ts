@@ -34,20 +34,48 @@ vi.mock('@/api/client', () => ({
   }),
 }))
 
-vi.mock('@/workspace', () => ({ useWorkspace: () => ({ resolveAddress: (raw: unknown) => raw }) }))
+vi.mock('@/workspace', () => ({
+  useWorkspace: () => ({
+    resolveAddress: (raw: unknown) => raw,
+    resolveFilterAddress: (raw: unknown) => raw,
+    resolveComponentAddress: (raw: unknown) => raw,
+  }),
+}))
 vi.mock('@/preferences', () => ({ usePreferences: () => ({ isDark: false }) }))
 
-/** What each line last held, as the chart handed it to ECharts. */
+/** The values a test hands the chart for its entries other than particles, by entry ID. */
+const loaded = vi.hoisted(() => ({ series: null as unknown as { value: Map<string, unknown> } }))
+vi.mock('@/data-loading', async () => {
+  const { computed, shallowRef } = await import('vue')
+  loaded.series = shallowRef(new Map())
+  return {
+    useDataSeries: () => ({
+      series: computed(() => loaded.series.value),
+      isLoading: computed(() => false),
+    }),
+  }
+})
+
+type SeriesOption = { id: string; type?: string; yAxisIndex?: number; data?: unknown[] }
+
+/** What each line last held, as the chart handed it to ECharts, and its options merged. */
 const lines = vi.hoisted(() => new Map<string, unknown[]>())
+const options = vi.hoisted(() => ({
+  series: new Map<string, SeriesOption>(),
+  yAxis: [] as { name?: string }[],
+}))
 const Chart = defineComponent({
   setup(_props, { expose }) {
     expose({
-      setOption(option: { series?: { id: string; data?: unknown[] }[] }) {
+      setOption(option: { series?: SeriesOption[]; yAxis?: { name?: string }[] }) {
         for (const series of option.series ?? []) {
+          options.series.set(series.id, { ...options.series.get(series.id), ...series })
           if (series.data != null) {
             lines.set(series.id, series.data)
           }
         }
+
+        options.yAxis = option.yAxis ?? options.yAxis
       },
       getOption: () => ({}),
     })
@@ -72,19 +100,18 @@ function receive(record: unknown) {
   streamed.receive(record, { id: '0', path: '/api/particles' })
 }
 
-/** Mounts a live chart of the last hour of `reading` values and lets it start its first load. */
-async function render(preview = false) {
+const valueEntry = {
+  id: 'value',
+  source: { kind: 'particle', address: '@gauge', type: 'reading', field: 'value' },
+}
+
+/** Mounts a live chart of the last hour of `entries`, `reading` values unless given, and lets it
+start its first load. */
+async function render(preview = false, entries: object[] = [valueEntry]) {
   mount(CWorkspaceWidgetChart, {
     props: {
       preview,
-      widget: ChartWidgetModel.parse({
-        id: 'chart',
-        type: 'chart',
-        timespan: 60 * 60,
-        particles: [
-          { address: '@gauge', type: 'reading', series: [{ id: 'value', field: 'value' }] },
-        ],
-      }),
+      widget: ChartWidgetModel.parse({ id: 'chart', type: 'chart', timespan: 60 * 60, entries }),
     },
     global: {
       stubs: {
@@ -110,6 +137,9 @@ beforeEach(() => {
   fetches.length = 0
   filters.length = 0
   lines.clear()
+  options.series.clear()
+  options.yAxis = []
+  loaded.series.value = new Map()
 })
 
 afterEach(() => {
@@ -173,5 +203,29 @@ describe('a chart widget', () => {
     views.get('chart|preview')!.range = fixedRange(1, 2)!
 
     expect(views.get('chart')!.range.mode).toBe('live')
+  })
+
+  it('plots a record total as bars on its own axis beside particle values', async () => {
+    const counted = {
+      id: 'count',
+      source: { kind: 'records', family: 'messages', measure: 'count', filter: {} },
+    }
+    loaded.series.value = new Map([
+      [
+        'count',
+        {
+          points: [{ start: Date.now() - 30 * minute, end: Date.now(), value: 7, weight: 1 }],
+          available: true,
+          observedAt: Date.now(),
+        },
+      ],
+    ])
+    await render(false, [valueEntry, counted])
+    await vi.advanceTimersByTimeAsync(2000)
+
+    expect(options.yAxis.map((axis) => axis.name)).toEqual(['', 'Count'])
+    expect(options.series.get('count')).toMatchObject({ type: 'bar', yAxisIndex: 1 })
+    expect(options.series.get('value')).toMatchObject({ type: 'line', yAxisIndex: 0 })
+    expect((lines.get('count') as [number, number][]).map(([, value]) => value)).toEqual([7])
   })
 })

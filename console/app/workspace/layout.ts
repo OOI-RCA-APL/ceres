@@ -388,12 +388,17 @@ A copy keeping any stored ID would leave two things answering to it wherever loo
 export function withFreshIds(widget: Widget): Widget {
   const copy: Widget = { ...widget, id: v7() }
 
-  // Chart series carry IDs of their own.
+  // Chart entries carry IDs of their own, which their series shapes are keyed by.
   if (copy.type === 'chart') {
-    copy.particles = copy.particles.map((particle) => ({
-      ...particle,
-      series: particle.series.map((series) => ({ ...series, id: v7() })),
-    }))
+    const fresh = new Map(copy.entries.map((entry) => [entry.id, v7()]))
+    // Every entry's ID was mapped on the line above.
+    copy.entries = copy.entries.map((entry) => ({ ...entry, id: fresh.get(entry.id)! }))
+    copy.seriesTypes = Object.fromEntries(
+      Object.entries(copy.seriesTypes).flatMap(([id, type]) => {
+        const renamed = fresh.get(id)
+        return renamed == null ? [] : [[renamed, type]]
+      }),
+    )
   }
 
   return withPages(copy, pagesOf(copy).map(withFreshPage))

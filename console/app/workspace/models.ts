@@ -1,20 +1,16 @@
-import { omit, orderBy } from 'lodash-es'
+import { orderBy } from 'lodash-es'
 import { v7 } from 'uuid'
 import * as z from 'zod'
 
-import {
-  Address,
-  AddressModel,
-  AddressSelector,
-  AddressSelectorModel,
-  engineRoot,
-} from '@/api/address'
+import { Address, AddressModel, AddressSelector, engineRoot } from '@/api/address'
 import { AlertFilterModel } from '@/api/alerts'
 import { ProcedureTypeModel } from '@/api/components'
 import { LogEntryFilterModel } from '@/api/logs'
 import { MessageFilterModel } from '@/api/messages'
 import { ParticleFilterModel } from '@/api/particles'
 import { DateTimeModel } from '@/api/shared'
+import { DataEntriesModel, DataSourceModel } from '@/data-sources'
+import type { DataSource } from '@/data-sources'
 import { FilterQueryModel } from '@/filters/model'
 import { safeArrayOf } from '@/utilities'
 
@@ -110,42 +106,37 @@ carrying the noise of a float's last digits onto the screen.
 */
 export const DecimalsModel = z.number().int().min(0).max(10).catch(2)
 
-export type ChartWidgetSeries = z.infer<typeof ChartWidgetSeriesModel>
-export const ChartWidgetSeriesModel = z.object({
-  id: z.string().catch(() => v7()),
-  field: z.string().nullish(),
-  label: z.string().nullish(),
-  /** The line's color as `#rrggbb`, written when the series is added and editable after. */
-  color: z.string().nullish(),
-  type: ChartWidgetSeriesTypeModel.catch('line'),
+export type ChartAxis = z.infer<typeof ChartAxisModel>
+/** How one Y axis draws the values of the one unit it plots. */
+export const ChartAxisModel = z.object({
+  /** Extend the axis to include zero, whatever the plotted extent. */
+  fromZero: z.boolean().catch(false),
+  decimals: DecimalsModel,
+  /** Draw the axis positive-down, the convention for depth-like values. */
+  flipY: z.boolean().catch(false),
+  /** The text naming the axis, the plotted sources' own unit when unset. It converts nothing. */
+  unit: z.string().nullish(),
 })
 
-export type ChartWidgetParticle = z.infer<typeof ChartWidgetParticleModel>
-export const ChartWidgetParticleModel = z.object({
-  address: AddressSelectorModel.nullish(),
-  type: z.string().nullish(),
-  /** Narrows the group to one connection's particles, unset for every connection's. */
-  connection: z.string().nullish(),
-  series: safeArrayOf(ChartWidgetSeriesModel),
-})
+const defaultChartAxis = () => ChartAxisModel.parse({})
 
 export type ChartWidget = z.infer<typeof ChartWidgetModel>
 export const ChartWidgetModel = BaseWidgetModel.extend({
   type: z.literal('chart'),
   name: z.string().catch('Chart'),
   fit: ChartWidgetFitModel.catch('shown-data'),
-  /** Extend the Y axis to include zero, whatever the plotted extent. */
-  fromZero: z.boolean().catch(false),
-  decimals: DecimalsModel,
-  /** Draw the Y axis positive-down, the convention for depth-like series. */
-  flipY: z.boolean().catch(false),
-  unit: z.string().nullish(),
   after: DateTimeModel.nullish(),
   timespan: z
     .union([z.number(), z.string()])
     .nullish()
     .catch(60 * 60),
-  particles: safeArrayOf(ChartWidgetParticleModel),
+  entries: DataEntriesModel,
+  /** The shape each entry draws in by entry ID, its source's own shape when unset. */
+  seriesTypes: z.record(z.string(), ChartWidgetSeriesTypeModel.catch('line')).catch({}),
+  /** The left axis, plotting the first unit the entries name. */
+  axis: ChartAxisModel.catch(defaultChartAxis),
+  /** The right axis, plotting a second unit where the entries name one. */
+  secondAxis: ChartAxisModel.catch(defaultChartAxis),
 })
 
 export type TextWeight = z.infer<typeof TextWeightModel>
@@ -155,11 +146,10 @@ export type MeterWidget = z.infer<typeof MeterWidgetModel>
 export const MeterWidgetModel = BaseWidgetModel.extend({
   type: z.literal('meter'),
   name: z.string().catch('Meter'),
-  particleAddress: AddressSelectorModel.nullish(),
-  particleType: z.string().nullish(),
-  particleField: z.string().nullish(),
-  /** Narrows the reading to one connection's particles, unset for every connection's. */
-  particleConnection: z.string().nullish(),
+  source: DataSourceModel.nullish().catch(null),
+  /** The trailing window a total or a ratio is read over, as a duration such as `1h` or `30d`. A
+  gauge shows its latest value instead. */
+  over: z.union([z.number(), z.string()]).default('1h').catch('1h'),
   decimals: DecimalsModel,
   fontSize: z.number().min(1).max(60).nullish(),
   /** Shrinks the value to fit the meter, never past "Font Size". */
@@ -505,9 +495,82 @@ function sectionFromControls(stored: RawWidget): RawWidget {
   }
 }
 
+/** A legacy connection field as a selection, unset meaning every connection. */
+function connectionFromLegacy(connection: unknown) {
+  return typeof connection === 'string' && connection !== ''
+    ? { kind: 'named', name: connection }
+    : { kind: 'all' }
+}
+
+const isRawWidget = (value: unknown): value is RawWidget =>
+  typeof value === 'object' && value != null
+
+/** A chart stored with particle groups, made one entry per series in order and its one Y axis made
+the left axis.
+
+Each entry keeps its series' ID, label, color and shape. A series without an ID takes one derived
+from the widget's ID and its place, so every read of the same stored chart yields the same
+entries. Every legacy series plots a particle field, so the chart has one unit group and needs no
+second axis.
+*/
+function chartFromLegacy(stored: RawWidget): RawWidget {
+  const { particles, fromZero, decimals, flipY, unit, ...rest } = stored
+  const widget = typeof stored.id === 'string' ? stored.id : ''
+  const groups = Array.isArray(particles) ? particles.filter(isRawWidget) : []
+  const lines = groups.flatMap((group, groupIndex) => {
+    const series = Array.isArray(group.series) ? group.series.filter(isRawWidget) : []
+    return series.map((line, lineIndex) => ({
+      group,
+      line,
+      id: typeof line.id === 'string' ? line.id : `${widget}-${groupIndex}-${lineIndex}`,
+    }))
+  })
+
+  return {
+    ...rest,
+    entries: lines.map(({ group, line, id }) => ({
+      id,
+      source: {
+        kind: 'particle',
+        address: group.address ?? null,
+        type: group.type ?? null,
+        field: line.field ?? null,
+        connection: connectionFromLegacy(group.connection),
+      },
+      label: line.label ?? null,
+      color: line.color ?? null,
+    })),
+    seriesTypes: Object.fromEntries(
+      lines.flatMap(({ line, id }) => (line.type == null ? [] : [[id, line.type]])),
+    ),
+    axis: { fromZero, decimals, flipY, unit },
+  }
+}
+
+/** A meter stored with particle fields, made the particle source they name. A meter naming none is
+left unconfigured. */
+function meterFromLegacy(stored: RawWidget): RawWidget {
+  const { particleAddress, particleType, particleField, particleConnection, ...rest } = stored
+  const named = [particleAddress, particleType, particleField].some((part) => part != null)
+
+  return {
+    ...rest,
+    source: named
+      ? {
+          kind: 'particle',
+          address: particleAddress ?? null,
+          type: particleType ?? null,
+          field: particleField ?? null,
+          connection: connectionFromLegacy(particleConnection),
+        }
+      : null,
+  }
+}
+
 /** A stored widget in its current kind. A `controls` widget, or a `button` holding a `buttons`
 list, becomes a flex section of button widgets. A `button` with inline action fields is a button
-widget, its `label` becoming its name. */
+widget, its `label` becoming its name. A chart or a meter naming particles directly reads them as
+data sources. */
 function migratedRawWidget(stored: unknown): unknown {
   if (typeof stored !== 'object' || stored == null) {
     return stored
@@ -524,9 +587,19 @@ function migratedRawWidget(stored: unknown): unknown {
     return { ...rest, name: label ?? '' }
   }
 
+  // Renamed first, so a kind stored under an older name converts as the kind it is now.
   const renamed = renamedWidgetTypes[typeof raw.type === 'string' ? raw.type : '']
+  const current = renamed == null ? raw : { ...raw, type: renamed }
 
-  return renamed == null ? stored : { ...stored, type: renamed }
+  if (current.type === 'chart' && !('entries' in current)) {
+    return chartFromLegacy(current)
+  }
+
+  if (current.type === 'meter' && !('source' in current)) {
+    return meterFromLegacy(current)
+  }
+
+  return renamed == null ? stored : current
 }
 
 export const WidgetModel = z.preprocess(
@@ -732,50 +805,14 @@ export function withoutMeta(data: WorkspaceData): Omit<WorkspaceData, 'meta'> {
   return { layout }
 }
 
-/** Strip every chart series `id` from `rows`, recursing into carousel and tab pages.
-
-`ChartWidgetSeriesModel.id` mints a fresh ID on every parse of a series stored without one, so an
-ID-less legacy series never compares equal to itself across parses. Comparisons that only care
-about content go through this first.
-*/
-function withoutChartSeriesIds(rows: WidgetRow[]): WidgetRow[] {
-  return rows.map((row) => ({
-    ...row,
-    widgets: row.widgets.map((widget) => {
-      const pages = pagesOf(widget)
-      const scrubbed =
-        pages.length === 0
-          ? widget
-          : withPages(
-              widget,
-              pages.map((page) => ({ ...page, layout: withoutChartSeriesIds(page.layout) })),
-            )
-
-      if (scrubbed.type !== 'chart') {
-        return scrubbed
-      }
-
-      return {
-        ...scrubbed,
-        // The cast restores the series element type, which `omit` narrows to a `Pick`. The
-        // result is only ever compared, never stored.
-        particles: scrubbed.particles.map((particle) => ({
-          ...particle,
-          series: particle.series.map((series) => omit(series, 'id') as ChartWidgetSeries),
-        })),
-      }
-    }),
-  }))
-}
-
-/** Workspace data comparable across parses, with presentation `meta` and minted chart series IDs
-removed.
+/** Workspace data comparable across parses, with presentation `meta` removed.
 
 Use for any comparison that should treat two parses of the same content as equal: the `edited`
-check, edit reconciliation, and the tab strip's unsaved-edit indicator.
+check, edit reconciliation, and the tab strip's unsaved-edit indicator. Parsing is deterministic,
+a legacy chart's series reading under IDs derived from its own, so content alone decides.
 */
 export function comparableWorkspaceData(data: WorkspaceData): Omit<WorkspaceData, 'meta'> {
-  return { layout: withoutChartSeriesIds(withoutMeta(data).layout) }
+  return withoutMeta(data)
 }
 
 export type Workspace = z.infer<typeof WorkspaceModel>
@@ -839,7 +876,7 @@ export function widgetTargetSelector(widget: Widget) {
     case 'procedures':
       return widget.procedureAddress ?? null
     case 'meter':
-      return widget.particleAddress ?? null
+      return widget.source?.kind === 'particle' ? (widget.source.address ?? null) : null
     default:
       return null
   }
@@ -859,9 +896,6 @@ export function widgetTargetSignature(widget: Widget): string {
   if ('procedureAddress' in widget) {
     values.push(widget.procedureAddress)
   }
-  if ('particleAddress' in widget) {
-    values.push(widget.particleAddress)
-  }
   if ('query' in widget) {
     values.push(widget.query)
   }
@@ -869,9 +903,25 @@ export function widgetTargetSignature(widget: Widget): string {
     // Guarded since an unknown kind can carry a `filter` of any shape at all.
     values.push((widget.filter as { address?: unknown } | null)?.address)
   }
-  if ('particles' in widget) {
-    values.push(widget.particles.map((particle) => particle.address?.toString() ?? null))
+  if ('source' in widget) {
+    values.push(sourceTarget(widget.source))
+  }
+  if ('entries' in widget) {
+    values.push(widget.entries.map((entry) => sourceTarget(entry.source)))
   }
 
   return JSON.stringify(values.map((value) => value?.toString() ?? null))
+}
+
+/** What a source points at, for `widgetTargetSignature`. */
+function sourceTarget(source: DataSource | null | undefined): unknown {
+  switch (source?.kind) {
+    case 'particle':
+    case 'component':
+      return source.address?.toString() ?? null
+    case 'records':
+      return JSON.stringify([source.filter.address?.toString() ?? null, source.query])
+    default:
+      return null
+  }
 }

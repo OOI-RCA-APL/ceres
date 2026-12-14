@@ -6,7 +6,7 @@ import type { Address } from '@/api/address'
 import type { ParticleFieldInfo } from '@/api/components'
 import type { ParticleFieldDetails } from '@/components/c-particle-field-details-dialog.vue'
 import icons from '@/icons'
-import { fieldRefKey, groupConnection, typeRefKey } from '@/particle-series'
+import { fieldRefKey, typeRefKey } from '@/particle-series'
 import type { ParticleFieldRef, ParticleTypeRef } from '@/particle-series'
 import {
   describeFieldDescription,
@@ -16,11 +16,11 @@ import {
 } from '@/particle-types'
 import { isPlainPress, selectMode } from '@/row-selection'
 import type { Schema } from '@/schema-form'
-import type { ChartWidgetParticle, SelectMode } from '@/workspace'
+import type { SelectMode } from '@/workspace'
 
 const {
   address,
-  particles = [],
+  onKeys = new Set<string>(),
   selectionMode = 'toggle',
   selectedKeys = new Set<string>(),
   selectedTypeKeys = new Set<string>(),
@@ -36,8 +36,9 @@ const {
   /** The rows to render, the address's catalog entries as the host's search narrowed them. */
   shownTypes: ParticleTypeEntry[]
 
-  /** The chart model's particle entries, read in toggle mode to mark which fields are on. */
-  particles?: ChartWidgetParticle[]
+  /** The chart's plotted fields as `fieldRefKey` keys, read in toggle mode to mark which fields
+  are on. */
+  onKeys?: ReadonlySet<string>
 
   /** Whether fields toggle with checkboxes or select as highlighted rows. */
   selectionMode?: 'toggle' | 'highlight'
@@ -185,35 +186,9 @@ watch(
   },
 )
 
-// Toggle mode reads the model through one key set rather than rebuilding series per field row.
-const onFieldKeys = $computed(() => {
-  const keys = new Set<string>()
-  const base = address.toString()
-  for (const particle of particles) {
-    if ((particle.address?.toString() ?? null) !== base || particle.type == null) {
-      continue
-    }
-
-    for (const series of particle.series) {
-      if (series.field != null) {
-        keys.add(
-          fieldRefKey({
-            address: base,
-            type: particle.type,
-            connection: groupConnection(particle),
-            field: series.field,
-          }),
-        )
-      }
-    }
-  }
-
-  return keys
-})
-
 function isFieldOn(entry: ParticleTypeEntry, field: string): boolean {
   const key = fieldRefKey(fieldRef(entry, field))
-  return selectionMode === 'highlight' ? selectedKeys.has(key) : onFieldKeys.has(key)
+  return selectionMode === 'highlight' ? selectedKeys.has(key) : onKeys.has(key)
 }
 
 function typeHasSelection(entry: ParticleTypeEntry): boolean {

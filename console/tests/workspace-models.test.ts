@@ -50,24 +50,27 @@ describe('defaultWidgetName', () => {
 
 describe('a chart widget', () => {
   it('fits the series its legend leaves on, and does not reach for zero', () => {
-    expect(createWidget('chart')).toMatchObject({ fit: 'shown-data', fromZero: false })
+    expect(createWidget('chart')).toMatchObject({ fit: 'shown-data', axis: { fromZero: false } })
   })
 
   it('reads its values out to two decimal places', () => {
-    expect(createWidget('chart')).toMatchObject({ decimals: 2 })
+    expect(createWidget('chart')).toMatchObject({
+      axis: { decimals: 2 },
+      secondAxis: { decimals: 2 },
+    })
   })
 
   it('keeps the fit it was stored with', () => {
     expect(ChartWidgetModel.parse({ type: 'chart', fit: 'all-data' }).fit).toBe('all-data')
   })
 
-  it('draws each series in the shape it chose, falling back to a line', () => {
+  it('reads a series shape it cannot draw as a line', () => {
     const widget = ChartWidgetModel.parse({
       type: 'chart',
-      particles: [{ series: [{ field: 'pressure' }, { field: 'temperature', type: 'scatter' }] }],
+      seriesTypes: { pressure: 'spline', temperature: 'scatter' },
     })
 
-    expect(widget.particles[0]?.series.map((series) => series.type)).toEqual(['line', 'scatter'])
+    expect(widget.seriesTypes).toEqual({ pressure: 'line', temperature: 'scatter' })
   })
 })
 
@@ -237,9 +240,8 @@ describe('a stored value widget', () => {
     })
     const meter = upgraded as MeterWidget
 
-    expect(meter.particleAddress?.toString()).toBe('@scpr')
-    expect(meter.particleType).toBe('science')
-    expect(meter.particleField).toBe('pressure')
+    expect(meter.source).toMatchObject({ kind: 'particle', type: 'science', field: 'pressure' })
+    expect(meter.source?.kind === 'particle' && meter.source.address?.toString()).toBe('@scpr')
     expect(meter.fontSize).toBe(24)
     expect(meter.prefix).toBe('~')
     expect(meter.suffix).toBe(' kPa')
@@ -307,9 +309,8 @@ describe('comparableWorkspaceData', () => {
     const first = WorkspaceDataModel.parse({ layout: [rawChartRow('value')] })
     const second = WorkspaceDataModel.parse({ layout: [rawChartRow('value')] })
 
-    // Each parse mints its own series ID, so the parses themselves differ.
-    expect(isStructurallyEqual(first, second)).toBe(false)
-
+    // A series without an ID reads under one derived from its widget's ID and its place.
+    expect(isStructurallyEqual(first, second)).toBe(true)
     expect(
       isStructurallyEqual(comparableWorkspaceData(first), comparableWorkspaceData(second)),
     ).toBe(true)
