@@ -845,6 +845,47 @@ mod tests {
         assert_eq!(integer(&counted[0], "count"), 0);
     }
 
+    // Several rollup rows share an hour whenever an hour holds more than one address, so the
+    // backfill has to give each hour one generation however many rows count it.
+    #[tokio::test]
+    async fn migration_12_counts_records_stored_before_it() {
+        let directory = tempfile::tempdir().unwrap();
+        let store = store(&directory.path().join("test.sqlite"));
+        let rollup = all().iter().position(|held| held.id() == 12).unwrap();
+
+        migrate(&store, &all()[..rollup], &mut SilentReporter)
+            .await
+            .unwrap();
+        store
+            .execute_script(
+                "INSERT INTO messages (id, address, timestamp, direction, data) VALUES \
+                 ('m1', '@a', '2026-12-01 10:05:00', 'receive', x'0102'), \
+                 ('m2', '@b', '2026-12-01 10:10:00', 'receive', x'03'), \
+                 ('m3', '@b', '2026-12-01 11:00:00', 'send', x'04');",
+            )
+            .await
+            .unwrap();
+
+        migrate(&store, all(), &mut SilentReporter).await.unwrap();
+
+        let hours = fetch(
+            &store,
+            "SELECT hour FROM record_hours WHERE table_name = 'messages' ORDER BY hour",
+        )
+        .await;
+        let hours: Vec<String> = hours.iter().map(|row| text(row, "hour")).collect();
+        assert_eq!(hours, ["2026-12-01T10:00:00Z", "2026-12-01T11:00:00Z"]);
+
+        let counted = fetch(
+            &store,
+            "SELECT SUM(count) AS count, SUM(bytes) AS bytes FROM record_counts \
+             WHERE table_name = 'messages'",
+        )
+        .await;
+        assert_eq!(integer(&counted[0], "count"), 3);
+        assert_eq!(integer(&counted[0], "bytes"), 4);
+    }
+
     // SQLite rebuilds a table by copying it, with foreign keys off across the swap. That
     // pragma does nothing inside a transaction someone else opened so a runner that
     // wrapped the whole script in one would leave the rebuilt tables without the

@@ -56,7 +56,7 @@ FROM logs GROUP BY 2, 3, 6;
 
 -- Shifted right so adding one per change never overflows into a floating-point value.
 INSERT INTO record_hours (table_name, hour, generation)
-SELECT DISTINCT table_name, hour, abs(random() >> 2) FROM record_counts;
+SELECT table_name, hour, abs(random() >> 2) FROM record_counts GROUP BY table_name, hour;
 
 -- Row-level, since SQLite has no statement triggers. Each record table has one trigger per event,
 -- written out because SQLite triggers take no parameters.
