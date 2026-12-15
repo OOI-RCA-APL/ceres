@@ -7,8 +7,8 @@ from ceres.logs import LogEntry
 from ceres.message import Message
 from ceres.particle import Particle
 from ceres.permission import GroupPermission, UserPermission
-from ceres.setting import Setting
 from ceres.user import User
+from ceres.user_variable import UserVariable
 from ceres.variable import Variable
 from ceres.workspace import Workspace, WorkspaceEdit
 
@@ -24,7 +24,7 @@ def test_entity_type_string_values():
     assert EntityType.LOG_ENTRY == "log-entry"
     assert EntityType.USER == "user"
     assert EntityType.VARIABLE == "variable"
-    assert EntityType.SETTING == "setting"
+    assert EntityType.USER_VARIABLE == "user-variable"
     assert EntityType.WORKSPACE == "workspace"
     assert EntityType.WORKSPACE_EDIT == "workspace-edit"
     assert EntityType.GROUP == "group"
@@ -40,7 +40,7 @@ EXPECTED_CLASSES: dict[EntityType, type] = {
     EntityType.LOG_ENTRY: LogEntry,
     EntityType.USER: User,
     EntityType.VARIABLE: Variable,
-    EntityType.SETTING: Setting,
+    EntityType.USER_VARIABLE: UserVariable,
     EntityType.WORKSPACE: Workspace,
     EntityType.WORKSPACE_EDIT: WorkspaceEdit,
     EntityType.GROUP: Group,
@@ -73,7 +73,7 @@ EXPECTED_ALIASES: dict[str, EntityType] = {
     "logs": EntityType.LOG_ENTRY,
     "users": EntityType.USER,
     "variables": EntityType.VARIABLE,
-    "settings": EntityType.SETTING,
+    "user-variables": EntityType.USER_VARIABLE,
     "workspaces": EntityType.WORKSPACE,
     "workspace-edits": EntityType.WORKSPACE_EDIT,
     "groups": EntityType.GROUP,

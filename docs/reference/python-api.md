@@ -287,7 +287,7 @@ from the package, `from ceres import Component`.
     options:
       heading_level: 3
 
-::: ceres.setting.Setting
+::: ceres.user_variable.UserVariable
     options:
       heading_level: 3
 
@@ -505,7 +505,7 @@ Type alias accepting either a raw JSON object or a typed `ParticleData` instance
 
 ### `Entity`
 
-`Message`, `Particle`, `Alert`, `LogEntry`, `User`, `Variable`, `Setting`, `Workspace`, `WorkspaceEdit`, `Group`, `GroupMembership`, `UserPermission`, `GroupPermission`
+`Message`, `Particle`, `Alert`, `LogEntry`, `User`, `Variable`, `UserVariable`, `Workspace`, `WorkspaceEdit`, `Group`, `GroupMembership`, `UserPermission`, `GroupPermission`
 
 ### `ExportKey`
 

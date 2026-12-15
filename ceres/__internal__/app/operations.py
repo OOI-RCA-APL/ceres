@@ -20,7 +20,7 @@ from ceres.__internal__.app.handlers import exporters as exporter_handlers
 from ceres.__internal__.app.handlers import files as file_handlers
 from ceres.__internal__.app.handlers import permissions as permission_handlers
 from ceres.__internal__.app.handlers import playbacks as playback_handlers
-from ceres.__internal__.app.handlers import settings as setting_handlers
+from ceres.__internal__.app.handlers import user_variables as user_variable_handlers
 from ceres.__internal__.app.handlers import workspace_edits as edit_handlers
 from ceres.__internal__.app.handlers import workspaces as workspace_handlers
 from ceres.__internal__.app.host import Host, Raw, operation, stream
@@ -42,9 +42,9 @@ from ceres.group import Group, GroupFilter, GroupMembership
 from ceres.logs import LogEntry
 from ceres.message import Message
 from ceres.particle import Particle
-from ceres.setting import Setting
 from ceres.statistics import StatisticsFilter
 from ceres.user import User, UserFilter
+from ceres.user_variable import UserVariableName
 from ceres.workspace import Workspace, WorkspaceEditFilter, WorkspaceFilter
 
 if TYPE_CHECKING:
@@ -981,25 +981,48 @@ async def edits_delete(host: Host, arguments: dict[str, Any]) -> Any:
     )
 
 
-@operation("settings.get")
-async def settings_get(host: Host, arguments: dict[str, Any]) -> Any:
-    actor = await _actor(host, arguments)
-    found = await setting_handlers.get_setting(
-        engine=host.engine,
-        actor=actor,
-        user=actor.user,
-        user_id=_uuid(arguments, "user_id"),
-        name=validate(Name, _path(arguments, "name")),
+@operation("user_variables.list")
+async def user_variables_list(host: Host, arguments: dict[str, Any]) -> Any:
+    prefix = _pairs(arguments).get("prefix", "")
+    return _entities(
+        await user_variable_handlers.list_user_variables(
+            engine=host.engine,
+            user_id=_uuid(arguments, "user_id"),
+            prefix=validate(str, prefix),
+        )
     )
-    return _serialize(found)
 
 
-@operation("settings.assign")
-async def settings_assign(host: Host, arguments: dict[str, Any]) -> Any:
-    actor = await _actor(host, arguments)
-    data = _validated(Setting.Create, arguments)
+@operation("user_variables.get")
+async def user_variables_get(host: Host, arguments: dict[str, Any]) -> Any:
     return _serialize(
-        await setting_handlers.put_setting(
-            engine=host.engine, actor=actor, user=actor.user, setting=data
+        await user_variable_handlers.get_user_variable(
+            engine=host.engine,
+            user_id=_uuid(arguments, "user_id"),
+            name=validate(UserVariableName, _path(arguments, "name")),
+        )
+    )
+
+
+@operation("user_variables.assign")
+async def user_variables_assign(host: Host, arguments: dict[str, Any]) -> Any:
+    data = _validated(user_variable_handlers.AssignUserVariableData, arguments)
+    return _serialize(
+        await user_variable_handlers.assign_user_variable(
+            engine=host.engine,
+            user_id=_uuid(arguments, "user_id"),
+            name=validate(UserVariableName, _path(arguments, "name")),
+            values=data,
+        )
+    )
+
+
+@operation("user_variables.delete")
+async def user_variables_delete(host: Host, arguments: dict[str, Any]) -> Any:
+    return _serialize(
+        await user_variable_handlers.delete_user_variable(
+            engine=host.engine,
+            user_id=_uuid(arguments, "user_id"),
+            name=validate(UserVariableName, _path(arguments, "name")),
         )
     )

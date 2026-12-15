@@ -436,18 +436,6 @@ VariableEvent: TypeAlias = VariableAssignedEvent
 """Union of variable-related events."""
 
 
-class SettingAssignedEvent(Event, slots=True):
-    """Emitted when a `Setting`'s value is assigned."""
-
-    type: Literal["setting-assigned"] = "setting-assigned"
-    setting: Setting
-    """The setting that was assigned."""
-
-
-SettingEvent: TypeAlias = SettingAssignedEvent
-"""Union of setting-related events."""
-
-
 class RoutineStartedEvent(Event, slots=True):
     """Emitted when a routine begins running."""
 
@@ -1057,7 +1045,6 @@ from ceres.alert import Alert  # noqa: E402
 from ceres.logs import LogEntry  # noqa: E402
 from ceres.message import Message  # noqa: E402
 from ceres.particle import Particle  # noqa: E402
-from ceres.setting import Setting  # noqa: E402
 from ceres.variable import Variable  # noqa: E402
 
 if TYPE_CHECKING:

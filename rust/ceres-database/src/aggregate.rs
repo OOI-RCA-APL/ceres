@@ -624,7 +624,7 @@ fn bucket_end(start: DateTime<Utc>, every: RecordCountBucket) -> DateTime<Utc> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use crate::migrations::{SilentReporter, all, migrate};
 
@@ -760,7 +760,7 @@ mod tests {
     }
 
     /// A store over the scratch database `CERES_TEST_POSTGRES` names on the local server.
-    fn postgres() -> RecordStore {
+    pub(crate) fn postgres() -> RecordStore {
         let database = std::env::var("CERES_TEST_POSTGRES")
             .expect("CERES_TEST_POSTGRES names a scratch database");
         let user = std::env::var("USER").unwrap();

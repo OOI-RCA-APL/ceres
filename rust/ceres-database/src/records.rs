@@ -392,6 +392,8 @@ pub(crate) trait FieldRead {
 
     fn boolean(&self, column: &str) -> Result<bool, Error>;
 
+    fn integer(&self, column: &str) -> Result<i64, Error>;
+
     fn blob(&self, column: &str) -> Result<Vec<u8>, Error>;
 
     /// A column holding arbitrary JSON, which a variable's or a setting's value does.
@@ -520,6 +522,10 @@ impl FieldRead for SqliteRow {
         Ok(self.try_get(column)?)
     }
 
+    fn integer(&self, column: &str) -> Result<i64, Error> {
+        Ok(self.try_get(column)?)
+    }
+
     fn blob(&self, column: &str) -> Result<Vec<u8>, Error> {
         Ok(self.try_get(column)?)
     }
@@ -583,6 +589,10 @@ impl FieldRead for PgRow {
     }
 
     fn boolean(&self, column: &str) -> Result<bool, Error> {
+        Ok(self.try_get(column)?)
+    }
+
+    fn integer(&self, column: &str) -> Result<i64, Error> {
         Ok(self.try_get(column)?)
     }
 

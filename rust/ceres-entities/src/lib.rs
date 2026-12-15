@@ -22,8 +22,8 @@ mod timestamp;
 pub use address::Address;
 pub use ceres_config::Level;
 pub use entities::{
-    Entities, GrantLevel, Group, GroupMembership, GroupPermission, PermissionTargetType, Setting,
-    User, UserPermission, Variable, Workspace, WorkspaceEdit,
+    Entities, GrantLevel, Group, GroupMembership, GroupPermission, PermissionTargetType, User,
+    UserPermission, UserVariable, Variable, Workspace, WorkspaceEdit,
 };
 pub use filterable::{
     FieldFamily, FieldOperation, FilterField, FilterValues, Filterable, OperationKind,

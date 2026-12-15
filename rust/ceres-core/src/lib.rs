@@ -276,6 +276,8 @@ fn ceres_core(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_class::<metrics::EngineMetricsSampler>()?;
     module.add_class::<metrics::ComponentMetricsCounter>()?;
     module.add_class::<store::Store>()?;
+    module.add_class::<store::UserVariableWrite>()?;
+    module.add_class::<store::StoredUserVariable>()?;
     module.add_class::<store::RowChunks>()?;
     module.add_class::<media::RtspNotice>()?;
     module.add_class::<media::RtspStream>()?;

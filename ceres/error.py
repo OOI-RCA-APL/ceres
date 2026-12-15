@@ -460,6 +460,18 @@ class HTTPError(_APIError, slots=True):
     """HTTP status code returned by the upstream service."""
 
 
+class UserVariableChangedError(_APIError, slots=True):
+    """Raised when a user variable write names a revision another write has since replaced.
+
+    The writer reads the variable again, reapplies its change and writes with the new revision.
+    """
+
+    __error_status_code__: ClassVar[int] = HTTPStatus.CONFLICT
+    type: Literal["user-variable-changed-error"] = "user-variable-changed-error"
+    revision: int | None
+    """The variable's revision now, or `None` when it no longer exists."""
+
+
 APIError: TypeAlias = (
     NotFoundError
     | NotRunningError
@@ -473,6 +485,7 @@ APIError: TypeAlias = (
     | AuthenticationDisabledError
     | ValidationFailedError
     | HTTPError
+    | UserVariableChangedError
 )
 """Discriminated union of all API-layer errors."""
 

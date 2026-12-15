@@ -188,7 +188,7 @@ mod tests {
                 &["create", "--address", "@a", "--name", "x", "--value", "1"][..],
             ),
             (
-                EntityTable::Settings,
+                EntityTable::UserVariables,
                 &["create", "--user-id", "u", "--name", "x", "--value", "1"][..],
             ),
             (EntityTable::Workspaces, &["create", "--name", "x"][..]),
@@ -271,7 +271,7 @@ mod tests {
         for table in [
             EntityTable::Users,
             EntityTable::Variables,
-            EntityTable::Settings,
+            EntityTable::UserVariables,
             EntityTable::Workspaces,
         ] {
             let group = Table::Entity(table).command();

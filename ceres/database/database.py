@@ -46,9 +46,9 @@ with __lazy_imports__(__name__):
     from ceres.message import MessageManager
     from ceres.particle import ParticleManager
     from ceres.permission import GroupPermissionManager, UserPermissionManager
-    from ceres.setting import SettingManager
     from ceres.statistics import StatisticsManager
     from ceres.user import UserManager
+    from ceres.user_variable import UserVariableManager
     from ceres.variable import VariableManager
     from ceres.workspace import WorkspaceEditManager, WorkspaceManager
 
@@ -292,9 +292,9 @@ class Database:
         return VariableManager(self)
 
     @cached_property
-    def settings(self) -> SettingManager:
-        """Manager for `Setting` records."""
-        return SettingManager(self)
+    def user_variables(self) -> UserVariableManager:
+        """Manager for `UserVariable` records."""
+        return UserVariableManager(self)
 
     @cached_property
     def workspaces(self) -> WorkspaceManager:

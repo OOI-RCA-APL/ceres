@@ -1373,13 +1373,13 @@ Follow new particles as they arrive.
 | `--or` `VALUE` |  | Only particles matching any of these subfilters, as a JSON or YAML list. |
 | `--and` `VALUE` |  | Only particles matching all of these subfilters, as a JSON or YAML list. |
 
-### `ceres settings`
+### `ceres user-variables`
 
-Manage settings.
+Manage user-variables.
 
-#### `ceres settings select`
+#### `ceres user-variables select`
 
-Retrieve settings.
+Retrieve user-variables.
 
 | Option | Required | Description |
 | --- | --- | --- |
@@ -1388,56 +1388,56 @@ Retrieve settings.
 | `-f`, `--format` `FORMAT` |  | Render as JSON lines, CSV, or a table. JSON lines unless --output names a file the shape can be read from. |
 | `--field` `[ALIAS:]FIELD` |  | Output only this field, optionally renamed. Repeatable. |
 | `--header` |  | Write a CSV header row, which is the default. `--no-header` omits it. |
-| `--user-id` `VALUE` |  | Only settings with this user-id. Repeat to match any of several. |
-| `--name` `VALUE` |  | Only settings with this name. Repeat to match any of several. |
-| `--name-contains` `VALUE` |  | Only settings whose name contains this. |
-| `--name-prefix` `VALUE` |  | Only settings whose name starts with this. |
-| `--name-suffix` `VALUE` |  | Only settings whose name ends with this. |
+| `--user-id` `VALUE` |  | Only user-variables with this user-id. Repeat to match any of several. |
+| `--name` `VALUE` |  | Only user-variables with this name. Repeat to match any of several. |
+| `--name-contains` `VALUE` |  | Only user-variables whose name contains this. |
+| `--name-prefix` `VALUE` |  | Only user-variables whose name starts with this. |
+| `--name-suffix` `VALUE` |  | Only user-variables whose name ends with this. |
 | `--order` `VALUE` |  | Sort by this field, `field:desc` to reverse. Repeatable. |
-| `--limit` `VALUE` |  | Return at most this many settings. |
-| `--offset` `VALUE` |  | Skip this many settings before returning any. |
-| `--or` `VALUE` |  | Only settings matching any of these subfilters, as a JSON or YAML list. |
-| `--and` `VALUE` |  | Only settings matching all of these subfilters, as a JSON or YAML list. |
+| `--limit` `VALUE` |  | Return at most this many user-variables. |
+| `--offset` `VALUE` |  | Skip this many user-variables before returning any. |
+| `--or` `VALUE` |  | Only user-variables matching any of these subfilters, as a JSON or YAML list. |
+| `--and` `VALUE` |  | Only user-variables matching all of these subfilters, as a JSON or YAML list. |
 
-#### `ceres settings count`
+#### `ceres user-variables count`
 
-Count settings.
+Count user-variables.
 
 | Option | Required | Description |
 | --- | --- | --- |
 | `-o`, `--output` `PATH` |  | Write to this file rather than standard output. |
-| `--user-id` `VALUE` |  | Only settings with this user-id. Repeat to match any of several. |
-| `--name` `VALUE` |  | Only settings with this name. Repeat to match any of several. |
-| `--name-contains` `VALUE` |  | Only settings whose name contains this. |
-| `--name-prefix` `VALUE` |  | Only settings whose name starts with this. |
-| `--name-suffix` `VALUE` |  | Only settings whose name ends with this. |
+| `--user-id` `VALUE` |  | Only user-variables with this user-id. Repeat to match any of several. |
+| `--name` `VALUE` |  | Only user-variables with this name. Repeat to match any of several. |
+| `--name-contains` `VALUE` |  | Only user-variables whose name contains this. |
+| `--name-prefix` `VALUE` |  | Only user-variables whose name starts with this. |
+| `--name-suffix` `VALUE` |  | Only user-variables whose name ends with this. |
 | `--order` `VALUE` |  | Sort by this field, `field:desc` to reverse. Repeatable. |
-| `--limit` `VALUE` |  | Return at most this many settings. |
-| `--offset` `VALUE` |  | Skip this many settings before returning any. |
-| `--or` `VALUE` |  | Only settings matching any of these subfilters, as a JSON or YAML list. |
-| `--and` `VALUE` |  | Only settings matching all of these subfilters, as a JSON or YAML list. |
+| `--limit` `VALUE` |  | Return at most this many user-variables. |
+| `--offset` `VALUE` |  | Skip this many user-variables before returning any. |
+| `--or` `VALUE` |  | Only user-variables matching any of these subfilters, as a JSON or YAML list. |
+| `--and` `VALUE` |  | Only user-variables matching all of these subfilters, as a JSON or YAML list. |
 
-#### `ceres settings any`
+#### `ceres user-variables any`
 
-Check whether any settings match, reporting through the exit status.
+Check whether any user-variables match, reporting through the exit status.
 
 | Option | Required | Description |
 | --- | --- | --- |
 | `-o`, `--output` `PATH` |  | Write to this file rather than standard output. |
-| `--user-id` `VALUE` |  | Only settings with this user-id. Repeat to match any of several. |
-| `--name` `VALUE` |  | Only settings with this name. Repeat to match any of several. |
-| `--name-contains` `VALUE` |  | Only settings whose name contains this. |
-| `--name-prefix` `VALUE` |  | Only settings whose name starts with this. |
-| `--name-suffix` `VALUE` |  | Only settings whose name ends with this. |
+| `--user-id` `VALUE` |  | Only user-variables with this user-id. Repeat to match any of several. |
+| `--name` `VALUE` |  | Only user-variables with this name. Repeat to match any of several. |
+| `--name-contains` `VALUE` |  | Only user-variables whose name contains this. |
+| `--name-prefix` `VALUE` |  | Only user-variables whose name starts with this. |
+| `--name-suffix` `VALUE` |  | Only user-variables whose name ends with this. |
 | `--order` `VALUE` |  | Sort by this field, `field:desc` to reverse. Repeatable. |
-| `--limit` `VALUE` |  | Return at most this many settings. |
-| `--offset` `VALUE` |  | Skip this many settings before returning any. |
-| `--or` `VALUE` |  | Only settings matching any of these subfilters, as a JSON or YAML list. |
-| `--and` `VALUE` |  | Only settings matching all of these subfilters, as a JSON or YAML list. |
+| `--limit` `VALUE` |  | Return at most this many user-variables. |
+| `--offset` `VALUE` |  | Skip this many user-variables before returning any. |
+| `--or` `VALUE` |  | Only user-variables matching any of these subfilters, as a JSON or YAML list. |
+| `--and` `VALUE` |  | Only user-variables matching all of these subfilters, as a JSON or YAML list. |
 
-#### `ceres settings create`
+#### `ceres user-variables create`
 
-Create a setting.
+Create a user variable.
 
 | Option | Required | Description |
 | --- | --- | --- |
@@ -1445,13 +1445,13 @@ Create a setting.
 | `-f`, `--format` `FORMAT` |  | Render as JSON lines, CSV, or a table. JSON lines unless --output names a file the shape can be read from. |
 | `--field` `[ALIAS:]FIELD` |  | Output only this field, optionally renamed. Repeatable. |
 | `--header` |  | Write a CSV header row, which is the default. `--no-header` omits it. |
-| `--user-id` `VALUE` | yes | The setting's user-id. |
-| `--name` `VALUE` | yes | The setting's name. |
-| `--value` `VALUE` | yes | The setting's value. |
+| `--user-id` `VALUE` | yes | The user variable's user-id. |
+| `--name` `VALUE` | yes | The user variable's name. |
+| `--value` `VALUE` | yes | The user variable's value. |
 
-#### `ceres settings update`
+#### `ceres user-variables update`
 
-Update settings, reporting how many changed.
+Update user-variables, reporting how many changed.
 
 | Option | Required | Description |
 | --- | --- | --- |
@@ -1463,20 +1463,20 @@ Update settings, reporting how many changed.
 | `-f`, `--format` `FORMAT` |  | Render as JSON lines, CSV, or a table. JSON lines unless --output names a file the shape can be read from. |
 | `--field` `[ALIAS:]FIELD` |  | Output only this field, optionally renamed. Repeatable. |
 | `--header` |  | Write a CSV header row, which is the default. `--no-header` omits it. |
-| `--user-id` `VALUE` |  | Only settings with this user-id. Repeat to match any of several. |
-| `--name` `VALUE` |  | Only settings with this name. Repeat to match any of several. |
-| `--name-contains` `VALUE` |  | Only settings whose name contains this. |
-| `--name-prefix` `VALUE` |  | Only settings whose name starts with this. |
-| `--name-suffix` `VALUE` |  | Only settings whose name ends with this. |
+| `--user-id` `VALUE` |  | Only user-variables with this user-id. Repeat to match any of several. |
+| `--name` `VALUE` |  | Only user-variables with this name. Repeat to match any of several. |
+| `--name-contains` `VALUE` |  | Only user-variables whose name contains this. |
+| `--name-prefix` `VALUE` |  | Only user-variables whose name starts with this. |
+| `--name-suffix` `VALUE` |  | Only user-variables whose name ends with this. |
 | `--order` `VALUE` |  | Sort by this field, `field:desc` to reverse. Repeatable. |
-| `--limit` `VALUE` |  | Return at most this many settings. |
-| `--offset` `VALUE` |  | Skip this many settings before returning any. |
-| `--or` `VALUE` |  | Only settings matching any of these subfilters, as a JSON or YAML list. |
-| `--and` `VALUE` |  | Only settings matching all of these subfilters, as a JSON or YAML list. |
+| `--limit` `VALUE` |  | Return at most this many user-variables. |
+| `--offset` `VALUE` |  | Skip this many user-variables before returning any. |
+| `--or` `VALUE` |  | Only user-variables matching any of these subfilters, as a JSON or YAML list. |
+| `--and` `VALUE` |  | Only user-variables matching all of these subfilters, as a JSON or YAML list. |
 
-#### `ceres settings delete`
+#### `ceres user-variables delete`
 
-Delete settings, reporting how many were removed.
+Delete user-variables, reporting how many were removed.
 
 | Option | Required | Description |
 | --- | --- | --- |
@@ -1487,24 +1487,24 @@ Delete settings, reporting how many were removed.
 | `-f`, `--format` `FORMAT` |  | Render as JSON lines, CSV, or a table. JSON lines unless --output names a file the shape can be read from. |
 | `--field` `[ALIAS:]FIELD` |  | Output only this field, optionally renamed. Repeatable. |
 | `--header` |  | Write a CSV header row, which is the default. `--no-header` omits it. |
-| `--user-id` `VALUE` |  | Only settings with this user-id. Repeat to match any of several. |
-| `--name` `VALUE` |  | Only settings with this name. Repeat to match any of several. |
-| `--name-contains` `VALUE` |  | Only settings whose name contains this. |
-| `--name-prefix` `VALUE` |  | Only settings whose name starts with this. |
-| `--name-suffix` `VALUE` |  | Only settings whose name ends with this. |
+| `--user-id` `VALUE` |  | Only user-variables with this user-id. Repeat to match any of several. |
+| `--name` `VALUE` |  | Only user-variables with this name. Repeat to match any of several. |
+| `--name-contains` `VALUE` |  | Only user-variables whose name contains this. |
+| `--name-prefix` `VALUE` |  | Only user-variables whose name starts with this. |
+| `--name-suffix` `VALUE` |  | Only user-variables whose name ends with this. |
 | `--order` `VALUE` |  | Sort by this field, `field:desc` to reverse. Repeatable. |
-| `--limit` `VALUE` |  | Return at most this many settings. |
-| `--offset` `VALUE` |  | Skip this many settings before returning any. |
-| `--or` `VALUE` |  | Only settings matching any of these subfilters, as a JSON or YAML list. |
-| `--and` `VALUE` |  | Only settings matching all of these subfilters, as a JSON or YAML list. |
+| `--limit` `VALUE` |  | Return at most this many user-variables. |
+| `--offset` `VALUE` |  | Skip this many user-variables before returning any. |
+| `--or` `VALUE` |  | Only user-variables matching any of these subfilters, as a JSON or YAML list. |
+| `--and` `VALUE` |  | Only user-variables matching all of these subfilters, as a JSON or YAML list. |
 
-#### `ceres settings load`
+#### `ceres user-variables load`
 
-Load settings from a file, reporting how many.
+Load user-variables from a file, reporting how many.
 
 | Option | Required | Description |
 | --- | --- | --- |
-| `<PATH>` | yes | The file to read settings from. |
+| `<PATH>` | yes | The file to read user-variables from. |
 | `--format` `FORMAT` |  | The file's shape. Inferred from its extension when unset. |
 | `--on-conflict` `MODE` |  | What to do about a row whose key already exists. |
 

@@ -205,13 +205,6 @@ caller themselves against the resource they name.
 | `GET` | `/api/components/{id}/queries/{second}/call` | optional | Call a query with query arguments, access checked by the operation. |
 | `POST` | `/api/components/{id}/queries/{second}/call` | optional | Call a query with body arguments, access checked by the operation. |
 
-## Settings
-
-| Method | Path | Token | Description |
-| --- | --- | --- | --- |
-| `PUT` | `/api/settings` | optional | Assign a setting, the operation applying its own actor rules. |
-| `GET` | `/api/settings/{id}/{second}` | optional | Fetch one setting, the operation applying its own actor rules. |
-
 ## Statistics
 
 | Method | Path | Token | Description |
@@ -224,6 +217,15 @@ caller themselves against the resource they name.
 | --- | --- | --- | --- |
 | `GET` | `/api/statuses` | required | List component statuses, or stream them. |
 | `GET` | `/api/statuses/{id}` | required | Fetch one component's status. |
+
+## User_Variables
+
+| Method | Path | Token | Description |
+| --- | --- | --- | --- |
+| `GET` | `/api/users/{id}/variables` | required | List a user's variables, those whose names start with `prefix` when it is given. |
+| `GET` | `/api/users/{id}/variables/{second}` | required | Fetch one user variable with its revision. A name holding `/` is percent-encoded. |
+| `PUT` | `/api/users/{id}/variables/{second}` | required | Write a user variable if it is still at the revision the writer read, answering 409 with the current revision when another write came first. |
+| `DELETE` | `/api/users/{id}/variables/{second}` | required | Delete a user variable. |
 
 ## Users
 

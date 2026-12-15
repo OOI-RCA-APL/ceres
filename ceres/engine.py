@@ -59,8 +59,8 @@ if TYPE_CHECKING:
 
 with __lazy_imports__(__name__):
     from ceres.database import Database, SQLiteDatabase
-    from ceres.setting import SettingManager
     from ceres.user import UserManager
+    from ceres.user_variable import UserVariableManager
     from ceres.workspace import WorkspaceEditManager, WorkspaceManager
 
 __all__ = [
@@ -549,9 +549,9 @@ class Engine(Node):
         return UserManager(self)
 
     @cached_property
-    def settings(self) -> SettingManager:
-        """Manager for engine-wide settings."""
-        return SettingManager(self)
+    def user_variables(self) -> UserVariableManager:
+        """Manager for each user's own variables, such as the console's open workspaces."""
+        return UserVariableManager(self)
 
     @cached_property
     def workspaces(self) -> WorkspaceManager:

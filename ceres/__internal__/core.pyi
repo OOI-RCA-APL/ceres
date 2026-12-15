@@ -49,7 +49,9 @@ __all__ = [
     "ServerWebRTCConfig",
     "ServiceConfig",
     "Store",
+    "StoredUserVariable",
     "TursoDatabaseConfig",
+    "UserVariableWrite",
     "destructive_migration_warning",
     "entity_filter_keys",
     "hash_argon2",
@@ -1890,6 +1892,43 @@ class Store:
         r"""
         Run a script of `;`-separated statements, as an awaitable.
         """
+    def assign_user_variable(
+        self, user_id: UUID, name: str, value: Any, expected: int | None
+    ) -> Any:
+        r"""
+        Write a user variable only if it is still at `expected`, as an awaitable
+        `UserVariableWrite`.
+
+        `expected` is the revision the writer read, or `None` when it expects the variable not
+        to exist yet. The check and the write are one statement, so of two racing writers only
+        one succeeds.
+        """
+    def user_variables(self, user_id: UUID, name: str, prefix: bool) -> Any:
+        r"""
+        A user's variables named `name`, or under it when `prefix` holds, as an awaitable list
+        of `StoredUserVariable` in name order.
+        """
+
+@final
+class StoredUserVariable:
+    r"""
+    One user variable as stored, with the revision a later write compares against.
+    """
+    @property
+    def name(self) -> str:
+        r"""
+        The variable's name, its namespaces separated by `/`.
+        """
+    @property
+    def value(self) -> Any:
+        r"""
+        The stored value.
+        """
+    @property
+    def revision(self) -> int:
+        r"""
+        Counts the writes to the variable.
+        """
 
 class TursoDatabaseConfig(SQLiteDatabaseConfig):
     r"""
@@ -1971,6 +2010,23 @@ class TursoDatabaseConfig(SQLiteDatabaseConfig):
         """
     def __eq__(self, other: Any) -> bool: ...
     def __repr__(self) -> str: ...
+
+@final
+class UserVariableWrite:
+    r"""
+    What a compare-and-swap write of a user variable did.
+    """
+    @property
+    def written(self) -> bool:
+        r"""
+        Whether the write landed.
+        """
+    @property
+    def revision(self) -> int | None:
+        r"""
+        The variable's revision now, the new one after a write or the one that beat it after a
+        conflict. `None` when the variable the writer expected no longer exists.
+        """
 
 @final
 class EntityTable(Enum):

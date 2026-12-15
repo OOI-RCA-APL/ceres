@@ -43,8 +43,8 @@ const MODULES: &[ModuleSpec] = &[
         extra_all: &[],
     },
     ModuleSpec {
-        file: "settings.py",
-        tables: &["settings"],
+        file: "user_variables.py",
+        tables: &["user_variables"],
         enums: &[],
         preamble: &[],
         extra_all: &[],

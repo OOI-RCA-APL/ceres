@@ -425,7 +425,7 @@ mod tests {
     #[test]
     fn the_embedded_registry_parses() {
         let migrations = all();
-        assert_eq!(migrations.len(), 12);
+        assert_eq!(migrations.len(), 13);
         assert_eq!(migrations[0].id(), 1);
         assert_eq!(migrations[0].name(), "init");
 
@@ -741,7 +741,8 @@ mod tests {
                  INSERT INTO workspaces (id, name, general_viewership, general_editorship, \
                  general_managership, data) VALUES \
                  ('w1', 'open', 'anyone', 'operators', 'admins', '{}');\n\
-                 INSERT INTO settings (user_id, name, value) VALUES ('u1', 'theme', '\"dark\"');\n\
+                 INSERT INTO settings (user_id, name, value) VALUES ('u1', 'theme', '\"dark\"'), \
+                 ('u1', 'workspaces', '[]');\n\
                  INSERT INTO workspace_memberships (user_id, workspace_id, role) VALUES \
                  ('u1', 'w1', 'viewer');",
             )
@@ -762,15 +763,19 @@ mod tests {
         assert!(!columns(&store, "users").await.contains(&"role".into()));
 
         // The users table rebuild (required to drop `role` alongside its check
-        // constraint) must preserve rows in tables that reference users by foreign key.
-        let settings = fetch(
+        // constraint) must preserve rows in tables that reference users by foreign key, and
+        // the user variables table keeps them under their namespaced names.
+        let variables = fetch(
             &store,
-            "SELECT user_id, name, value FROM settings WHERE user_id = 'u1'",
+            "SELECT user_id, name, value, revision FROM user_variables WHERE user_id = 'u1' \
+             ORDER BY name",
         )
         .await;
-        assert_eq!(settings.len(), 1);
-        assert_eq!(text(&settings[0], "name"), "theme");
-        assert_eq!(text(&settings[0], "value"), "\"dark\"");
+        assert_eq!(variables.len(), 2);
+        assert_eq!(text(&variables[0], "name"), "console/workspaces/open");
+        assert_eq!(text(&variables[1], "name"), "theme");
+        assert_eq!(text(&variables[1], "value"), "\"dark\"");
+        assert_eq!(integer(&variables[1], "revision"), 1);
 
         // The workspaces table is rebuilt three separate times across the migration
         // sequence, to narrow its check constraints, to make the placement column

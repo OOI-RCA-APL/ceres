@@ -25,9 +25,9 @@ from ceres import (
     MessageDirection,
     Particle,
     PermissionTargetType,
-    Setting,
     User,
     UserPermission,
+    UserVariable,
     Variable,
     utc,
 )
@@ -392,7 +392,7 @@ async def arbitrary(cls: type[Entity], values: JSONDict) -> list[Entity]:
             )
         ]
 
-    if cls is Setting:
+    if cls is UserVariable:
         user_id = values.get("user_id") or str(uuid7())
         user = (await arbitrary(User, {"id": user_id}))[0]
         return [

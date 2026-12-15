@@ -1,6 +1,6 @@
 //! The non-record entities the CLI manages.
 //!
-//! Users, variables, settings, and workspaces are small tables an operator reads and
+//! Users, variables, user variables, and workspaces are small tables an operator reads and
 //! edits directly, unlike the record tables components fill. Each struct's serialized
 //! form is the wire format for it, field order included so a native dump and a
 //! materialized one render the same bytes.
@@ -89,19 +89,31 @@ pub struct Variable {
     pub value: Value,
 }
 
-/// A named value owned by a user.
+/// A named value owned by a user, its name namespaced with `/` such as `console/workspaces/open`.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Filterable)]
-pub struct Setting {
-    /// Identifier of the user that owns this setting.
+pub struct UserVariable {
+    /// Identifier of the user that owns this variable.
     pub user_id: Uuid,
-    /// Name of the setting, unique per user.
+    /// Name of the variable, unique per user, its namespaces separated by `/`.
     pub name: String,
-    /// Arbitrary JSON-serializable value stored for this setting.
+    /// Arbitrary JSON-serializable value stored for this variable.
     ///
     /// It is stored like a variable's value but is not filterable, the Python filter
     /// exposing only the owner and the name.
     #[filterable(skip)]
     pub value: Value,
+    /// Counts the writes to this variable, so a writer can replace it only if nobody wrote it
+    /// since it was read. The database sets it, any value written being replaced.
+    #[serde(default = "UserVariable::first_revision")]
+    pub revision: i64,
+}
+
+impl UserVariable {
+    /// The revision a variable starts at, which a create or a dump written before revisions
+    /// leaves out.
+    fn first_revision() -> i64 {
+        1
+    }
 }
 
 /// A console layout owned by a user or shared.
@@ -248,7 +260,7 @@ impl GrantLevel {
 pub enum Entities {
     Users(Vec<User>),
     Variables(Vec<Variable>),
-    Settings(Vec<Setting>),
+    UserVariables(Vec<UserVariable>),
     Workspaces(Vec<Workspace>),
     WorkspaceEdits(Vec<WorkspaceEdit>),
     Groups(Vec<Group>),
@@ -324,7 +336,7 @@ mod tests {
             keys::<User>(),
             vec!["id", "username", "email", "admin", "disabled"]
         );
-        assert_eq!(keys::<Setting>(), vec!["user_id", "name"]);
+        assert_eq!(keys::<UserVariable>(), vec!["user_id", "name"]);
         assert_eq!(
             keys::<Workspace>(),
             vec!["id", "name", "scope", "owner_id", "show_when_logged_out"]

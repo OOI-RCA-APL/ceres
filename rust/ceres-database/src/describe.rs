@@ -23,7 +23,7 @@ fn all() -> Vec<Table> {
     let entities = [
         EntityTable::Users,
         EntityTable::Variables,
-        EntityTable::Settings,
+        EntityTable::UserVariables,
         EntityTable::Workspaces,
         EntityTable::WorkspaceEdits,
         EntityTable::Groups,

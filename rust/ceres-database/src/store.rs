@@ -1262,6 +1262,162 @@ impl RecordStore {
         self.execute_dynamic(&sql, vec![Parameter::Timestamp(before.naive_utc())])
             .await
     }
+
+    /// Write a user variable only if it is still at `expected`, its revision when the writer
+    /// read it, or still absent when `expected` is `None`.
+    ///
+    /// One conditional statement does the check and the write, so two writers racing on the
+    /// same variable cannot both succeed. The loser learns the revision that beat it.
+    pub async fn assign_user_variable(
+        &self,
+        user_id: uuid::Uuid,
+        name: &str,
+        value: serde_json::Value,
+        expected: Option<i64>,
+    ) -> Result<UserVariableWrite, Error> {
+        let (sql, parameters) = match expected {
+            None => (
+                format!(
+                    "INSERT INTO user_variables (user_id, name, value, revision) \
+                     VALUES ({}, {}, {}, 1) ON CONFLICT (user_id, name) DO NOTHING \
+                     RETURNING revision",
+                    self.placeholder(1),
+                    self.placeholder(2),
+                    self.placeholder(3),
+                ),
+                vec![
+                    Parameter::Uuid(user_id),
+                    Parameter::Text(name.to_string()),
+                    Parameter::Json(value),
+                ],
+            ),
+            // The statement counts the revision itself, SQLite's `RETURNING` reporting the row
+            // as it stood before the update trigger, which then sets the same value.
+            Some(expected) => (
+                format!(
+                    "UPDATE user_variables SET value = {}, revision = revision + 1 \
+                     WHERE user_id = {} AND name = {} AND revision = {} RETURNING revision",
+                    self.placeholder(1),
+                    self.placeholder(2),
+                    self.placeholder(3),
+                    self.placeholder(4),
+                ),
+                vec![
+                    Parameter::Json(value),
+                    Parameter::Uuid(user_id),
+                    Parameter::Text(name.to_string()),
+                    Parameter::Integer(expected),
+                ],
+            ),
+        };
+        if let Some(revision) = first_integer(&self.fetch_dynamic(None, &sql, parameters).await?) {
+            return Ok(UserVariableWrite::Written { revision });
+        }
+
+        let current = format!(
+            "SELECT revision FROM user_variables WHERE user_id = {} AND name = {}",
+            self.placeholder(1),
+            self.placeholder(2),
+        );
+        let rows = self
+            .fetch_dynamic(
+                None,
+                &current,
+                vec![Parameter::Uuid(user_id), Parameter::Text(name.to_string())],
+            )
+            .await?;
+        Ok(UserVariableWrite::Conflict {
+            revision: first_integer(&rows),
+        })
+    }
+
+    /// A user's variables named `name`, or under it when `prefix` holds, with their revisions,
+    /// in name order.
+    ///
+    /// A prefix compares whole leading text rather than a `LIKE` pattern, so a `%` or `_` in a
+    /// name matches only itself.
+    pub async fn user_variables(
+        &self,
+        user_id: uuid::Uuid,
+        name: &str,
+        prefix: bool,
+    ) -> Result<Vec<StoredUserVariable>, Error> {
+        let condition = if prefix {
+            format!(
+                "substr(name, 1, length({})) = {}",
+                self.placeholder(2),
+                self.placeholder(3),
+            )
+        } else {
+            format!("name = {}", self.placeholder(2))
+        };
+        let sql = format!(
+            "SELECT name, value, revision FROM user_variables WHERE user_id = {} AND {condition} \
+             ORDER BY name",
+            self.placeholder(1),
+        );
+        let mut parameters = vec![Parameter::Uuid(user_id), Parameter::Text(name.to_string())];
+        if prefix {
+            parameters.push(Parameter::Text(name.to_string()));
+        }
+
+        let rows = self
+            .fetch_dynamic(
+                Some(crate::dynamic::Table::Entity(EntityTable::UserVariables)),
+                &sql,
+                parameters,
+            )
+            .await?;
+        rows.into_iter().map(StoredUserVariable::from_row).collect()
+    }
+}
+
+/// One user variable as stored, with the revision a later write compares against.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct StoredUserVariable {
+    pub name: String,
+    pub value: serde_json::Value,
+    pub revision: i64,
+}
+
+impl StoredUserVariable {
+    fn from_row(row: Row) -> Result<Self, Error> {
+        let mut name = None;
+        let mut value = None;
+        let mut revision = None;
+        for (column, cell) in row {
+            match (column.as_str(), cell) {
+                ("name", Cell::Text(held)) => name = Some(held),
+                ("value", Cell::Json(held)) => value = Some(held),
+                ("revision", Cell::Integer(held)) => revision = Some(held),
+                (column, cell) => {
+                    return Err(Error::Decode(format!(
+                        "unexpected user variable column {column}: {cell:?}"
+                    )));
+                }
+            }
+        }
+
+        match (name, value, revision) {
+            (Some(name), Some(value), Some(revision)) => Ok(Self {
+                name,
+                value,
+                revision,
+            }),
+            _ => Err(Error::Decode("a user variable row lacks a column".into())),
+        }
+    }
+}
+
+/// What a compare-and-swap write of a user variable did.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(tag = "outcome", rename_all = "snake_case")]
+pub enum UserVariableWrite {
+    /// The write landed, the variable now at `revision`.
+    Written { revision: i64 },
+    /// Another write came first. `revision` is where the variable stands, `None` when the
+    /// expected variable no longer exists.
+    Conflict { revision: Option<i64> },
 }
 
 /// The storage dispatch a filter's table kind carries.
@@ -1542,6 +1698,101 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(first_integer(&left), Some(0));
+    }
+
+    #[tokio::test]
+    async fn a_user_variable_write_lands_only_on_the_revision_it_read_on_sqlite() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("records.sqlite");
+        let path = path.to_str().unwrap();
+        let store = RecordStore::sqlite_writable(path, Vec::new(), Vec::new(), Vec::new()).unwrap();
+        user_variable_writes_compare_revisions(store).await;
+    }
+
+    #[tokio::test]
+    async fn a_user_variable_write_lands_only_on_the_revision_it_read_on_turso() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("records.turso");
+        let path = path.to_str().unwrap();
+        let store = RecordStore::turso(path, false, Vec::new(), Vec::new(), Vec::new());
+        user_variable_writes_compare_revisions(store).await;
+    }
+
+    /// Run with `CERES_TEST_POSTGRES=<scratch database> cargo test -- --ignored`.
+    #[tokio::test]
+    #[ignore = "needs a scratch PostgreSQL database named by CERES_TEST_POSTGRES"]
+    async fn a_user_variable_write_lands_only_on_the_revision_it_read_on_postgres() {
+        user_variable_writes_compare_revisions(crate::aggregate::tests::postgres()).await;
+    }
+
+    /// Race two writers from the same revision, and check that any other update moves the
+    /// revision too.
+    async fn user_variable_writes_compare_revisions(store: RecordStore) {
+        migrate(&store, all(), &mut SilentReporter).await.unwrap();
+        let user = uuid::Uuid::from_u128(1);
+        store
+            .execute_script(&format!(
+                "DELETE FROM users WHERE id = '{user}';\n\
+                 INSERT INTO users (id, username, email, password) VALUES ('{user}', 'a', 'a@b.c', 'x')"
+            ))
+            .await
+            .unwrap();
+        let assign = async |value: i64, expected: Option<i64>| {
+            store
+                .assign_user_variable(user, "a/b", value.into(), expected)
+                .await
+                .unwrap()
+        };
+
+        assert_eq!(
+            assign(1, None).await,
+            UserVariableWrite::Written { revision: 1 }
+        );
+        assert_eq!(
+            assign(2, None).await,
+            UserVariableWrite::Conflict { revision: Some(1) },
+        );
+        assert_eq!(
+            assign(3, Some(1)).await,
+            UserVariableWrite::Written { revision: 2 }
+        );
+        assert_eq!(
+            assign(4, Some(1)).await,
+            UserVariableWrite::Conflict { revision: Some(2) },
+        );
+
+        store
+            .execute_script("UPDATE user_variables SET value = '5'")
+            .await
+            .unwrap();
+        let rows = store
+            .fetch_dynamic(None, "SELECT revision FROM user_variables", Vec::new())
+            .await
+            .unwrap();
+        assert_eq!(first_integer(&rows), Some(3));
+        assert_eq!(
+            assign(6, Some(9)).await,
+            UserVariableWrite::Conflict { revision: Some(3) },
+        );
+
+        store
+            .assign_user_variable(user, "a/c", "x".into(), None)
+            .await
+            .unwrap();
+        store
+            .assign_user_variable(user, "ab", "y".into(), None)
+            .await
+            .unwrap();
+        let under = store.user_variables(user, "a/", true).await.unwrap();
+        assert_eq!(
+            under
+                .iter()
+                .map(|variable| (variable.name.as_str(), variable.revision))
+                .collect::<Vec<_>>(),
+            [("a/b", 3), ("a/c", 1)],
+        );
+        let named = store.user_variables(user, "a/c", false).await.unwrap();
+        assert_eq!(named[0].value, serde_json::json!("x"));
     }
 
     #[tokio::test]

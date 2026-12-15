@@ -246,11 +246,22 @@ host_routes! {
         Gate::SelfOrAdmin("user_id"), "edits.delete",
         params(id => "user_id": Uuid, second => "workspace_id": Uuid);
 
-    /// Fetch one setting, the operation applying its own actor rules.
-    SettingsMember: typed_get "/api/settings/{id}/{second}" => Gate::Open, "settings.get",
-        params(id => "user_id": Raw, second => "name": Raw);
-    /// Assign a setting, the operation applying its own actor rules.
-    SettingsAssign: typed_put "/api/settings" => Gate::Open, "settings.assign", body: true;
+    /// List a user's variables, those whose names start with `prefix` when it is given.
+    UserVariablesCollection: typed_get "/api/users/{id}/variables" =>
+        Gate::SelfOrAdmin("user_id"), "user_variables.list", params(id => "user_id": Uuid);
+    /// Fetch one user variable with its revision. A name holding `/` is percent-encoded.
+    UserVariablesMember: typed_get "/api/users/{id}/variables/{second}" =>
+        Gate::SelfOrAdmin("user_id"), "user_variables.get",
+        params(id => "user_id": Uuid, second => "name": Raw);
+    /// Write a user variable if it is still at the revision the writer read, answering 409
+    /// with the current revision when another write came first.
+    UserVariablesAssign: typed_put "/api/users/{id}/variables/{second}" =>
+        Gate::SelfOrAdmin("user_id"), "user_variables.assign",
+        params(id => "user_id": Uuid, second => "name": Raw), body: true;
+    /// Delete a user variable.
+    UserVariablesDelete: typed_delete "/api/users/{id}/variables/{second}" =>
+        Gate::SelfOrAdmin("user_id"), "user_variables.delete",
+        params(id => "user_id": Uuid, second => "name": Raw);
     /// List alert statistics.
     StatisticsCollection: typed_get "/api/statistics" => Gate::Authenticated, "statistics.list";
     /// Fetch one component's status.

@@ -1,4 +1,4 @@
-"""Setting values through the real CLI, where the command text reads as YAML once.
+"""UserVariable values through the real CLI, where the command text reads as YAML once.
 
 The models store values as passed, so the parse at the command line is the only one,
 and a quoted string stays the string it parsed to.
@@ -29,21 +29,23 @@ def test_create_reads_the_value_as_yaml_once(project) -> None:
         ("text", '"true"', "true"),
     ]:
         outcome = made.run(
-            "settings", "create", "--user-id", owner, "--name", name, "--value", text
+            "user-variables", "create", "--user-id", owner, "--name", name, "--value", text
         )
 
         assert outcome.ok, outcome.stderr
-        (setting,) = outcome.rows()
-        assert setting["value"] == expected
+        (variable,) = outcome.rows()
+        assert variable["value"] == expected
 
 
 def test_set_reads_the_value_as_yaml(project) -> None:
     made = project()
     owner = _owner(made)
-    assert made.run("settings", "create", "--user-id", owner, "--name", "k", "--value", "1").ok
+    assert made.run(
+        "user-variables", "create", "--user-id", owner, "--name", "k", "--value", "1"
+    ).ok
 
     outcome = made.run(
-        "settings",
+        "user-variables",
         "update",
         "--name",
         "k",
@@ -54,5 +56,5 @@ def test_set_reads_the_value_as_yaml(project) -> None:
     )
 
     assert outcome.ok, outcome.stderr
-    (setting,) = outcome.rows()
-    assert setting["value"] == [1, 2]
+    (variable,) = outcome.rows()
+    assert variable["value"] == [1, 2]

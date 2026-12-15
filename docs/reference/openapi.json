@@ -2306,62 +2306,6 @@
         ]
       }
     },
-    "/api/settings": {
-      "put": {
-        "responses": {
-          "200": {
-            "description": "The request succeeded."
-          },
-          "default": {
-            "description": "The request failed, carrying an error."
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          },
-          {}
-        ],
-        "summary": "Assign a setting, the operation applying its own actor rules.",
-        "tags": [
-          "settings"
-        ]
-      }
-    },
-    "/api/settings/{id}/{second}": {
-      "get": {
-        "parameters": [
-          {
-            "in": "path",
-            "name": "id",
-            "required": true
-          },
-          {
-            "in": "path",
-            "name": "second",
-            "required": true
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "The request succeeded."
-          },
-          "default": {
-            "description": "The request failed, carrying an error."
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          },
-          {}
-        ],
-        "summary": "Fetch one setting, the operation applying its own actor rules.",
-        "tags": [
-          "settings"
-        ]
-      }
-    },
     "/api/start": {
       "post": {
         "responses": {
@@ -2728,6 +2672,129 @@
         ]
       }
     },
+    "/api/users/{id}/variables": {
+      "get": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The request succeeded."
+          },
+          "default": {
+            "description": "The request failed, carrying an error."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List a user's variables, those whose names start with `prefix` when it is given.",
+        "tags": [
+          "user_variables"
+        ]
+      }
+    },
+    "/api/users/{id}/variables/{second}": {
+      "delete": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true
+          },
+          {
+            "in": "path",
+            "name": "second",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The request succeeded."
+          },
+          "default": {
+            "description": "The request failed, carrying an error."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Delete a user variable.",
+        "tags": [
+          "user_variables"
+        ]
+      },
+      "get": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true
+          },
+          {
+            "in": "path",
+            "name": "second",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The request succeeded."
+          },
+          "default": {
+            "description": "The request failed, carrying an error."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Fetch one user variable with its revision. A name holding `/` is percent-encoded.",
+        "tags": [
+          "user_variables"
+        ]
+      },
+      "put": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true
+          },
+          {
+            "in": "path",
+            "name": "second",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The request succeeded."
+          },
+          "default": {
+            "description": "The request failed, carrying an error."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Write a user variable if it is still at the revision the writer read, answering 409 with the current revision when another write came first.",
+        "tags": [
+          "user_variables"
+        ]
+      }
+    },
     "/api/users/{id}/workspace-edits": {
       "get": {
         "parameters": [
@@ -3056,7 +3123,7 @@
       "name": "edits"
     },
     {
-      "name": "settings"
+      "name": "user_variables"
     },
     {
       "name": "statistics"

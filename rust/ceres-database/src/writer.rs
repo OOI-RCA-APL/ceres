@@ -9,7 +9,7 @@ use std::time::Duration;
 
 use ceres_entities::{
     Alert, Entities, Filterable, Group, GroupMembership, GroupPermission, LogEntry, Message,
-    MessageDirection, Particle, Records, Setting, User, UserPermission, Variable, Workspace,
+    MessageDirection, Particle, Records, User, UserPermission, UserVariable, Variable, Workspace,
     WorkspaceEdit,
 };
 use sea_query::{Alias, InsertStatement, OnConflict, Query, SimpleExpr};
@@ -202,7 +202,7 @@ pub(crate) fn entity_load_statement(
     let rows = match entities {
         Entities::Users(users) => rows(users, dialect),
         Entities::Variables(variables) => rows(variables, dialect),
-        Entities::Settings(settings) => rows(settings, dialect),
+        Entities::UserVariables(settings) => rows(settings, dialect),
         Entities::Workspaces(workspaces) => rows(workspaces, dialect),
         Entities::WorkspaceEdits(edits) => rows(edits, dialect),
         Entities::Groups(groups) => rows(groups, dialect),
@@ -226,7 +226,7 @@ pub(crate) fn entity_columns(entities: &Entities) -> &'static [&'static str] {
     match entities {
         Entities::Users(_) => User::WIRE_KEYS,
         Entities::Variables(_) => Variable::WIRE_KEYS,
-        Entities::Settings(_) => Setting::WIRE_KEYS,
+        Entities::UserVariables(_) => UserVariable::WIRE_KEYS,
         Entities::Workspaces(_) => Workspace::WIRE_KEYS,
         Entities::WorkspaceEdits(_) => WorkspaceEdit::WIRE_KEYS,
         Entities::Groups(_) => Group::WIRE_KEYS,
@@ -287,12 +287,13 @@ impl RowValues for Variable {
     }
 }
 
-impl RowValues for Setting {
+impl RowValues for UserVariable {
     fn row_values(&self, dialect: SqlDialect) -> Vec<SimpleExpr> {
         vec![
             id_value(self.user_id, dialect),
             self.name.clone().into(),
             bare_json_value(&self.value, dialect),
+            self.revision.into(),
         ]
     }
 }

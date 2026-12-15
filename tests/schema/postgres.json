@@ -424,35 +424,6 @@
       "CREATE UNIQUE INDEX pk_record_hours ON record_hours USING btree (table_name, hour)"
     ]
   },
-  "settings": {
-    "columns": [
-      {
-        "default": null,
-        "name": "user_id",
-        "nullable": false,
-        "type": "uuid"
-      },
-      {
-        "default": null,
-        "name": "name",
-        "nullable": false,
-        "type": "text"
-      },
-      {
-        "default": null,
-        "name": "value",
-        "nullable": false,
-        "type": "json"
-      }
-    ],
-    "constraints": [
-      "FOREIGN KEY (user_id) REFERENCES users(id) ON UPDATE CASCADE ON DELETE CASCADE",
-      "PRIMARY KEY (user_id, name)"
-    ],
-    "indexes": [
-      "CREATE UNIQUE INDEX pk_settings ON settings USING btree (user_id, name)"
-    ]
-  },
   "user_permissions": {
     "columns": [
       {
@@ -488,6 +459,41 @@
     ],
     "indexes": [
       "CREATE UNIQUE INDEX pk_user_permissions ON user_permissions USING btree (user_id, target_type, target)"
+    ]
+  },
+  "user_variables": {
+    "columns": [
+      {
+        "default": null,
+        "name": "user_id",
+        "nullable": false,
+        "type": "uuid"
+      },
+      {
+        "default": null,
+        "name": "name",
+        "nullable": false,
+        "type": "text"
+      },
+      {
+        "default": null,
+        "name": "value",
+        "nullable": false,
+        "type": "json"
+      },
+      {
+        "default": "1",
+        "name": "revision",
+        "nullable": false,
+        "type": "bigint"
+      }
+    ],
+    "constraints": [
+      "FOREIGN KEY (user_id) REFERENCES users(id) ON UPDATE CASCADE ON DELETE CASCADE",
+      "PRIMARY KEY (user_id, name)"
+    ],
+    "indexes": [
+      "CREATE UNIQUE INDEX pk_user_variables ON user_variables USING btree (user_id, name)"
     ]
   },
   "users": {

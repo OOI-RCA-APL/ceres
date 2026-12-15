@@ -25,6 +25,10 @@ pytestmark = pytest.mark.databases()
 """Every backend, since drift between the migrations and the models is backend specific."""
 
 _UNMODELED_TABLES = {"migrations", "engine_metrics", "record_counts", "record_hours"}
+
+# Columns the database fills itself, through a default and a trigger, which the models never
+# write and read only through the native store.
+_DATABASE_OWNED_COLUMNS = {("user_variables", "revision")}
 """Tables owned by the migration runner, the engine's metrics or the record count triggers,
 which no entity describes.
 
@@ -102,7 +106,7 @@ async def _migrated(database: Database) -> dict[str, dict[str, str]]:
     described: dict[str, dict[str, str]] = {}
     for row in rows:
         name = str(row["name"])
-        if name in _UNMODELED_TABLES:
+        if name in _UNMODELED_TABLES or (name, str(row["column"])) in _DATABASE_OWNED_COLUMNS:
             continue
 
         described.setdefault(name, {})[str(row["column"])] = str(row["type"])

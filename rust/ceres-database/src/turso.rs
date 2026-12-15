@@ -589,7 +589,9 @@ async fn decode_entities(
         EntityTable::Variables => collect(rows, &columns, limit)
             .await
             .map(Entities::Variables),
-        EntityTable::Settings => collect(rows, &columns, limit).await.map(Entities::Settings),
+        EntityTable::UserVariables => collect(rows, &columns, limit)
+            .await
+            .map(Entities::UserVariables),
         EntityTable::Workspaces => collect(rows, &columns, limit)
             .await
             .map(Entities::Workspaces),
@@ -693,6 +695,15 @@ impl FieldRead for Fields<'_> {
         let naive = NaiveDateTime::parse_from_str(&text, "%Y-%m-%d %H:%M:%S%.f")
             .map_err(|_| Error::Decode(format!("{text:?} is not a timestamp")))?;
         Ok(Timestamp(naive.and_utc()))
+    }
+
+    fn integer(&self, column: &str) -> Result<i64, Error> {
+        match self.value(column)? {
+            Value::Integer(held) => Ok(held),
+            other => Err(Error::Decode(format!(
+                "expected an integer, found {other:?}"
+            ))),
+        }
     }
 
     /// Decode a boolean column, which SQLite stores as an integer.

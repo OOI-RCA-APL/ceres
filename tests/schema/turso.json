@@ -433,37 +433,6 @@
     ],
     "statement": "CREATE TABLE record_hours (table_name TEXT NOT NULL, hour TEXT NOT NULL, generation INTEGER NOT NULL, CONSTRAINT pk_record_hours PRIMARY KEY (table_name, hour))"
   },
-  "settings": {
-    "columns": [
-      {
-        "default": null,
-        "name": "user_id",
-        "nullable": false,
-        "type": "CHAR"
-      },
-      {
-        "default": null,
-        "name": "name",
-        "nullable": false,
-        "type": "TEXT"
-      },
-      {
-        "default": null,
-        "name": "value",
-        "nullable": false,
-        "type": "JSON"
-      }
-    ],
-    "foreign_keys": [
-      "user_id -> users.id on_delete=CASCADE on_update=CASCADE"
-    ],
-    "indexes": [],
-    "primary_key": [
-      "user_id",
-      "name"
-    ],
-    "statement": "CREATE TABLE settings (user_id CHAR (32) NOT NULL, name TEXT NOT NULL, value JSON NOT NULL, CONSTRAINT pk_settings PRIMARY KEY (user_id, name), CONSTRAINT fk_settings__user_id__users__id FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE ON UPDATE CASCADE)"
-  },
   "user_permissions": {
     "columns": [
       {
@@ -501,6 +470,43 @@
       "target"
     ],
     "statement": "CREATE TABLE user_permissions (user_id CHAR (32) NOT NULL, target_type VARCHAR NOT NULL, target TEXT NOT NULL, level VARCHAR NOT NULL, CONSTRAINT pk_user_permissions PRIMARY KEY (user_id, target_type, target), CONSTRAINT fk_user_permissions__user_id__users__id FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE ON UPDATE CASCADE, CONSTRAINT ck_user_permissions__target_type CHECK (target_type IN ('component', 'tag', 'all')), CONSTRAINT ck_user_permissions__level CHECK (level IN ('view', 'operate', 'manage')))"
+  },
+  "user_variables": {
+    "columns": [
+      {
+        "default": null,
+        "name": "user_id",
+        "nullable": false,
+        "type": "CHAR"
+      },
+      {
+        "default": null,
+        "name": "name",
+        "nullable": false,
+        "type": "TEXT"
+      },
+      {
+        "default": null,
+        "name": "value",
+        "nullable": false,
+        "type": "JSON"
+      },
+      {
+        "default": "1",
+        "name": "revision",
+        "nullable": false,
+        "type": "INTEGER"
+      }
+    ],
+    "foreign_keys": [
+      "user_id -> users.id on_delete=CASCADE on_update=CASCADE"
+    ],
+    "indexes": [],
+    "primary_key": [
+      "user_id",
+      "name"
+    ],
+    "statement": "CREATE TABLE user_variables (user_id CHAR (32) NOT NULL, name TEXT NOT NULL, value JSON NOT NULL, revision INTEGER NOT NULL DEFAULT 1, CONSTRAINT pk_user_variables PRIMARY KEY (user_id, name), CONSTRAINT fk_user_variables__user_id__users__id FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE ON UPDATE CASCADE)"
   },
   "users": {
     "columns": [

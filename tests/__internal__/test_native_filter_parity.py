@@ -32,8 +32,8 @@ from ceres.logs import LogEntry
 from ceres.message import Message, MessageDirection
 from ceres.particle import Particle
 from ceres.permission import GroupPermission, UserPermission
-from ceres.setting import Setting
 from ceres.user import User
+from ceres.user_variable import UserVariable
 from ceres.variable import Variable
 from ceres.workspace import Workspace, WorkspaceEdit
 
@@ -50,7 +50,7 @@ RECORD_TABLES = {
 ENTITY_TABLES = {
     User: EntityTable.USERS,
     Variable: EntityTable.VARIABLES,
-    Setting: EntityTable.SETTINGS,
+    UserVariable: EntityTable.SETTINGS,
     Workspace: EntityTable.WORKSPACES,
     WorkspaceEdit: EntityTable.WORKSPACEEDITS,
     Group: EntityTable.GROUPS,

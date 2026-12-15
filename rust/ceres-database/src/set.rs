@@ -390,16 +390,16 @@ mod tests {
 
         // A setting's value is outside the filter surface and still settable, which
         // is why the encoder reads the column list rather than the filter fields.
-        assert!(set(EntityTable::Settings, "{\"value\": 5}").is_ok());
+        assert!(set(EntityTable::UserVariables, "{\"value\": 5}").is_ok());
         assert!(set(EntityTable::Workspaces, "{\"data\": {\"k\": 1}}").is_ok());
 
         // A variable's name is half its key and settable, its address is not.
         assert!(set(EntityTable::Variables, "{\"name\": \"x\"}").is_ok());
         assert!(set(EntityTable::Variables, "{\"address\": \"@a\"}").is_err());
-        assert!(set(EntityTable::Settings, "{\"name\": \"x\"}").is_ok());
+        assert!(set(EntityTable::UserVariables, "{\"name\": \"x\"}").is_ok());
         assert!(
             set(
-                EntityTable::Settings,
+                EntityTable::UserVariables,
                 "{\"user_id\": \"0198c0de-0000-7000-8000-000000000001\"}"
             )
             .is_err()

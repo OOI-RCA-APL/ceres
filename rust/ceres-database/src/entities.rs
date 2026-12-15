@@ -1,6 +1,6 @@
 //! Entity queries and row decoding for the non-record tables.
 //!
-//! Users, variables, settings, and workspaces are small tables an operator reads and
+//! Users, variables, user variables, and workspaces are small tables an operator reads and
 //! edits so the win here is startup rather than throughput. They share the record
 //! path's compiler through their schemas, and differ from it in three ways the record
 //! tables never exercise. Two of them carry composite primary keys, their orderings
@@ -9,7 +9,7 @@
 
 use ceres_entities::{
     Address, Entities, GrantLevel, Group, GroupMembership, GroupPermission, PermissionTargetType,
-    Setting, User, UserPermission, Variable, Workspace, WorkspaceEdit,
+    User, UserPermission, UserVariable, Variable, Workspace, WorkspaceEdit,
 };
 
 use crate::records::{Computed, FieldRead, FromRow, Schema, Shape, decoded};
@@ -20,7 +20,7 @@ use crate::store::Error;
 pub enum EntityTable {
     Users,
     Variables,
-    Settings,
+    UserVariables,
     Workspaces,
     WorkspaceEdits,
     Groups,
@@ -37,7 +37,7 @@ impl EntityTable {
     pub const ALL: [Self; 9] = [
         Self::Users,
         Self::Variables,
-        Self::Settings,
+        Self::UserVariables,
         Self::Workspaces,
         Self::WorkspaceEdits,
         Self::Groups,
@@ -51,7 +51,7 @@ impl EntityTable {
         match table {
             "users" => Ok(Self::Users),
             "variables" => Ok(Self::Variables),
-            "settings" => Ok(Self::Settings),
+            "user_variables" => Ok(Self::UserVariables),
             "workspaces" => Ok(Self::Workspaces),
             "workspace_edits" => Ok(Self::WorkspaceEdits),
             "groups" => Ok(Self::Groups),
@@ -71,7 +71,7 @@ impl EntityTable {
         match self {
             Self::Users => "users",
             Self::Variables => "variables",
-            Self::Settings => "settings",
+            Self::UserVariables => "user_variables",
             Self::Workspaces => "workspaces",
             Self::WorkspaceEdits => "workspace_edits",
             Self::Groups => "groups",
@@ -126,13 +126,13 @@ impl EntityTable {
                           internal and non-internal variables will be matched.",
                 }],
             },
-            Self::Settings => Schema {
+            Self::UserVariables => Schema {
                 name: self.name(),
-                entity: Setting::NAME,
-                python_module: "ceres.setting",
-                fields: Setting::FIELDS,
-                columns: Setting::COLUMNS,
-                doc: Setting::DOC,
+                entity: UserVariable::NAME,
+                python_module: "ceres.user_variable",
+                fields: UserVariable::FIELDS,
+                columns: UserVariable::COLUMNS,
+                doc: UserVariable::DOC,
                 delegated: &[],
                 key: &["user_id", "name"],
                 fixed: &["user_id"],
@@ -245,7 +245,7 @@ impl EntityTable {
         match self {
             Self::Users => Entities::Users(Vec::new()),
             Self::Variables => Entities::Variables(Vec::new()),
-            Self::Settings => Entities::Settings(Vec::new()),
+            Self::UserVariables => Entities::UserVariables(Vec::new()),
             Self::Workspaces => Entities::Workspaces(Vec::new()),
             Self::WorkspaceEdits => Entities::WorkspaceEdits(Vec::new()),
             Self::Groups => Entities::Groups(Vec::new()),
@@ -261,7 +261,7 @@ pub(crate) fn table_of(entities: &Entities) -> EntityTable {
     match entities {
         Entities::Users(_) => EntityTable::Users,
         Entities::Variables(_) => EntityTable::Variables,
-        Entities::Settings(_) => EntityTable::Settings,
+        Entities::UserVariables(_) => EntityTable::UserVariables,
         Entities::Workspaces(_) => EntityTable::Workspaces,
         Entities::WorkspaceEdits(_) => EntityTable::WorkspaceEdits,
         Entities::Groups(_) => EntityTable::Groups,
@@ -294,12 +294,13 @@ impl FromRow for Variable {
     }
 }
 
-impl FromRow for Setting {
+impl FromRow for UserVariable {
     fn from_row<R: FieldRead>(row: &R) -> Result<Self, Error> {
-        Ok(Setting {
+        Ok(UserVariable {
             user_id: row.uuid("user_id")?,
             name: row.text("name")?,
             value: row.json("value")?,
+            revision: row.integer("revision")?,
         })
     }
 }
@@ -375,7 +376,7 @@ pub(crate) fn decode<R: FieldRead>(table: EntityTable, rows: Vec<R>) -> Result<E
     match table {
         EntityTable::Users => decoded(&rows).map(Entities::Users),
         EntityTable::Variables => decoded(&rows).map(Entities::Variables),
-        EntityTable::Settings => decoded(&rows).map(Entities::Settings),
+        EntityTable::UserVariables => decoded(&rows).map(Entities::UserVariables),
         EntityTable::Workspaces => decoded(&rows).map(Entities::Workspaces),
         EntityTable::WorkspaceEdits => decoded(&rows).map(Entities::WorkspaceEdits),
         EntityTable::Groups => decoded(&rows).map(Entities::Groups),
@@ -413,7 +414,10 @@ mod tests {
     #[test]
     fn composite_keys_name_every_key_column() {
         assert_eq!(EntityTable::Variables.schema().key, &["address", "name"]);
-        assert_eq!(EntityTable::Settings.schema().key, &["user_id", "name"]);
+        assert_eq!(
+            EntityTable::UserVariables.schema().key,
+            &["user_id", "name"]
+        );
         assert_eq!(EntityTable::Workspaces.schema().key, &["id"]);
     }
 }

@@ -17,8 +17,8 @@ with __lazy_imports__(__name__, export=True):
     from ceres.particle import Particle as Particle
     from ceres.permission import GroupPermission as GroupPermission
     from ceres.permission import UserPermission as UserPermission
-    from ceres.setting import Setting as Setting
     from ceres.user import User as User
+    from ceres.user_variable import UserVariable as UserVariable
     from ceres.variable import Variable as Variable
     from ceres.workspace import Workspace as Workspace
     from ceres.workspace import WorkspaceEdit as WorkspaceEdit
@@ -40,7 +40,7 @@ if TYPE_CHECKING:
         | LogEntry
         | User
         | Variable
-        | Setting
+        | UserVariable
         | Workspace
         | WorkspaceEdit
         | Group
@@ -70,8 +70,8 @@ def __getattr__(name: str):
             from ceres.message import Message
             from ceres.particle import Particle
             from ceres.permission import GroupPermission, UserPermission
-            from ceres.setting import Setting
             from ceres.user import User
+            from ceres.user_variable import UserVariable
             from ceres.variable import Variable
             from ceres.workspace import Workspace, WorkspaceEdit
 
@@ -82,7 +82,7 @@ def __getattr__(name: str):
                 | LogEntry
                 | User
                 | Variable
-                | Setting
+                | UserVariable
                 | Workspace
                 | WorkspaceEdit
                 | Group
@@ -109,7 +109,7 @@ class EntityType(StrEnum):
     LOG_ENTRY = "log-entry"
     USER = "user"
     VARIABLE = "variable"
-    SETTING = "setting"
+    USER_VARIABLE = "user-variable"
     WORKSPACE = "workspace"
     WORKSPACE_EDIT = "workspace-edit"
     GROUP = "group"
@@ -155,10 +155,10 @@ class EntityType(StrEnum):
                 from ceres.variable import Variable
 
                 return Variable
-            case EntityType.SETTING:
-                from ceres.setting import Setting
+            case EntityType.USER_VARIABLE:
+                from ceres.user_variable import UserVariable
 
-                return Setting
+                return UserVariable
             case EntityType.WORKSPACE:
                 from ceres.workspace import Workspace
 
@@ -212,8 +212,8 @@ class EntityType(StrEnum):
                 return cls.USER
             case "Variable":
                 return cls.VARIABLE
-            case "Setting":
-                return cls.SETTING
+            case "UserVariable":
+                return cls.USER_VARIABLE
             case "Workspace":
                 return cls.WORKSPACE
             case "WorkspaceEdit":
@@ -240,7 +240,7 @@ _ENTITY_TYPE_ALIASES = {
     "logs": "log-entry",
     "users": "user",
     "variables": "variable",
-    "settings": "setting",
+    "user-variables": "user-variable",
     "workspaces": "workspace",
     "workspace-edits": "workspace-edit",
     "groups": "group",

@@ -45,7 +45,7 @@ impl Table {
             Self::Record(RecordTable::Logs),
             Self::Record(RecordTable::Messages),
             Self::Record(RecordTable::Particles),
-            Self::Entity(EntityTable::Settings),
+            Self::Entity(EntityTable::UserVariables),
             Self::Entity(EntityTable::Users),
             Self::Entity(EntityTable::Variables),
             Self::Entity(EntityTable::Workspaces),
@@ -67,7 +67,7 @@ impl Table {
             Self::Record(RecordTable::Logs) => "logs",
             Self::Record(RecordTable::Messages) => "messages",
             Self::Record(RecordTable::Particles) => "particles",
-            Self::Entity(EntityTable::Settings) => "settings",
+            Self::Entity(EntityTable::UserVariables) => "user-variables",
             Self::Entity(EntityTable::Users) => "users",
             Self::Entity(EntityTable::Variables) => "variables",
             Self::Entity(EntityTable::Workspaces) => "workspaces",
@@ -86,7 +86,7 @@ impl Table {
             Self::Record(RecordTable::Logs) => "log entry",
             Self::Record(RecordTable::Messages) => "message",
             Self::Record(RecordTable::Particles) => "particle",
-            Self::Entity(EntityTable::Settings) => "setting",
+            Self::Entity(EntityTable::UserVariables) => "user variable",
             Self::Entity(EntityTable::Users) => "user",
             Self::Entity(EntityTable::Variables) => "variable",
             Self::Entity(EntityTable::Workspaces) => "workspace",
@@ -114,7 +114,7 @@ impl Table {
             Self::Record(RecordTable::Logs) => "--min-level warning --max-age 1h",
             Self::Record(RecordTable::Messages) => "--address @sensor.temp --max-age 2h",
             Self::Record(RecordTable::Particles) => "--address @sensor.temp --after 2026-01-01",
-            Self::Entity(EntityTable::Settings) => "--name theme",
+            Self::Entity(EntityTable::UserVariables) => "--name theme",
             Self::Entity(EntityTable::Users) => "--username ada",
             Self::Entity(EntityTable::Variables) => "--address @motor --name speed",
             Self::Entity(EntityTable::Workspaces) => "--name Overview",
@@ -135,7 +135,9 @@ impl Table {
                 "--address @sensor.temp --direction receive --data hello"
             }
             Self::Record(RecordTable::Particles) => "--address @sensor.temp --value 21.5",
-            Self::Entity(EntityTable::Settings) => "--user-id UUID --name theme --value '\"dark\"'",
+            Self::Entity(EntityTable::UserVariables) => {
+                "--user-id UUID --name theme --value '\"dark\"'"
+            }
             Self::Entity(EntityTable::Users) => {
                 "--username ada --email ada@example.com --password secret"
             }
@@ -162,7 +164,7 @@ impl Table {
             Self::Record(RecordTable::Logs) => "{\"content\": \"redacted\"}",
             Self::Record(RecordTable::Messages) => "{\"data\": \"redacted\"}",
             Self::Record(RecordTable::Particles) => "{\"value\": 0}",
-            Self::Entity(EntityTable::Settings) => "{\"value\": \"solar\"}",
+            Self::Entity(EntityTable::UserVariables) => "{\"value\": \"solar\"}",
             Self::Entity(EntityTable::Users) => "{\"admin\": true}",
             Self::Entity(EntityTable::Variables) => "{\"value\": 9}",
             Self::Entity(EntityTable::Workspaces) => "{\"name\": \"Home\"}",

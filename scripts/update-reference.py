@@ -47,7 +47,7 @@ _SECTIONS: list[tuple[str, tuple[str, ...]]] = [
             "ceres.entity",
             "ceres.item",
             "ceres.variable",
-            "ceres.setting",
+            "ceres.user_variable",
             "ceres.statistics",
         ),
     ),

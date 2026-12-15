@@ -132,7 +132,7 @@ impl From<EntityTable> for ceres_database::EntityTable {
         match table {
             EntityTable::Users => Self::Users,
             EntityTable::Variables => Self::Variables,
-            EntityTable::Settings => Self::Settings,
+            EntityTable::Settings => Self::UserVariables,
             EntityTable::Workspaces => Self::Workspaces,
             EntityTable::WorkspaceEdits => Self::WorkspaceEdits,
             EntityTable::Groups => Self::Groups,

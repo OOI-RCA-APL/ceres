@@ -3009,8 +3009,8 @@ mod tests {
             ordering(EntityTable::Variables),
             "\"address\" ASC, \"name\" ASC"
         );
-        // A setting sorts by name alone, though its key is the owner and the name.
-        assert_eq!(ordering(EntityTable::Settings), "\"name\" ASC");
+        // A user variable sorts by name alone, though its key is the owner and the name.
+        assert_eq!(ordering(EntityTable::UserVariables), "\"name\" ASC");
         assert_eq!(ordering(EntityTable::Workspaces), "\"name\" ASC");
     }
 
