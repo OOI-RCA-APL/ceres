@@ -1,6 +1,9 @@
 import { defineStore } from 'pinia'
-import { computed, watchEffect } from 'vue'
+import { computed, watch, watchEffect } from 'vue'
+import * as z from 'zod'
 
+import { useAuth } from '@/api/auth'
+import { useUserVariables } from '@/api/user-variables'
 import icons from '@/icons'
 import { usePersisted } from '@/persistence'
 import type { StatisticsSpan } from '@/statistics-span'
@@ -51,6 +54,48 @@ export const usePreferences = defineStore('preferences', () => {
     root.style.setProperty('--console-zoom', String(state.zoom))
   })
 
+  // Preferences that follow the user to every browser, one variable each so changing one never
+  // rewrites another. The local copy answers until the engine's arrives, and stays the answer for
+  // someone signed out.
+  const auth = useAuth()
+  const variables = useUserVariables()
+  const synced = {
+    isPrivateCommitConfirmationEnabled: {
+      name: 'console/preferences/confirm-private-commits',
+      model: z.boolean(),
+    },
+    statisticsDuration: { name: 'console/preferences/statistics-duration', model: z.number() },
+  } as const
+
+  watch(
+    () => auth.user?.id,
+    async (userId) => {
+      if (userId == null) {
+        return
+      }
+
+      const confirming = synced.isPrivateCommitConfirmationEnabled
+      const statistics = synced.statisticsDuration
+      const [isConfirming, seconds] = await Promise.all([
+        variables.get(confirming.name, confirming.model),
+        variables.get(statistics.name, statistics.model),
+      ])
+      if (isConfirming != null) {
+        state.isPrivateCommitConfirmationEnabled = isConfirming
+      }
+
+      if (seconds != null) {
+        state.statisticsDuration = seconds
+      }
+    },
+    { immediate: true },
+  )
+
+  function share<Key extends keyof typeof synced>(key: Key, value: (typeof state)[Key]) {
+    state[key] = value
+    void variables.update(synced[key].name, synced[key].model, () => value)
+  }
+
   return {
     /** The color mode chosen, `system` following the operating system's. */
     colorMode: computed({
@@ -69,7 +114,7 @@ export const usePreferences = defineStore('preferences', () => {
     }),
     isPrivateCommitConfirmationEnabled: computed({
       get: () => state.isPrivateCommitConfirmationEnabled,
-      set: (value) => (state.isPrivateCommitConfirmationEnabled = value),
+      set: (value) => share('isPrivateCommitConfirmationEnabled', value),
     }),
     /** How large the console draws, 1 for its natural size. */
     zoom: computed({
@@ -78,7 +123,7 @@ export const usePreferences = defineStore('preferences', () => {
     }),
     statisticsDuration: computed({
       get: () => duration(state.statisticsDuration, 'seconds'),
-      set: (value) => (state.statisticsDuration = value.asSeconds()),
+      set: (value) => share('statisticsDuration', value.asSeconds()),
     }),
     /** How much recent history the Engine page and component statistics show. */
     statisticsSpan: computed({
