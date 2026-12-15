@@ -20,6 +20,7 @@ import {
   type WorkspaceHeaderActions,
   type WorkspaceHeaderState,
 } from '@/workspace'
+import { useWorkspaceShortcuts } from '@/workspace-shortcuts'
 
 const {
   workspaces,
@@ -78,6 +79,7 @@ const emit = defineEmits<{
 const auth = useAuth()
 const dialogs = useDialogs()
 const workspaceStore = useWorkspaces()
+const shortcuts = useWorkspaceShortcuts()
 
 // Dropping an exported workspace file onto the strip adds it to this component, the same as
 // dropping a file onto a browser's tab bar opens it there.
@@ -340,6 +342,17 @@ function menuItems(workspace: Workspace): MenuItem[][] {
 
   const sharing: MenuItem[] = [
     { label: 'Copy Link', icon: icons.share, onSelect: () => emit('share', [workspace.id]) },
+    shortcuts.isPinned(workspace.id)
+      ? {
+          label: 'Unpin From Drawer',
+          icon: icons.unpin,
+          onSelect: () => void shortcuts.unpin(workspace.id),
+        }
+      : {
+          label: 'Pin to Drawer',
+          icon: icons.pin,
+          onSelect: () => void shortcuts.pin(workspace.id),
+        },
     {
       label: 'Duplicate',
       icon: icons.duplicate,

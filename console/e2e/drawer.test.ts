@@ -1,6 +1,26 @@
 import { expect, login, test } from './fixtures'
 
 test.describe('the drawer', () => {
+  test('lists the workspaces shown last and pinned, and every one on request', async ({
+    engine,
+    page,
+  }) => {
+    await login(page, await engine.createUser('shortcuts', { admin: true }))
+    await page.goto('/components/@device')
+    const tab = page.getByRole('tab', { name: /Procedures/ })
+    await expect(tab).toBeVisible()
+    const drawer = page.locator('aside').first()
+    const row = drawer.locator('[data-drawer-workspace]').filter({ hasText: 'Procedures' })
+
+    await expect(row).toContainText('@device')
+    await tab.click({ button: 'right' })
+    await page.getByRole('menuitem', { name: 'Pin to Drawer' }).click()
+    await expect(row.getByLabel('Pinned')).toBeVisible()
+
+    await drawer.getByRole('button', { name: 'All Workspaces' }).click()
+    await expect(page.getByRole('dialog', { name: 'All Workspaces' })).toBeVisible()
+  })
+
   test('offers no workspaces while signed out', async ({ page }) => {
     await page.goto('/')
     await expect(page.locator('header')).toBeVisible()

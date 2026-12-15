@@ -1,9 +1,8 @@
 import { defineStore } from 'pinia'
 
 import { useDialogs } from '@/dialogs'
-import { useNavigation } from '@/navigation'
-import { workspaceQueryKey } from '@/tabs'
 import type { Widget } from '@/workspace/models'
+import { useWorkspaceShortcuts } from '@/workspace-shortcuts'
 
 /** Widgets built outside any workspace, such as on the Engine page, on their way into one.
 
@@ -32,11 +31,9 @@ export const useWidgetDeliveries = defineStore('widget-deliveries', () => {
     }
 
     const dialogs = useDialogs()
-    const navigation = useNavigation()
     dialogs.addToWorkspace(widgets).onOk(async (workspace) => {
       send(workspace.id, widgets)
-      const path = workspace.scope.isEngine ? '/' : `/components/${workspace.scope.toString()}`
-      await navigation.push({ path, query: { [workspaceQueryKey]: [workspace.id] } })
+      await useWorkspaceShortcuts().show(workspace)
     })
   }
 

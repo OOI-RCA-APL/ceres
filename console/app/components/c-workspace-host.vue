@@ -2,12 +2,14 @@
 import { useElementSize } from '@vueuse/core'
 import { useSlots, watch } from 'vue'
 
+import { useAuth } from '@/api/auth'
 import CWorkspace from '@/components/c-workspace.vue'
 import icons from '@/icons'
 import { useNavigation } from '@/navigation'
 import { useScrollMemory } from '@/scroll'
 import { useLastWorkspace, useRequestedWorkspaces, useTabs } from '@/tabs'
 import type { Workspace } from '@/workspace'
+import { useWorkspaceShortcuts } from '@/workspace-shortcuts'
 
 const {
   placement,
@@ -68,6 +70,8 @@ let inspectorSize = $(defineModel<number>('inspectorSize', { default: 380 }))
 const slots = useSlots()
 const navigation = useNavigation()
 const tabs = useTabs()
+const auth = useAuth()
+const shortcuts = useWorkspaceShortcuts()
 
 /** The narrowest the canvas gets beside the inspector. Narrower than this the inspector opens
 as a sheet over the canvas instead, which keeps the canvas mounted and scrolled where it was. */
@@ -229,6 +233,18 @@ watch(
   () => [requestedIds, adoptable] as const,
   () => {
     void adoptRequested()
+  },
+  { immediate: true },
+)
+
+// Each workspace shown joins the drawer's recent ones, so returning to it is one click from any
+// page.
+watch(
+  () => activeWorkspaceId,
+  (id) => {
+    if (id != null && auth.user != null) {
+      void shortcuts.touch(id)
+    }
   },
   { immediate: true },
 )
