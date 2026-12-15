@@ -27,6 +27,17 @@ written, and the release workflow refuses a version that has no entry here.
 - `Node.flush`, and so `Engine.flush`, no longer raises when the database refuses the write. The
   engine holds the records in its write backlog and writes them once the database takes writes
   again.
+- Settings are user variables. The `settings` table becomes `user_variables` (migration 13), whose
+  names are namespaced with `/`, and the console's open tabs move from `workspaces` to
+  `console/workspaces/open`. `ceres.setting` is `ceres.user_variable` (`UserVariable`,
+  `UserVariableManager` and the rest), `Engine.settings` and `Database.settings` are
+  `user_variables`, `EntityType.SETTING` is `EntityType.USER_VARIABLE` (`user-variable`), and the
+  CLI's `ceres settings` group is `ceres user-variables`. The unemitted `SettingAssignedEvent` is
+  gone.
+- `GET /api/settings/{id}/{name}` and `PUT /api/settings` are replaced by
+  `/api/users/{id}/variables` and `/api/users/{id}/variables/{name}`, which only the user and
+  administrators reach. A write names the revision it read and is refused with
+  `user-variable-changed-error` (409) when another write came first.
 
 **Engine**
 
@@ -65,6 +76,9 @@ written, and the release workflow refuses a version that has no entry here.
   last message) and each routine, job and procedure call it ran (runs, failures, durations), and
   stores the counts with its own metrics. `GET /api/components/{address}/metrics` answers them to
   anyone with access to the component. A lost connection's event names its connection.
+- `UserVariableManager.assign` writes a user variable only if it is still at the revision the
+  writer read, every write moving the revision, and `UserVariableManager.revisions` reads
+  variables by name or `/` prefix with their revisions.
 
 **CLI**
 
@@ -78,6 +92,12 @@ written, and the release workflow refuses a version that has no entry here.
 
 **Web Console**
 
+- The drawer lists the workspaces pinned from a tab's menu ("Pin to Drawer") and the five shown
+  last, each with its place, a lock when private and a dot when it holds uncommitted changes, and
+  "All Workspaces" chooses from every one. A click opens the workspace on its own page.
+- Open tabs, pinned and recent workspaces, "Confirm Private Commits" and the statistics
+  "Duration" follow the user to every browser, and two windows changing them at once both keep
+  their change.
 - "Reload Configuration" previews the changes before applying them, then shows what changed and
   what failed. A file changed after the preview is refused and previewed again.
 - A console tab left open across an engine upgrade shows "Ceres Updated" and asks to reload, and
