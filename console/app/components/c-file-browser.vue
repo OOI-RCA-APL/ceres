@@ -1038,20 +1038,12 @@ function onListContext(event: MouseEvent) {
       class="flex shrink-0 flex-wrap items-center gap-x-2 gap-y-1"
       :style="side ? { width: `${listingWidth}px` } : undefined"
     >
-      <c-input
+      <c-file-filter
         v-if="view === 'listing'"
         v-model="filter"
-        aria-label="Filter"
-        class="min-w-32 flex-1"
-        :icon="icons.search"
+        :count="entries.length"
         :loading="listingQuery.isFetching.value"
-        size="sm"
-        :spellcheck="false"
-      >
-        <template #trailing>
-          <c-badge color="neutral" size="sm" variant="outline">{{ entries.length }}</c-badge>
-        </template>
-      </c-input>
+      />
       <template v-else-if="view === 'file' && entry != null">
         <c-text class="text-muted" variant="body3">
           {{ formatByteSize(entry.size) }} &middot; {{ formatFileTime(entry.modified) }}
