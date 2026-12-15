@@ -41,6 +41,8 @@ written, and the release workflow refuses a version that has no entry here.
 
 **Engine**
 
+- A connection's `reconnect-schedule` takes a bare duration or crontab, as documented, where it
+  refused anything but a mapping.
 - `Engine.reload` takes `dry_run` and `fingerprint` and returns a `ReloadPlan` listing each
   change to settings, the database, the server and every component, with any failure.
 - `ceres` and `ceres.concurrency` export `CancelledError`, so a component can catch its own

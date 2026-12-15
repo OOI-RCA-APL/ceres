@@ -2,7 +2,10 @@ from datetime import datetime, timedelta
 
 import pytest
 
-from ceres.connection import Buffer, Chunk, SplitByLine, Splitter
+from ceres import TCPSource
+from ceres.connection import Buffer, Chunk, Connection, SplitByLine, Splitter
+from ceres.data import adapt
+from ceres.schedule import CronSchedule, IntervalSchedule, Schedule
 
 
 def test_buffer_general():
@@ -167,3 +170,17 @@ def test_a_connection_carries_its_own_label_and_description():
     bare = Connection(source=TCPSource(host="localhost", port=4001))
     assert bare.label is None
     assert bare.description is None
+
+
+@pytest.mark.parametrize(
+    "written,expected",
+    [
+        ("5s", IntervalSchedule(interval=timedelta(seconds=5))),
+        ("*/5 * * * *", CronSchedule(crontab="*/5 * * * *")),
+    ],
+)
+def test_a_reconnect_schedule_takes_the_shorthand_forms(written: str, expected: Schedule):
+    connection = adapt(Connection).validate_python(
+        {"source": TCPSource(host="localhost", port=4001), "reconnect_schedule": written}
+    )
+    assert connection.reconnect_schedule == expected

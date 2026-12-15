@@ -89,7 +89,7 @@ source:
 source:
   class: ceres.connection.UNIXSocketSource
   arguments:
-    path: /tmp/my-socket.sock
+    socket: /tmp/my-socket.sock
 ```
 
 ## Splitters

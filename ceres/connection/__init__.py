@@ -54,7 +54,7 @@ from ceres.message import (
     MessageFilter,
     MessageFilterArgs,
 )
-from ceres.schedule import IntervalSchedule, Schedule
+from ceres.schedule import IntervalSchedule, Schedule, ScheduleExpr
 from ceres.tasklet import Tasklet
 from ceres.timing import delta, utc
 
@@ -202,7 +202,7 @@ class Connection(DataObject, Tasklet, slots=True):
     """Maximum time to wait for the source to connect before giving up."""
     receive_timeout: PositiveTimeDelta | None = None
     """Maximum time to wait for incoming data before emitting a timeout event."""
-    reconnect_schedule: Schedule | None = field(
+    reconnect_schedule: ScheduleExpr | None = field(
         default_factory=lambda: IntervalSchedule(
             interval=timedelta(seconds=1),
             multiplier=2,
