@@ -13,6 +13,7 @@ from tempfile import NamedTemporaryFile
 from typing import Annotated, Literal, override
 
 from ceres import (
+    BinaryParticle,
     Bound,
     CancelledError,
     Component,
@@ -25,6 +26,7 @@ from ceres import (
     ParseFailed,
     ParticleData,
     GroupedRegexParticle,
+    SplitByChunk,
     SplitByLine,
     StreamingOutput,
     Unit,
@@ -36,7 +38,7 @@ from ceres import (
     utc,
 )
 from ceres.concurrency import sleep
-from ceres.data import DataObject, Field, Number, PositiveTimeDelta
+from ceres.data import DataObject, Field, Float32, Number, PositiveTimeDelta, UInt8
 from ceres.event import ConnectedEvent, DisconnectedEvent, ParticleEvent
 from ceres.rtsp import rtsp
 
@@ -57,10 +59,20 @@ class NavigationData(ParticleData):
 
 
 class EnvironmentData(ParticleData):
-    temperature: Annotated[Number, Unit("degC")]
+    temperature: Annotated[Number, Unit("°C")]
     salinity: Annotated[Number, Unit("PSU")]
     pressure: Annotated[Number, Unit("dbar")]
     dissolved_oxygen: Annotated[Number, Unit("mL/L")]
+
+
+# Binary fields use packed types such as `Float32` and `UInt8`, read in
+# declaration order, little-endian unless told otherwise.
+
+
+class PowerData(ParticleData):
+    voltage: Annotated[Float32, Unit("V")]
+    current: Annotated[Float32, Unit("A")]
+    charge: Annotated[UInt8, Unit("%")]
 
 
 # `GroupedRegexParticle` connects a regex pattern to a `ParticleData` class.
@@ -93,6 +105,10 @@ class EnvironmentParticle(GroupedRegexParticle[EnvironmentData]):
         rb"(?P<pressure>\d+(?:\.\d+)?),"
         rb"(?P<dissolved_oxygen>\d+(?:\.\d+)?)"
     )
+
+
+class PowerParticle(BinaryParticle[PowerData]):
+    type: Literal["sub/power"] = "sub/power"
 
 
 # `DataObject` subclasses are used for structured configuration that can be set
@@ -161,6 +177,20 @@ class OmnibusDriver(Component):
         receive_timeout=15,
     )
 
+    # A second environment sensor produces the same particle type, so the
+    # console keeps its particles apart from the first's by connection.
+    backup_environment: Bound[Connection] | None = Connection.Field(
+        name="backup-environment",
+        label="Backup Environment",
+        splitter=SplitByLine(),
+        receive_timeout=15,
+    )
+    """The spare environment sensor, whose simulator drops its link now and then."""
+
+    # Binary frames over a UNIX socket, each write one message.
+    power: Bound[Connection] | None = Connection.Field(splitter=SplitByChunk())
+    """The battery monitor."""
+
     # `Mount` is a directory the component writes files into, listed in the
     # console's "Files" page. Its path is set in `ceres.yaml`.
     output: Bound[Mount] = Mount.Field(..., title="Output")
@@ -196,6 +226,22 @@ class OmnibusDriver(Component):
     async def parse_environment(self, message: Message) -> EnvironmentParticle | None:
         try:
             return EnvironmentParticle.from_message(message)
+        except ParseFailed as exception:
+            self.system.log.warning(exception)
+            return None
+
+    # Its own sieve rather than a second connection on the one above, so each
+    # particle records which sensor it came from.
+    @sieve(backup_environment)
+    async def parse_backup_environment(
+        self, message: Message
+    ) -> EnvironmentParticle | None:
+        return await self.parse_environment(message)
+
+    @sieve(power)
+    async def parse_power(self, message: Message) -> PowerParticle | None:
+        try:
+            return PowerParticle.from_message(message)
         except ParseFailed as exception:
             self.system.log.warning(exception)
             return None

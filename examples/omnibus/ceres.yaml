@@ -40,6 +40,18 @@ components:
           arguments:
             host: localhost
             port: 5101
+      backup-environment:
+        source:
+          class: ceres.connection.TCPSource
+          arguments:
+            host: localhost
+            port: 5102
+        reconnect-schedule: 5s
+      power:
+        source:
+          class: ceres.connection.UNIXSocketSource
+          arguments:
+            socket: ./local/power.sock
       output: ./local/data
       depth-limits:
         warning: 400
@@ -74,15 +86,31 @@ components:
     #     filter:
     #       max-age: 3d
 
-  # TCP server simulators that mimic instrument feeds for local development.
-  - name: navigation-simulator
-    class: simulator.NavigationSimulator
-    arguments:
-      port: 5100
-      interval: 1s
+  # Server simulators that mimic instrument feeds for local development,
+  # grouped under one node with no class of its own.
+  - name: simulator
+    components:
+      - name: navigation
+        class: simulator.NavigationSimulator
+        arguments:
+          port: 5100
+          interval: 1s
 
-  - name: environment-simulator
-    class: simulator.EnvironmentSimulator
-    arguments:
-      port: 5101
-      interval: 2s
+      - name: environment
+        class: simulator.EnvironmentSimulator
+        arguments:
+          port: 5101
+          interval: 2s
+
+      - name: backup-environment
+        class: simulator.EnvironmentSimulator
+        arguments:
+          port: 5102
+          interval: 5s
+          drop-after: 3m
+
+      - name: power
+        class: simulator.PowerSimulator
+        arguments:
+          socket: ./local/power.sock
+          interval: 5s

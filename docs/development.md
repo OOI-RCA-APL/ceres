@@ -202,11 +202,12 @@ either flag beating both variables.
 
 ### The Omnibus Testbed
 
-`examples/omnibus` is the project to develop Ceres against. It simulates a submarine with
-two instrument connections and grows to exercise every feature Ceres offers, so a change
-can be seen working in the console without a project of your own. One command migrates
-its SQLite database, loads its seed rows and runs it from this checkout with the dev
-console on port 8080:
+`examples/omnibus` is the project to develop Ceres against. It simulates a submarine whose
+instruments, simulated under `@simulator`, feed it over TCP and a UNIX socket in text and
+binary, and it grows to exercise every feature Ceres offers, so a change can be seen working in
+the console without a project of your own. One command migrates its SQLite database, loads its
+seed rows and runs it from this checkout with the dev console on port 8080, beside the test
+RTSP server below:
 
 ```sh
 make omnibus
@@ -221,8 +222,8 @@ Loading it again resets those rows and leaves everything else alone.
 
 `rust/ceres-rtsp-server` serves a looping test clip over RTSP, so video work needs no real
 live source. The omnibus example's `video` query streams it from
-`rtsp://127.0.0.1:8554/stream`, and its server enables WebRTC. Run the source beside the
-example:
+`rtsp://127.0.0.1:8554/stream`, and its server enables WebRTC. `make omnibus` runs the
+server beside the example. To pick a clip or inject faults, run it by hand instead:
 
 ```sh
 cd examples/omnibus

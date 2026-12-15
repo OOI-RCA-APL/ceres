@@ -1,17 +1,18 @@
-"""TCP server simulators that mimic submarine instrument feeds.
+"""Server simulators that mimic submarine instrument feeds.
 
 These simulators let you run the omnibus example without real hardware. Each
-simulator extends `TCPServer`, which is a `Component` that binds a TCP listener
-and calls `handle()` once per connected client. The driver connects to each
-simulator as a regular TCP client.
+simulator extends `TCPServer` or `UNIXSocketServer`, a `Component` that binds a
+listener and calls `handle()` once per connected client. The driver connects to
+each simulator as a regular client.
 """
 
 import math
 from datetime import timedelta
 from random import gauss, uniform
+from struct import pack
 from typing import override
 
-from ceres import TCPClient, TCPServer
+from ceres import TCPClient, TCPServer, UNIXSocketClient, UNIXSocketServer
 from ceres.concurrency import concurrently, sleep
 from ceres.data import PositiveTimeDelta
 
@@ -111,14 +112,22 @@ class EnvironmentSimulator(TCPServer):
 
     interval: PositiveTimeDelta = timedelta(seconds=2)
 
+    # When set, each client is dropped after about this long, so the driver's
+    # connection shows losing its link and reconnecting.
+    drop_after: PositiveTimeDelta | None = None
+
     @override
     async def handle(self, client: TCPClient) -> None:
         temperature = 7.5
         salinity = 34.0
         dissolved_oxygen = 6.0
         depth = 50.0
+        elapsed = timedelta()
+        drop_after = (
+            None if self.drop_after is None else self.drop_after * uniform(0.5, 1.5)
+        )
 
-        while True:
+        while drop_after is None or elapsed < drop_after:
             # Random walk each value within realistic ocean bounds.
             temperature = max(-2, min(30, temperature + gauss(0, 0.2)))
             salinity = max(30, min(38, salinity + gauss(0, 0.05)))
@@ -131,4 +140,25 @@ class EnvironmentSimulator(TCPServer):
                 f"{pressure:.1f},{dissolved_oxygen:.2f}\n"
             )
             await client.send(line.encode())
+            await sleep(self.interval)
+            elapsed += self.interval
+
+
+class PowerSimulator(UNIXSocketServer):
+    """Simulate the submarine's battery monitor sending binary frames over a UNIX socket.
+
+    Output: little-endian `<voltage_v: f32><current_a: f32><charge_percent: u8>`, one frame per
+    write, which the driver's `SplitByChunk` connection takes as one message each.
+    """
+
+    interval: PositiveTimeDelta = timedelta(seconds=5)
+
+    @override
+    async def handle(self, client: UNIXSocketClient) -> None:
+        charge = 100.0
+        while True:
+            current = max(0.5, gauss(12, 2))
+            charge = 100.0 if charge <= 5 else charge - current / 400
+            voltage = 44 + charge * 0.08 + gauss(0, 0.05)
+            await client.send(pack("<ffB", voltage, current, round(charge)))
             await sleep(self.interval)

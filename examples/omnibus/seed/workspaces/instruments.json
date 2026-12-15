@@ -8,6 +8,80 @@
     "meta": { "order": 0 },
     "layout": [
       {
+        "id": "0193e000-0000-7000-8000-000000000314",
+        "height": 280,
+        "widgets": [
+          {
+            "id": "0193e000-0000-7000-8000-000000000361",
+            "type": "meter",
+            "name": "Battery Charge",
+            "width": 30,
+            "source": {
+              "kind": "particle",
+              "address": "@omnibus",
+              "type": "sub/power",
+              "field": "charge",
+              "connection": { "kind": "named", "name": "power" }
+            },
+            "decimals": 0,
+            "warningBelow": 30,
+            "errorBelow": 15,
+            "staleAfter": "30s"
+          },
+          {
+            "id": "0193e000-0000-7000-8000-000000000362",
+            "type": "chart",
+            "name": "Bus Voltage",
+            "width": 45,
+            "timespan": 3600,
+            "entries": [
+              {
+                "id": "0193e000-0000-7000-8000-000000000363",
+                "source": {
+                  "kind": "particle",
+                  "address": "@omnibus",
+                  "type": "sub/power",
+                  "field": "voltage",
+                  "connection": { "kind": "all" }
+                }
+              }
+            ]
+          },
+          {
+            "id": "0193e000-0000-7000-8000-000000000364",
+            "type": "table",
+            "name": "Water Temperature By Sensor",
+            "width": 45,
+            "statistics": ["average", "minimum", "maximum"],
+            "span": "day",
+            "entries": [
+              {
+                "id": "0193e000-0000-7000-8000-000000000365",
+                "label": "Primary",
+                "source": {
+                  "kind": "particle",
+                  "address": "@omnibus",
+                  "type": "sub/environment",
+                  "field": "temperature",
+                  "connection": { "kind": "named", "name": "environment" }
+                }
+              },
+              {
+                "id": "0193e000-0000-7000-8000-000000000366",
+                "label": "Backup",
+                "source": {
+                  "kind": "particle",
+                  "address": "@omnibus",
+                  "type": "sub/environment",
+                  "field": "temperature",
+                  "connection": { "kind": "named", "name": "backup-environment" }
+                }
+              }
+            ]
+          }
+        ]
+      },
+      {
         "id": "0193e000-0000-7000-8000-000000000311",
         "height": 320,
         "widgets": [
@@ -16,7 +90,7 @@
             "type": "video",
             "name": "Sonar Video",
             "width": 60,
-            "query": "video"
+            "query": "@omnibus::queries::video"
           },
           {
             "id": "0193e000-0000-7000-8000-000000000322",
