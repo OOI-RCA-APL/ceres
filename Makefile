@@ -72,6 +72,13 @@ models-check:
 # builds rather than reinstalling them once per target that wants a bundle.
 console:
 	cd console && npm run build
+# The omnibus example is the development testbed: migrated, seeded with its users, groups and
+# workspaces, then run from this checkout with the hot-reloading console on port 8080.
+omnibus:
+	cd examples/omnibus && export CERES_DEVELOPMENT_SOURCE=$(CURDIR) && \
+		$(CURDIR)/.venv/bin/ceres database migrate --yes && \
+		CERES=$(CURDIR)/.venv/bin/ceres $(CURDIR)/.venv/bin/python seed.py && \
+		$(CURDIR)/.venv/bin/ceres run all --watch
 release:
 	uv run ./scripts/release.py
 release-check:

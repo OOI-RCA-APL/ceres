@@ -1,0 +1,161 @@
+{
+  "id": "0193e000-0000-7000-8000-000000000401",
+  "name": "Engine",
+  "scope": "~",
+  "owner_id": null,
+  "show_when_logged_out": false,
+  "data": {
+    "meta": { "order": 1 },
+    "layout": [
+      {
+        "id": "0193e000-0000-7000-8000-000000000411",
+        "height": 130,
+        "widgets": [
+          {
+            "id": "0193e000-0000-7000-8000-000000000421",
+            "type": "meter",
+            "name": "Database Size",
+            "width": 40,
+            "source": { "kind": "engine", "metric": "database-size" }
+          },
+          {
+            "id": "0193e000-0000-7000-8000-000000000422",
+            "type": "meter",
+            "name": "Engine Memory",
+            "width": 40,
+            "source": { "kind": "engine", "metric": "process-memory" }
+          },
+          {
+            "id": "0193e000-0000-7000-8000-000000000423",
+            "type": "meter",
+            "name": "Average Message Size",
+            "width": 40,
+            "source": {
+              "kind": "records",
+              "family": "messages",
+              "measure": "average-size",
+              "filter": {},
+              "query": []
+            },
+            "over": "1h",
+            "decimals": 0
+          }
+        ]
+      },
+      {
+        "id": "0193e000-0000-7000-8000-000000000412",
+        "height": 300,
+        "widgets": [
+          {
+            "id": "0193e000-0000-7000-8000-000000000431",
+            "type": "chart",
+            "name": "CPU",
+            "width": 60,
+            "timespan": 3600,
+            "entries": [
+              {
+                "id": "0193e000-0000-7000-8000-000000000432",
+                "source": { "kind": "engine", "metric": "process-cpu" }
+              },
+              {
+                "id": "0193e000-0000-7000-8000-000000000433",
+                "source": { "kind": "engine", "metric": "system-cpu" }
+              }
+            ],
+            "axis": { "fromZero": true, "decimals": 0 }
+          },
+          {
+            "id": "0193e000-0000-7000-8000-000000000434",
+            "type": "chart",
+            "name": "Stored Per Hour",
+            "width": 60,
+            "timespan": 86400,
+            "entries": [
+              {
+                "id": "0193e000-0000-7000-8000-000000000435",
+                "source": {
+                  "kind": "records",
+                  "family": "messages",
+                  "measure": "count",
+                  "filter": {},
+                  "query": []
+                }
+              },
+              {
+                "id": "0193e000-0000-7000-8000-000000000436",
+                "source": {
+                  "kind": "records",
+                  "family": "messages",
+                  "measure": "bytes",
+                  "filter": {},
+                  "query": []
+                }
+              }
+            ],
+            "seriesTypes": {
+              "0193e000-0000-7000-8000-000000000435": "bar",
+              "0193e000-0000-7000-8000-000000000436": "line"
+            }
+          }
+        ]
+      },
+      {
+        "id": "0193e000-0000-7000-8000-000000000413",
+        "height": 260,
+        "widgets": [
+          {
+            "id": "0193e000-0000-7000-8000-000000000441",
+            "type": "table",
+            "name": "Records Stored",
+            "width": 120,
+            "statistics": ["total"],
+            "span": "week",
+            "decimals": 0,
+            "entries": [
+              {
+                "id": "0193e000-0000-7000-8000-000000000442",
+                "source": {
+                  "kind": "records",
+                  "family": "particles",
+                  "measure": "count",
+                  "filter": {},
+                  "query": []
+                }
+              },
+              {
+                "id": "0193e000-0000-7000-8000-000000000443",
+                "source": {
+                  "kind": "records",
+                  "family": "alerts",
+                  "measure": "count",
+                  "filter": {},
+                  "query": []
+                }
+              },
+              {
+                "id": "0193e000-0000-7000-8000-000000000444",
+                "source": {
+                  "kind": "records",
+                  "family": "logs",
+                  "measure": "count",
+                  "filter": {},
+                  "query": []
+                }
+              },
+              {
+                "id": "0193e000-0000-7000-8000-000000000445",
+                "source": {
+                  "kind": "records",
+                  "family": "messages",
+                  "measure": "bytes",
+                  "filter": {},
+                  "query": []
+                }
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

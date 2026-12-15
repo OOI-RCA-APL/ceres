@@ -12,7 +12,7 @@ from random import gauss, uniform
 from typing import override
 
 from ceres import TCPClient, TCPServer
-from ceres.concurrency import sleep, spawn
+from ceres.concurrency import concurrently, sleep
 from ceres.data import PositiveTimeDelta
 
 
@@ -42,8 +42,8 @@ class NavigationSimulator(TCPServer):
         target: tuple[float, float] | None = None
         receive_buffer = b""
 
-        # Spawn a concurrent task to read commands from the driver while the
-        # main loop continues sending telemetry.
+        # Commands from the driver arrive while telemetry keeps going out, so the two
+        # loops run concurrently and a lost client ends both.
         async def receive_commands() -> None:
             nonlocal target, receive_buffer
             while True:
@@ -59,46 +59,48 @@ class NavigationSimulator(TCPServer):
                         if len(parts) == 3:
                             target = (float(parts[1]), float(parts[2]))
 
-        await spawn(receive_commands)
-
-        while True:
-            if target is not None:
-                # Steer toward the target waypoint, turning at most 5 degrees
-                # per tick with a small random wobble for realism.
-                target_heading = (
-                    math.degrees(
-                        math.atan2(target[1] - longitude, target[0] - latitude)
+        async def send_telemetry() -> None:
+            nonlocal latitude, longitude, depth, heading, speed, target
+            while True:
+                if target is not None:
+                    # Steer toward the target waypoint, turning at most 5 degrees
+                    # per tick with a small random wobble for realism.
+                    target_heading = (
+                        math.degrees(
+                            math.atan2(target[1] - longitude, target[0] - latitude)
+                        )
+                        % 360
                     )
-                    % 360
+                    delta = (target_heading - heading + 540) % 360 - 180
+                    heading = (heading + max(-5, min(5, delta)) + gauss(0, 0.5)) % 360
+                    speed = max(1, min(8, speed + gauss(0, 0.1)))
+
+                    # Clear the waypoint once we arrive.
+                    distance_to_target = math.sqrt(
+                        (target[0] - latitude) ** 2 + (target[1] - longitude) ** 2
+                    )
+                    if distance_to_target < 0.0001:
+                        target = None
+                else:
+                    # Drift randomly when no waypoint is set.
+                    heading = (heading + gauss(0, 2)) % 360
+                    speed = max(0, min(8, speed + gauss(0, 0.1)))
+
+                depth = max(5, min(500, depth + gauss(0, 1)))
+
+                # Convert speed in knots to a lat/lon displacement per tick.
+                distance = speed * self.interval.total_seconds() / 3600 / 60
+                latitude += distance * math.cos(math.radians(heading))
+                longitude += distance * math.sin(math.radians(heading))
+
+                line = (
+                    f"NAV {latitude:.6f} {longitude:.6f} "
+                    f"{depth:.1f} {heading:.1f} {speed:.2f}\n"
                 )
-                delta = (target_heading - heading + 540) % 360 - 180
-                heading = (heading + max(-5, min(5, delta)) + gauss(0, 0.5)) % 360
-                speed = max(1, min(8, speed + gauss(0, 0.1)))
+                await client.send(line.encode())
+                await sleep(self.interval)
 
-                # Clear the waypoint once we arrive.
-                distance_to_target = math.sqrt(
-                    (target[0] - latitude) ** 2 + (target[1] - longitude) ** 2
-                )
-                if distance_to_target < 0.0001:
-                    target = None
-            else:
-                # Drift randomly when no waypoint is set.
-                heading = (heading + gauss(0, 2)) % 360
-                speed = max(0, min(8, speed + gauss(0, 0.1)))
-
-            depth = max(5, min(500, depth + gauss(0, 1)))
-
-            # Convert speed in knots to a lat/lon displacement per tick.
-            distance = speed * self.interval.total_seconds() / 3600 / 60
-            latitude += distance * math.cos(math.radians(heading))
-            longitude += distance * math.sin(math.radians(heading))
-
-            line = (
-                f"NAV {latitude:.6f} {longitude:.6f} "
-                f"{depth:.1f} {heading:.1f} {speed:.2f}\n"
-            )
-            await client.send(line.encode())
-            await sleep(self.interval)
+        await concurrently(receive_commands(), send_telemetry())
 
 
 class EnvironmentSimulator(TCPServer):

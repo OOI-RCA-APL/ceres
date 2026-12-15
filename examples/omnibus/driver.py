@@ -130,9 +130,9 @@ class OmnibusDriver(Component):
         receive_timeout=15,
     )
 
-    # `Mount` is a directory the component writes files into. The path is set in
-    # `ceres.yaml`.
-    output: Mount
+    # `Mount` is a directory the component writes files into, listed in the
+    # console's "Files" page. Its path is set in `ceres.yaml`.
+    output: Bound[Mount] = Mount.Field(..., title="Output")
 
     # Typed configuration objects populated from `ceres.yaml` arguments.
     depth_limits: DepthLimits

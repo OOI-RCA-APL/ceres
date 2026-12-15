@@ -200,6 +200,23 @@ and rebuilding the extension first when its Rust crates change.
 `CERES_NO_DEVELOPMENT_SOURCE` environment variable turns it off for a whole session,
 either flag beating both variables.
 
+### The Omnibus Testbed
+
+`examples/omnibus` is the project to develop Ceres against. It simulates a submarine with
+two instrument connections and grows to exercise every feature Ceres offers, so a change
+can be seen working in the console without a project of your own. One command migrates
+its SQLite database, loads its seed rows and runs it from this checkout with the dev
+console on port 8080:
+
+```sh
+make omnibus
+```
+
+The seed, in `examples/omnibus/seed`, holds users with their passwords equal to their
+names (`admin`, an `operator` in the "Pilots" group, a `viewer` in the "Observers" group
+and a disabled `retired`), the groups' permissions, and workspaces using every widget kind.
+Loading it again resets those rows and leaves everything else alone.
+
 ### A Video Source for Local Work
 
 `rust/ceres-rtsp-server` serves a looping test clip over RTSP, so video work needs no real

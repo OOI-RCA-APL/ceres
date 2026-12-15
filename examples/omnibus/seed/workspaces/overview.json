@@ -1,0 +1,342 @@
+{
+  "id": "0193e000-0000-7000-8000-000000000201",
+  "name": "Overview",
+  "scope": "~",
+  "owner_id": null,
+  "show_when_logged_out": true,
+  "data": {
+    "meta": { "order": 0 },
+    "layout": [
+      {
+        "id": "0193e000-0000-7000-8000-000000000211",
+        "height": "auto",
+        "widgets": [
+          {
+            "id": "0193e000-0000-7000-8000-000000000221",
+            "type": "section",
+            "name": "Controls",
+            "width": 120,
+            "pages": [
+              {
+                "id": "0193e000-0000-7000-8000-000000000222",
+                "name": "",
+                "arrange": "flex",
+                "layout": [
+                  {
+                    "id": "0193e000-0000-7000-8000-000000000223",
+                    "height": "auto",
+                    "widgets": [
+                      {
+                        "id": "0193e000-0000-7000-8000-000000000224",
+                        "type": "button",
+                        "name": "Dive To Waypoint",
+                        "width": 30,
+                        "address": "@omnibus",
+                        "action": "navigate_to",
+                        "arguments": { "latitude": 47.6062, "longitude": -122.3321 },
+                        "color": "primary",
+                        "locked": true,
+                        "confirm": true,
+                        "tooltip": "Steer to the harbor waypoint."
+                      },
+                      {
+                        "id": "0193e000-0000-7000-8000-000000000225",
+                        "type": "button",
+                        "name": "Navigate To",
+                        "width": 30,
+                        "address": "@omnibus",
+                        "action": "navigate_to",
+                        "color": "primary",
+                        "styling": "outlined",
+                        "locked": false
+                      },
+                      {
+                        "id": "0193e000-0000-7000-8000-000000000226",
+                        "type": "button",
+                        "name": "Stop",
+                        "width": 30,
+                        "address": "@omnibus",
+                        "action": "stop_navigation",
+                        "color": "negative",
+                        "locked": true,
+                        "confirm": false
+                      },
+                      {
+                        "id": "0193e000-0000-7000-8000-000000000227",
+                        "type": "button",
+                        "name": "Clear Alerts Older Than A Day",
+                        "width": 30,
+                        "address": "@omnibus",
+                        "action": "clear_alerts",
+                        "arguments": { "before_seconds": 86400 },
+                        "color": "warning",
+                        "styling": "outlined",
+                        "locked": true
+                      }
+                    ]
+                  }
+                ]
+              }
+            ],
+            "expand": "none"
+          }
+        ]
+      },
+      {
+        "id": "0193e000-0000-7000-8000-000000000212",
+        "height": 130,
+        "widgets": [
+          {
+            "id": "0193e000-0000-7000-8000-000000000231",
+            "type": "meter",
+            "name": "Depth",
+            "width": 30,
+            "source": {
+              "kind": "particle",
+              "address": "@omnibus",
+              "type": "sub/navigation",
+              "field": "depth",
+              "connection": { "kind": "named", "name": "navigation" }
+            },
+            "unit": "m",
+            "decimals": 1,
+            "warningAbove": 400,
+            "errorAbove": 450,
+            "staleAfter": "10s"
+          },
+          {
+            "id": "0193e000-0000-7000-8000-000000000232",
+            "type": "meter",
+            "name": "Water Temperature",
+            "width": 30,
+            "source": {
+              "kind": "particle",
+              "address": "@omnibus",
+              "type": "sub/environment",
+              "field": "temperature",
+              "connection": { "kind": "named", "name": "environment" }
+            },
+            "unit": "°C",
+            "decimals": 2,
+            "warningBelow": 2,
+            "errorBelow": 0,
+            "warningAbove": 22,
+            "errorAbove": 25,
+            "staleAfter": "10s"
+          },
+          {
+            "id": "0193e000-0000-7000-8000-000000000233",
+            "type": "meter",
+            "name": "Navigation Lines In The Last Hour",
+            "width": 30,
+            "source": {
+              "kind": "records",
+              "family": "messages",
+              "measure": "count",
+              "filter": { "address": "@omnibus", "connection": "navigation", "prefix": "NAV" },
+              "query": []
+            },
+            "over": "1h",
+            "decimals": 0
+          },
+          {
+            "id": "0193e000-0000-7000-8000-000000000234",
+            "type": "meter",
+            "name": "Engine CPU",
+            "width": 30,
+            "source": { "kind": "engine", "metric": "process-cpu" },
+            "decimals": 1,
+            "warningAbove": 50,
+            "errorAbove": 90
+          }
+        ]
+      },
+      {
+        "id": "0193e000-0000-7000-8000-000000000213",
+        "height": 320,
+        "widgets": [
+          {
+            "id": "0193e000-0000-7000-8000-000000000241",
+            "type": "chart",
+            "name": "Depth",
+            "width": 66,
+            "timespan": 3600,
+            "entries": [
+              {
+                "id": "0193e000-0000-7000-8000-000000000242",
+                "source": {
+                  "kind": "particle",
+                  "address": "@omnibus",
+                  "type": "sub/navigation",
+                  "field": "depth",
+                  "connection": { "kind": "all" }
+                },
+                "color": "#3b82f6"
+              }
+            ],
+            "axis": { "flipY": true, "unit": "m", "decimals": 0 }
+          },
+          {
+            "id": "0193e000-0000-7000-8000-000000000244",
+            "type": "table",
+            "name": "Instruments Today",
+            "width": 54,
+            "statistics": ["average", "minimum", "maximum"],
+            "span": "day",
+            "decimals": 2,
+            "entries": [
+              {
+                "id": "0193e000-0000-7000-8000-000000000245",
+                "source": {
+                  "kind": "particle",
+                  "address": "@omnibus",
+                  "type": "sub/navigation",
+                  "field": "speed",
+                  "connection": { "kind": "all" }
+                }
+              },
+              {
+                "id": "0193e000-0000-7000-8000-000000000246",
+                "source": {
+                  "kind": "particle",
+                  "address": "@omnibus",
+                  "type": "sub/navigation",
+                  "field": "heading",
+                  "connection": { "kind": "all" }
+                }
+              },
+              {
+                "id": "0193e000-0000-7000-8000-000000000247",
+                "source": {
+                  "kind": "particle",
+                  "address": "@omnibus",
+                  "type": "sub/environment",
+                  "field": "salinity",
+                  "connection": { "kind": "all" }
+                }
+              },
+              {
+                "id": "0193e000-0000-7000-8000-000000000248",
+                "source": {
+                  "kind": "particle",
+                  "address": "@omnibus",
+                  "type": "sub/environment",
+                  "field": "dissolved_oxygen",
+                  "connection": { "kind": "all" }
+                }
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "0193e000-0000-7000-8000-000000000214",
+        "height": 380,
+        "widgets": [
+          {
+            "id": "0193e000-0000-7000-8000-000000000251",
+            "type": "tabs",
+            "name": "Records",
+            "width": 120,
+            "tabs": [
+              {
+                "id": "0193e000-0000-7000-8000-000000000252",
+                "name": "Messages",
+                "arrange": "rows",
+                "layout": [
+                  {
+                    "id": "0193e000-0000-7000-8000-000000000253",
+                    "height": 300,
+                    "widgets": [
+                      {
+                        "id": "0193e000-0000-7000-8000-000000000254",
+                        "type": "messages",
+                        "name": "Messages",
+                        "width": 120,
+                        "filter": {},
+                        "query": [
+                          {
+                            "id": "0193e000-0000-7000-8000-0000000002e1",
+                            "kind": "address",
+                            "value": "@omnibus"
+                          }
+                        ],
+                        "commandAddress": "@omnibus",
+                        "commandConnection": "navigation"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "id": "0193e000-0000-7000-8000-000000000255",
+                "name": "Particles",
+                "arrange": "rows",
+                "layout": [
+                  {
+                    "id": "0193e000-0000-7000-8000-000000000256",
+                    "height": 300,
+                    "widgets": [
+                      {
+                        "id": "0193e000-0000-7000-8000-000000000257",
+                        "type": "particles",
+                        "name": "Particles",
+                        "width": 120,
+                        "filter": {},
+                        "query": [
+                          {
+                            "id": "0193e000-0000-7000-8000-0000000002e2",
+                            "kind": "address",
+                            "value": "@omnibus"
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "id": "0193e000-0000-7000-8000-000000000258",
+                "name": "Alerts",
+                "arrange": "rows",
+                "layout": [
+                  {
+                    "id": "0193e000-0000-7000-8000-000000000259",
+                    "height": 300,
+                    "widgets": [
+                      {
+                        "id": "0193e000-0000-7000-8000-00000000025a",
+                        "type": "alerts",
+                        "name": "Alerts",
+                        "width": 120
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "id": "0193e000-0000-7000-8000-00000000025b",
+                "name": "Logs",
+                "arrange": "rows",
+                "layout": [
+                  {
+                    "id": "0193e000-0000-7000-8000-00000000025c",
+                    "height": 300,
+                    "widgets": [
+                      {
+                        "id": "0193e000-0000-7000-8000-00000000025d",
+                        "type": "logs",
+                        "name": "Logs",
+                        "width": 120
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}
