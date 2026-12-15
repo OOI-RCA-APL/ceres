@@ -86,9 +86,10 @@ written, and the release workflow refuses a version that has no entry here.
 - `ceres reload` prints each change it made as a table and its failures, and `--dry-run` lists
   the changes a reload would make without making them.
 - `ceres engine` shows the engine's Ceres and Python versions, resources, disks, database and write
-  backlog, and
-  `ceres engine metrics` their history, both with `-f json`.
+  backlog, and `ceres engine metrics` their history, both with `-f json`.
 - Each record table's `count` takes `--every hour|day|month` to count per calendar bucket.
+- `load --on-conflict update` keeps a row that collides on a table whose columns are all key,
+  such as group memberships, where it failed with `incomplete input`.
 
 **Web Console**
 

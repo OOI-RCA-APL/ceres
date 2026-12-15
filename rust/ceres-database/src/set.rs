@@ -21,7 +21,7 @@ use crate::credentials::normalize_email;
 use crate::dynamic::Table;
 use crate::filter::SqlDialect;
 use crate::records::Schema;
-use crate::store::Parameter;
+use crate::store::{Parameter, upsert_conflict};
 
 /// One `SET` clause, a column and the value to store in it.
 pub(crate) struct SetClause {
@@ -144,17 +144,10 @@ pub fn insert_compiled(
         .map_err(|error| format!("The insert could not be built. {error}"))?;
 
     if upsert {
-        let mut clause = sea_query::OnConflict::columns(
-            schema.key.iter().map(|&key| sea_query::Alias::new(key)),
-        );
-        clause.update_columns(
-            set_clauses
-                .iter()
-                .map(|clause| clause.column)
-                .filter(|column| !schema.key.contains(column))
-                .map(sea_query::Alias::new),
-        );
-        statement.on_conflict(clause);
+        statement.on_conflict(upsert_conflict(
+            schema.key,
+            set_clauses.iter().map(|clause| clause.column),
+        ));
     }
 
     let (sql, values) = match dialect {

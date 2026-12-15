@@ -1588,16 +1588,31 @@ fn on_conflict(
             statement.on_conflict(OnConflict::columns(target()).do_nothing().to_owned());
         }
         Conflict::Update => {
-            let mut clause = OnConflict::columns(target());
-            clause.update_columns(
-                columns
-                    .iter()
-                    .filter(|column| !key.contains(column))
-                    .map(|&column| Alias::new(column)),
-            );
-            statement.on_conflict(clause);
+            statement.on_conflict(upsert_conflict(key, columns.iter().copied()));
         }
     }
+}
+
+/// The conflict clause of an upsert over `key`, setting every other column from the new row.
+/// A row of key columns alone has nothing left to set and already equals the stored row, so its
+/// collision keeps that row. An empty `DO UPDATE SET` is a syntax error.
+pub(crate) fn upsert_conflict(
+    key: &[&'static str],
+    columns: impl IntoIterator<Item = &'static str>,
+) -> OnConflict {
+    let mut clause = OnConflict::columns(key.iter().map(|&column| Alias::new(column)));
+    let updated: Vec<_> = columns
+        .into_iter()
+        .filter(|column| !key.contains(column))
+        .map(Alias::new)
+        .collect();
+    if updated.is_empty() {
+        clause.do_nothing();
+    } else {
+        clause.update_columns(updated);
+    }
+
+    clause
 }
 
 pub use crate::backend::CHUNK;
@@ -1929,6 +1944,45 @@ mod tests {
 
         load(&store, SECOND, Conflict::Update).await.unwrap();
         assert_eq!(contents(&store).await, vec!["after"]);
+    }
+
+    #[tokio::test]
+    async fn an_update_load_keeps_a_row_made_of_its_key() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("entities.sqlite");
+        let store = RecordStore::sqlite_writable(
+            path.to_str().unwrap(),
+            Vec::new(),
+            Vec::new(),
+            Vec::new(),
+        )
+        .unwrap();
+        migrate(&store, all(), &mut SilentReporter).await.unwrap();
+        async fn load(store: &RecordStore, table: EntityTable, text: &str) {
+            let batches =
+                crate::load::entity_batches(table, text.as_bytes(), LoadFormat::Json, None)
+                    .expect("the reader opens");
+            store
+                .load_entities(batches, Conflict::Update)
+                .await
+                .expect("the load lands");
+        }
+
+        let user = "0198c0de-0000-7000-8000-000000000001";
+        let group = "0198c0de-0000-7000-8000-000000000002";
+        store
+            .execute_script(&format!(
+                "INSERT INTO users (id, username, email, password) \
+                 VALUES ('{user}', 'a', 'a@example.com', ''); \
+                 INSERT INTO groups (id, name) VALUES ('{group}', 'b');"
+            ))
+            .await
+            .unwrap();
+
+        // Every group membership column is in its key, so a second load has nothing to set.
+        let membership = format!("{{\"user_id\": \"{user}\", \"group_id\": \"{group}\"}}\n");
+        load(&store, EntityTable::GroupMemberships, &membership).await;
+        load(&store, EntityTable::GroupMemberships, &membership).await;
     }
 
     #[tokio::test]
