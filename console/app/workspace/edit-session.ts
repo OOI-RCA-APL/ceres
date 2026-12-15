@@ -31,7 +31,6 @@ import { copyText, deepClone, downloadFile, isStructurallyEqual, selectFile } fr
 import { DraftSync } from '@/workspace/draft'
 import {
   collectLayouts,
-  filledWidths,
   flexPlacement,
   layoutsWithin,
   planIsCurrent,
@@ -1075,26 +1074,6 @@ function createWorkspaceContext(workspaceId: MaybeRef<string>) {
     for (const layout of layoutRefs()) {
       if (layout.rows.some((row) => row.widgets.length === 0)) {
         layout.set(layout.rows.filter((row) => row.widgets.length > 0))
-      }
-    }
-  })
-
-  // A stored width can be broken, negative or with a total drifted off the row's span. Broken
-  // rows are spread back over the full span so they never draw wider than the workspace.
-  watchEffect(() => {
-    for (const layout of layoutRefs()) {
-      for (const row of layout.rows) {
-        const widths = row.widgets.map((widget) => widget.width)
-        const total = widths.reduce((sum, current) => sum + current, 0)
-        if (
-          widths.length > 0 &&
-          (total !== widgetWidthSubdivisions || widths.some((width) => width <= 0))
-        ) {
-          const fixed = filledWidths(widths)
-          for (const [index, widget] of row.widgets.entries()) {
-            widget.width = fixed[index] ?? widget.width
-          }
-        }
       }
     }
   })

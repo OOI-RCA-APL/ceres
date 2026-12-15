@@ -2,6 +2,7 @@ import { v7 } from 'uuid'
 
 import {
   emptyPage,
+  filledWidths,
   type LayoutArrange,
   pagesOf,
   type PagesWidgetType,
@@ -151,28 +152,6 @@ export function resolveWidgetWidths(
 
 /** How grouping deals the taken widgets across the pages of the new widget. */
 export type GroupSplit = 'widget' | 'row' | 'none'
-
-/** Scale `widths` to fill a row, keeping their proportions.
-
-A width at or below zero poisons the proportions so a row holding one is dealt out evenly
-instead.
-*/
-export function filledWidths(widths: number[]): number[] {
-  if (widths.length === 0) {
-    return []
-  }
-
-  const usable = widths.every((width) => width > 0)
-  const basis = usable ? widths : widths.map(() => 1)
-  const basisTotal = usable ? widths.reduce((sum, current) => sum + current, 0) : widths.length
-  const scaled = basis.map((width) => Math.round((width * widgetWidthSubdivisions) / basisTotal))
-
-  // Rounding drift lands on the last width so the row still adds up exactly.
-  const drift = widgetWidthSubdivisions - scaled.reduce((sum, current) => sum + current, 0)
-  scaled[scaled.length - 1] = (scaled[scaled.length - 1] ?? 0) + drift
-
-  return scaled
-}
 
 /** Group the widgets named by `ids` under a fresh widget of `type`, standing where the first
 stood.

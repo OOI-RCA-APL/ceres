@@ -1,6 +1,5 @@
 <script lang="ts" setup>
 import { useResizeObserver } from '@vueuse/core'
-import { onMounted } from 'vue'
 
 import icons from '@/icons'
 import { roundTo } from '@/utilities'
@@ -382,12 +381,6 @@ function composeAtEnd() {
 
 /** The widgets of a flex layout, which holds them all in its one row. */
 const flexRow = $computed(() => rows[0] ?? null)
-
-onMounted(() => {
-  for (const row of layout) {
-    resolveWidgetWidths(row.widgets)
-  }
-})
 
 // The box the drop marker is placed against, and what the drag measures this layout by.
 defineExpose({ element: $$(element) })

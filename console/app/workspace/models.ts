@@ -52,7 +52,6 @@ export const MessagesWidgetModel = BaseWidgetModel.extend({
     .string()
     .array()
     .catch(() => []),
-  commandHistoryIndex: z.number().nullish().catch(undefined),
 })
 
 export type ParticlesWidget = z.infer<typeof ParticlesWidgetModel>
@@ -657,6 +656,28 @@ export const WidgetModel = z.preprocess(
 
 export const widgetWidthSubdivisions = 120
 
+/** Scale `widths` to fill a row, keeping their proportions.
+
+A width at or below zero poisons the proportions so a row holding one is dealt out evenly
+instead.
+*/
+export function filledWidths(widths: number[]): number[] {
+  if (widths.length === 0) {
+    return []
+  }
+
+  const usable = widths.every((width) => width > 0)
+  const basis = usable ? widths : widths.map(() => 1)
+  const basisTotal = usable ? widths.reduce((sum, current) => sum + current, 0) : widths.length
+  const scaled = basis.map((width) => Math.round((width * widgetWidthSubdivisions) / basisTotal))
+
+  // Rounding drift lands on the last width so the row still adds up exactly.
+  const drift = widgetWidthSubdivisions - scaled.reduce((sum, current) => sum + current, 0)
+  scaled[scaled.length - 1] = (scaled[scaled.length - 1] ?? 0) + drift
+
+  return scaled
+}
+
 /** Written out rather than inferred for the same reason as `WidgetPage`, the types are
 mutually recursive. */
 /** A row's height in pixels, or `'auto'` for the height of what it holds. An older console reads
@@ -743,7 +764,7 @@ export function foldedPage(pages: WidgetPage[]): WidgetPage {
 function upgradedWidget(widget: Widget): Widget {
   const pages = pagesOf(widget).map((page) => ({
     ...page,
-    layout: upgradedRows(page.layout),
+    layout: upgradedRows(page.layout, page.arrange),
   }))
 
   // A widget that holds pages always holds at least one since one with no pages has no layout to
@@ -756,8 +777,37 @@ export function emptyPage(arrange: LayoutArrange = 'rows'): WidgetPage {
   return { id: v7(), name: '', arrange, layout: [] }
 }
 
-function upgradedRows(rows: WidgetRow[]): WidgetRow[] {
-  return rows.map((row) => ({ ...row, widgets: row.widgets.map(upgradedWidget) }))
+/** `rows` with every widget upgraded, empty rows dropped and, in a rows layout, each row's widths
+filling `widgetWidthSubdivisions`. A stored width can be broken, negative or drifted off the span,
+and it is mended here while parsing because a fix made once the workspace shows would be saved as a
+draft. A flex layout's widgets size themselves, so their widths stay as stored. */
+function upgradedRows(rows: WidgetRow[], arrange: LayoutArrange = 'rows'): WidgetRow[] {
+  return rows.flatMap((row) => {
+    const widgets = row.widgets.map(upgradedWidget)
+    if (widgets.length === 0) {
+      return []
+    }
+
+    const widths = widgets.map((widget) => widget.width)
+    const total = widths.reduce((sum, current) => sum + current, 0)
+    if (
+      arrange === 'flex' ||
+      (total === widgetWidthSubdivisions && widths.every((width) => width > 0))
+    ) {
+      return [{ ...row, widgets }]
+    }
+
+    const filled = filledWidths(widths)
+    return [
+      {
+        ...row,
+        widgets: widgets.map((widget, index) => ({
+          ...widget,
+          width: filled[index] ?? widget.width,
+        })),
+      },
+    ]
+  })
 }
 
 /** Widgets on the system clipboard, keeping their row structure.
@@ -768,7 +818,7 @@ export type WidgetClipboard = z.infer<typeof WidgetClipboardModel>
 export const WidgetClipboardModel = z.object({
   ceres: z.literal('widgets'),
   // Upgraded on the way in because a copy can carry a legacy widget shape.
-  rows: safeArrayOf(WidgetRowModel).transform(upgradedRows),
+  rows: safeArrayOf(WidgetRowModel).transform((rows) => upgradedRows(rows)),
 })
 
 export type WorkspaceMeta = z.infer<typeof WorkspaceMetaModel>
@@ -790,7 +840,7 @@ export const WorkspaceDataModel = z.object({
   layout: (WidgetRowModel as z.ZodType<WidgetRow>)
     .array()
     .catch(() => [])
-    .transform(upgradedRows),
+    .transform((rows) => upgradedRows(rows)),
   meta: WorkspaceMetaModel.catch(() => ({ order: undefined })),
 })
 

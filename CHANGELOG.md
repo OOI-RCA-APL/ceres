@@ -95,6 +95,10 @@ written, and the release workflow refuses a version that has no entry here.
 
 **Web Console**
 
+- Opening a workspace stores no draft of it. A row whose stored widths miss the full span is
+  mended while the workspace loads, a flex layout keeps its widgets' widths, a procedures widget
+  shows its first procedure until one is chosen, and the messages widget's command history
+  cursor is no longer saved with the workspace.
 - The drawer lists the workspaces pinned from a tab's menu ("Pin to Drawer") and the five shown
   last, each with its place, a lock when private and a dot when it holds uncommitted changes, and
   "All Workspaces" chooses from every one. A click opens the workspace on its own page.

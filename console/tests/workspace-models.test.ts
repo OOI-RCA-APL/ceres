@@ -180,7 +180,7 @@ describe('a stored controls widget', () => {
     const [section] = loaded(stored) as SectionWidget[]
     const page = section?.pages[0]
 
-    expect(section).toMatchObject({ id: 'c1', type: 'section', name: 'Rig', width: 60 })
+    expect(section).toMatchObject({ id: 'c1', type: 'section', name: 'Rig' })
     expect(section?.frameless).toBe(true)
     expect(page?.arrange).toBe('flex')
     expect(page?.layout).toHaveLength(1)
@@ -270,16 +270,65 @@ describe('a stored value widget', () => {
 })
 
 describe('a stored row', () => {
+  const widgets = [{ id: 'w1', type: 'logs' }]
+
   it('keeps a height sized to its contents', () => {
-    const data = WorkspaceDataModel.parse({ layout: [{ id: 'r1', height: 'auto', widgets: [] }] })
+    const data = WorkspaceDataModel.parse({ layout: [{ id: 'r1', height: 'auto', widgets }] })
 
     expect(data.layout[0]?.height).toBe('auto')
   })
 
   it('falls back to a fixed height it cannot read', () => {
-    const data = WorkspaceDataModel.parse({ layout: [{ id: 'r1', height: 'tall', widgets: [] }] })
+    const data = WorkspaceDataModel.parse({ layout: [{ id: 'r1', height: 'tall', widgets }] })
 
     expect(data.layout[0]?.height).toBe(250)
+  })
+
+  it('is dropped when it holds nothing', () => {
+    const data = WorkspaceDataModel.parse({ layout: [{ id: 'r1', widgets: [] }] })
+
+    expect(data.layout).toEqual([])
+  })
+
+  it('spreads its widths over the full row', () => {
+    const data = WorkspaceDataModel.parse({
+      layout: [
+        {
+          id: 'r1',
+          widgets: [
+            { id: 'w1', type: 'logs', width: 90 },
+            { id: 'w2', type: 'logs', width: 90 },
+          ],
+        },
+      ],
+    })
+
+    expect(data.layout[0]?.widgets.map((widget) => widget.width)).toEqual([60, 60])
+  })
+
+  it('leaves the widths of a flex page as stored', () => {
+    const [section] = loaded({
+      id: 's1',
+      type: 'section',
+      pages: [
+        {
+          id: 'p1',
+          arrange: 'flex',
+          layout: [
+            {
+              id: 'r2',
+              widgets: [
+                { id: 'w1', type: 'button', width: 90 },
+                { id: 'w2', type: 'button', width: 90 },
+              ],
+            },
+          ],
+        },
+      ],
+    })
+
+    const widths = pagesOf(section as Widget)[0]?.layout[0]?.widgets.map((widget) => widget.width)
+    expect(widths).toEqual([90, 90])
   })
 })
 

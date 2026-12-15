@@ -17,6 +17,17 @@ function details(page: Page) {
 }
 
 test.describe('the component page', () => {
+  test('opening a workspace stores no draft of it', async ({ engine, page }) => {
+    const user = await engine.createUser('viewer', { admin: true })
+    await login(page, user)
+    await page.goto('/components/@device')
+    await expect(page.getByRole('button', { name: 'Ping', exact: true })).toBeVisible()
+
+    // Past the draft save's debounce, so a write made on showing would have landed.
+    await page.waitForTimeout(1500)
+
+    expect(await engine.edits(user)).toBe(0)
+  })
   test('"Details" opens beside the workspace, which stays in view', async ({ engine, page }) => {
     await openDevice(page, engine)
     await expect(details(page)).toBeHidden()

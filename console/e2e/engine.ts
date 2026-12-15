@@ -247,6 +247,11 @@ export class Engine {
     )
   }
 
+  /** How many workspace drafts `user` has stored. */
+  async edits(user: EngineUser): Promise<number> {
+    return Number((await this.ceres('workspace-edits', 'count', '--user-id', user.id)).trim())
+  }
+
   /** The stored logs of `address` whose content contains `text`. */
   async logs(address: string, text: string): Promise<EngineLog[]> {
     const output = await this.ceres(
