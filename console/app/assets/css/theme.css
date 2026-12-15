@@ -92,35 +92,47 @@ Tailwind would otherwise tree-shake it as unused. */
 
 /* Layered with Nuxt UI's defaults and imported after them, so these win without `!important`. */
 @layer theme {
+  /* One shade of each semantic color, the seed every variant is mixed from. Light mode takes the
+  700 step, the lightest that still reads as small text on a white card, and dark keeps Nuxt UI's
+  400. Nuxt UI's colors plugin sets these from a style it injects after this sheet in the same
+  layer, so `html` outranks its `:root` here. The app config pins text on solid fills to white. */
+  html:root,
+  html.light {
+    --ui-primary: var(--ui-color-primary-700);
+    --ui-success: var(--ui-color-success-700);
+    --ui-warning: var(--ui-color-warning-700);
+    --ui-error: var(--ui-color-error-700);
+    --ui-info: var(--ui-color-info-700);
+  }
+
+  html.dark {
+    --ui-primary: var(--ui-color-primary-400);
+    --ui-success: var(--ui-color-success-400);
+    --ui-warning: var(--ui-color-warning-400);
+    --ui-error: var(--ui-color-error-400);
+    --ui-info: var(--ui-color-info-400);
+  }
+
   :root,
   .light {
     --ui-radius: 0.3125rem;
-
-    /* One shade of each semantic color in both modes, the seed every variant is mixed from. Nuxt
-    UI lightens these on dark to pair with the dark text its solid variants switch to, and the
-    app config pins that text to white instead. */
-    --ui-primary: var(--ui-color-primary-600);
-    --ui-success: var(--ui-color-success-600);
-    --ui-warning: var(--ui-color-warning-600);
-    --ui-error: var(--ui-color-error-600);
-    --ui-info: var(--ui-color-info-600);
 
     /* A cool gray leaning toward the brand, faint enough to read as neutral. */
     --console-neutral-hue: 250;
     --console-neutral-chroma: 0.006;
 
-    --console-tone-shell: 0.952;
-    --console-tone-page: 0.97;
+    --console-tone-shell: 0.94;
+    --console-tone-page: 0.962;
     --console-tone-card: 1;
-    --console-tone-muted: 0.982;
-    --console-tone-elevated: 0.958;
-    --console-tone-accented: 0.92;
+    --console-tone-muted: 0.978;
+    --console-tone-elevated: 0.948;
+    --console-tone-accented: 0.9;
     --console-tone-inverted: 0.2;
     --console-tone-text-highlighted: 0.2;
     --console-tone-text: 0.3;
     --console-tone-text-toned: 0.42;
-    --console-tone-text-muted: 0.54;
-    --console-tone-text-dimmed: 0.7;
+    --console-tone-text-muted: 0.5;
+    --console-tone-text-dimmed: 0.6;
 
     /* How much of the seed each variant takes. */
     --console-container-strength: 14%;
@@ -152,18 +164,18 @@ Tailwind would otherwise tree-shake it as unused. */
 
     /* Each layer a clear step from the next, shell darkest and cards lightest, so a card, the
     canvas it rests on and the chrome around both read apart without leaning on borders. */
-    --console-tone-shell: 0.16;
+    --console-tone-shell: 0.15;
     --console-tone-page: 0.185;
-    --console-tone-card: 0.228;
-    --console-tone-muted: 0.25;
-    --console-tone-elevated: 0.265;
-    --console-tone-accented: 0.31;
+    --console-tone-card: 0.235;
+    --console-tone-muted: 0.26;
+    --console-tone-elevated: 0.285;
+    --console-tone-accented: 0.345;
     --console-tone-inverted: 0.96;
     --console-tone-text-highlighted: 0.97;
     --console-tone-text: 0.9;
     --console-tone-text-toned: 0.8;
     --console-tone-text-muted: 0.68;
-    --console-tone-text-dimmed: 0.52;
+    --console-tone-text-dimmed: 0.6;
 
     --console-container-strength: 22%;
     --console-on-container-strength: 45%;
@@ -227,9 +239,9 @@ Tailwind would otherwise tree-shake it as unused. */
 
     /* Every hairline comes off the text rather than a fixed gray, so it separates whatever
     surface it is drawn against. */
-    --ui-border: color-mix(in oklab, var(--ui-text) 12%, transparent);
-    --ui-border-muted: color-mix(in oklab, var(--ui-text) 8%, transparent);
-    --ui-border-accented: color-mix(in oklab, var(--ui-text) 20%, transparent);
+    --ui-border: color-mix(in oklab, var(--ui-text) 16%, transparent);
+    --ui-border-muted: color-mix(in oklab, var(--ui-text) 10%, transparent);
+    --ui-border-accented: color-mix(in oklab, var(--ui-text) 30%, transparent);
     --ui-border-inverted: var(--ui-bg-inverted);
 
     --console-page: oklch(
