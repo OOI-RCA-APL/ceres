@@ -1,14 +1,14 @@
 <script lang="ts" setup>
 import { isEqual } from 'lodash-es'
 
-import type { SchemaForm, SchemaObject, SchemaPath } from '@/schema-form'
-import type { Plain } from '@/utilities'
+import { schemaChoices } from '@/schema-form'
+import type { SchemaChoice, SchemaForm, SchemaObject, SchemaPath } from '@/schema-form'
 
 let modelValue: unknown = $(defineModel<unknown>({ required: true }))
 
 const { form, schema, path } = defineProps<{
   form: SchemaForm
-  schema: SchemaObject & { enum: Plain[] }
+  schema: SchemaObject
   path: SchemaPath
 }>()
 
@@ -16,49 +16,16 @@ const title = $computed(() => form.getLabel(path))
 const isRequired = $computed(() => form.getRequired(path))
 const description = $computed(() => form.getDescription(path))
 
-function resolve(value: unknown) {
-  if (value == null) {
-    return value
-  }
+const choices = $computed<SchemaChoice[]>(() => schemaChoices(schema) ?? [])
 
-  for (const option of schema.enum) {
-    if (isEqual(option, value)) {
-      return value as Plain
-    }
-  }
+const selected = $computed(() => choices.find((choice) => isEqual(choice.value, modelValue)))
 
-  return undefined
-}
-
-function format(value: unknown) {
-  try {
-    const result = JSON.stringify(value)
-    if (result.startsWith('[') || result.startsWith('{')) {
-      return result
-    }
-  } catch {
-    // Fall through to the plain string form.
-  }
-
-  return String(value)
-}
-
-type Item = { label: string; value: Plain }
-
-const items = $computed<Item[]>(() =>
-  schema.enum.map((option, index) => ({
-    label: schema.enumLabels?.[index] ?? format(option),
-    value: option,
-  })),
+// A list or an object choice reads as code, every other one as words.
+const font = $computed(() =>
+  choices.some((choice) => typeof choice.value === 'object' && choice.value != null)
+    ? 'font-mono'
+    : '',
 )
-
-// Raw values read as code, labels as words.
-const font = $computed(() => (schema.enumLabels == null ? 'font-mono' : ''))
-
-const selected = $computed<Item | undefined>(() => {
-  const resolved = resolve(modelValue)
-  return items.find((item) => isEqual(item.value, resolved))
-})
 
 function onClear() {
   modelValue = undefined
@@ -79,7 +46,7 @@ function onClear() {
     <div :class="form.embedded ? 'flex min-w-0 items-center gap-0.5' : 'contents'">
       <c-select-menu
         :class="[form.embedded ? 'w-auto' : 'w-full', font]"
-        :items="items"
+        :items="choices"
         :model-value="selected"
         :placeholder="form.placeholder"
         :search-input="{ placeholder: 'Filter...' }"
@@ -91,7 +58,7 @@ function onClear() {
           content: form.embedded ? 'w-auto min-w-fit' : undefined,
         }"
         :variant="form.embedded ? 'none' : undefined"
-        @update:model-value="(item: Item | undefined) => (modelValue = resolve(item?.value))"
+        @update:model-value="(choice: SchemaChoice | undefined) => (modelValue = choice?.value)"
       >
         <template v-if="!form.embedded" #trailing>
           <c-schema-form-node-clear-button

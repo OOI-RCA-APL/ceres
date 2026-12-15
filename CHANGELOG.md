@@ -98,6 +98,9 @@ written, and the release workflow refuses a version that has no entry here.
 
 **Web Console**
 
+- Every choice field shows its values as words, `pan_left`, `pan-left` and `panLeft` all reading
+  "Pan Left". A procedure argument whose schema lists `oneOf` members with a `const` and a `title`
+  shows each title.
 - Opening a workspace stores no draft of it. A row whose stored widths miss the full span is
   mended while the workspace loads, a flex layout keeps its widgets' widths, a procedures widget
   shows its first procedure until one is chosen, and the messages widget's command history

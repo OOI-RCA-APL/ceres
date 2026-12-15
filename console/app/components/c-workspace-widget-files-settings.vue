@@ -48,10 +48,11 @@ const directory = $computed({
         type: 'string',
         title: 'Open On',
         description: 'The file mount the widget opens on, or the list of file mounts when empty.',
-        enum: mounts.map((current) => current.id),
-        enumLabels: mounts.map((current) =>
-          current.component == null ? current.label : `${current.label} (${current.component})`,
-        ),
+        oneOf: mounts.map((current) => ({
+          const: current.id,
+          title:
+            current.component == null ? current.label : `${current.label} (${current.component})`,
+        })),
         optional: true,
       }"
     />

@@ -9,11 +9,14 @@ import { usePersisted } from '@/persistence'
 import type { KeyInput } from '@/persistence'
 import { useTime } from '@/time'
 import type { MaybePromise, Plain } from '@/utilities'
+import { toTitle } from '@/utilities'
 
 export type SchemaObject = BaseSchemaObject & {
   $ref?: string
   type?: string | string[]
   anyOf?: Schema[]
+  oneOf?: Schema[]
+  const?: Plain
   title?: string
   properties?: Record<string, Schema>
   prefixItems?: Schema[]
@@ -27,9 +30,62 @@ export type SchemaObject = BaseSchemaObject & {
   optional?: boolean
   default?: Plain
   enum?: Plain[]
-  /** What each `enum` value reads as in a form, a console setting's options being words while
-  the values a schema from the engine lists are shown as they are. */
-  enumLabels?: string[]
+  /** What a string `enum` value reads as where its title-cased form reads wrong, such as an
+  acronym or a value the console names by something else. */
+  enumLabels?: Readonly<Record<string, string>>
+}
+
+/** One value a field may take, with what it reads as. */
+export type SchemaChoice = { value: Plain; label: string }
+
+/** A string value as words: `pan_left`, `pan-left` and `panLeft` read "Pan Left". */
+function choiceLabel(value: Plain): string {
+  if (typeof value === 'string') {
+    return toTitle(value)
+  }
+
+  return typeof value === 'object' && value != null ? JSON.stringify(value) : String(value)
+}
+
+/** The values `schema` limits a field to, from an `enum` or from a `oneOf` or `anyOf` listing
+`const` values, which is how JSON Schema gives each value its own `title`. Null for a field open
+to any value of its type. */
+export function schemaChoices(schema: Schema): SchemaChoice[] | null {
+  if (typeof schema === 'boolean') {
+    return null
+  }
+
+  if (schema.enum != null) {
+    return schema.enum.map((value) => ({
+      value,
+      label:
+        (typeof value === 'string' ? schema.enumLabels?.[value] : undefined) ?? choiceLabel(value),
+    }))
+  }
+
+  const members = schema.oneOf ?? schema.anyOf
+  if (members == null || members.length === 0) {
+    return null
+  }
+
+  const choices: SchemaChoice[] = []
+  for (const member of members) {
+    if (typeof member === 'boolean' || member.const === undefined) {
+      return null
+    }
+
+    choices.push({ value: member.const, label: member.title ?? choiceLabel(member.const) })
+  }
+
+  return choices
+}
+
+/** An `enum` with a label for every value, so adding a value without its label fails to type
+check rather than reading as its raw form. */
+export function labeledEnum<Value extends string>(
+  labels: Readonly<Record<Value, string>>,
+): Pick<SchemaObject, 'enum' | 'enumLabels'> {
+  return { enum: Object.keys(labels), enumLabels: labels }
 }
 
 export type Schema = boolean | SchemaObject
@@ -256,8 +312,9 @@ export function useSchemaForm(options: SchemaFormOptions) {
       return JSON.parse(JSON.stringify(schema.default))
     }
 
-    if (schema.enum != null) {
-      return schema.enum[0]
+    const choices = schemaChoices(schema)
+    if (choices != null) {
+      return choices[0]?.value ?? null
     }
 
     const type = (Array.isArray(schema.type) ? schema.type[0] : schema.type) ?? undefined
@@ -632,7 +689,7 @@ function hasFormat(schema: Schema, format: string): boolean {
 /** The display name for the value `schema` describes, in the same vocabulary the form's own
 controls hint with, such as `str`, `date-time`, and `duration`. */
 export function describeSchemaType(schema: Schema): string {
-  if (typeof schema === 'object' && schema != null && schema.enum != null) {
+  if (schemaChoices(schema) != null) {
     return 'enum'
   }
 

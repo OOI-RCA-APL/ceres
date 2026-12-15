@@ -269,8 +269,9 @@ export function getHttpUrl(relative: string) {
   return originUrl(window.location.protocol.startsWith('https') ? 'https' : 'http', relative)
 }
 
+/** `text` as title-cased words, split at `-`, `_`, whitespace and a camelCase hump. */
 export function toTitle(text: string): string {
-  return titleCase(text.replace(/[-_ \t\n\r]+/g, ' '))
+  return titleCase(text.replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/[-_ \t\n\r]+/g, ' '))
 }
 
 /** Put `text` on the clipboard. Call it inside the click that asked, before any `await`, since a

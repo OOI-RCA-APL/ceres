@@ -2,6 +2,7 @@
 import { watch } from 'vue'
 
 import { useEngine } from '@/api/engine'
+import { labeledEnum } from '@/schema-form'
 import { useVideoTransports, type VideoTransport } from '@/whep'
 import { useMixedFields, useWorkspace } from '@/workspace'
 import type { VideoWidget } from '@/workspace'
@@ -132,8 +133,7 @@ watch(
           type: 'string',
           title: 'Transport',
           description: transportHints[widget.transport],
-          enum: ['auto', 'webrtc', 'http'],
-          enumLabels: ['Auto', 'WebRTC', 'HTTP'],
+          ...labeledEnum<VideoWidget['transport']>({ auto: 'Auto', ...transportLabels }),
         }"
       />
       <c-text

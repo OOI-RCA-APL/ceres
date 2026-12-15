@@ -174,7 +174,6 @@ function conflictSchema(title: string): SchemaObject {
     type: 'string',
     title,
     enum: [...ExportConflictModel.options],
-    enumLabels: ['Overwrite', 'Skip', 'Error', 'Purge'],
     default: 'overwrite',
     description:
       'Overwrite keeps a file that may hold records the database no longer does. ' +
@@ -187,7 +186,6 @@ function rangeModeSchema(title: string): SchemaObject {
     type: 'string',
     title,
     enum: [...ExportRangeModeModel.options],
-    enumLabels: ['Expand', 'Exact', 'Shrink'],
     default: 'expand',
     description:
       'Expand widens the range to whole files, exact writes only the range, ' +
