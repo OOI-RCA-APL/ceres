@@ -52,6 +52,14 @@ components:
       # `cargo run --manifest-path ../../rust/Cargo.toml -p ceres-rtsp-server`.
       stream: rtsp://127.0.0.1:8554/stream
 
+    # Jobs call an action on a schedule, a duration or a crontab, retrying a run
+    # that raises. The clock synchronization fails now and then to show retries.
+    jobs:
+      - action: synchronize-clock
+        schedule: 2m
+        retries: 2
+        retry-delay: 10s
+
     # Pruners automatically delete old records on a cron schedule. Uncomment
     # to enable periodic cleanup.
     # pruners:

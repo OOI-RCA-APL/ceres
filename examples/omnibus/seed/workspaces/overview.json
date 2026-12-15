@@ -32,7 +32,7 @@
                         "name": "Dive To Waypoint",
                         "width": 30,
                         "address": "@omnibus",
-                        "action": "navigate_to",
+                        "action": "navigate-to",
                         "arguments": { "latitude": 47.6062, "longitude": -122.3321 },
                         "color": "primary",
                         "locked": true,
@@ -45,7 +45,7 @@
                         "name": "Navigate To",
                         "width": 30,
                         "address": "@omnibus",
-                        "action": "navigate_to",
+                        "action": "navigate-to",
                         "color": "primary",
                         "styling": "outlined",
                         "locked": false
@@ -56,7 +56,7 @@
                         "name": "Stop",
                         "width": 30,
                         "address": "@omnibus",
-                        "action": "stop_navigation",
+                        "action": "stop-navigation",
                         "color": "negative",
                         "locked": true,
                         "confirm": false
@@ -67,11 +67,23 @@
                         "name": "Clear Alerts Older Than A Day",
                         "width": 30,
                         "address": "@omnibus",
-                        "action": "clear_alerts",
+                        "action": "clear-alerts",
                         "arguments": { "before_seconds": 86400 },
                         "color": "warning",
                         "styling": "outlined",
                         "locked": true
+                      },
+                      {
+                        "id": "0193e000-0000-7000-8000-000000000228",
+                        "type": "button",
+                        "name": "Raise Alarm",
+                        "width": 30,
+                        "address": "@omnibus",
+                        "action": "raise-alarm",
+                        "color": "negative",
+                        "styling": "outlined",
+                        "locked": false,
+                        "tooltip": "Emit an alert and a log entry at a chosen level."
                       }
                     ]
                   }
