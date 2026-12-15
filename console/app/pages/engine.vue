@@ -70,9 +70,9 @@ async function chartKind(series: string) {
       </c-engine-card>
 
       <div class="col-span-12 flex flex-col gap-4 lg:col-span-5">
-        <c-section-card title="Engine">
+        <c-panel title="Engine">
           <c-engine-facts-table :snapshot />
-        </c-section-card>
+        </c-panel>
 
         <c-engine-card
           title="Disks"

@@ -58,8 +58,8 @@ const form = useForm({
 </script>
 
 <template>
-  <c-card-page title="Login">
-    <form class="flex flex-col gap-2 p-4" @submit.prevent="form.submit()">
+  <c-card-page centered title="Login">
+    <form class="flex flex-col gap-3 p-3" @submit.prevent="form.submit()">
       <c-input
         v-model="form.data.username"
         autofocus

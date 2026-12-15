@@ -43,8 +43,8 @@ const steps = [
 </script>
 
 <template>
-  <c-card-page title="Trust this server?">
-    <div v-if="authority != null" class="flex flex-col gap-4 p-4">
+  <c-card-page centered title="Trust this server?">
+    <div v-if="authority != null" class="flex flex-col gap-3 p-3">
       <c-text variant="body2">
         This server's certificate is signed by its own certificate authority. Trust the authority
         once on each device, and browsers accept the server without a warning from then on.
@@ -59,21 +59,21 @@ const steps = [
         to="/ca.crt"
       />
       <div class="flex flex-col gap-1">
-        <c-text variant="th">SHA-256 fingerprint</c-text>
+        <c-text variant="th">SHA-256 Fingerprint</c-text>
         <c-text data-fingerprint variant="mono-xs">{{ fingerprint }}</c-text>
         <c-text variant="description">
           Compare it with the fingerprint your device shows before trusting the file.
         </c-text>
       </div>
     </div>
-    <div v-else class="p-4">
+    <div v-else class="p-3">
       <c-text variant="body2">
         This server does not manage its own certificate, so there is no authority to download.
       </c-text>
     </div>
     <template v-if="authority != null">
       <c-separator />
-      <dl class="flex flex-col gap-3 p-4">
+      <dl class="flex flex-col gap-3 p-3">
         <div v-for="step in steps" :key="step.platform">
           <dt>
             <c-text variant="th">{{ step.platform }}</c-text>

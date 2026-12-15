@@ -139,7 +139,7 @@ watch(
       <!-- With no tab open the page lists the deployment's workspaces to open one from. -->
       <template #empty>
         <div class="mx-auto w-full max-w-2xl p-4">
-          <c-section-card title="Workspaces">
+          <c-panel title="Workspaces">
             <c-component-workspaces-section
               :can-manage="canManage"
               :framed="false"
@@ -151,7 +151,7 @@ watch(
               @open-beside="(afterId: string, id: string) => hostRef?.openBeside(afterId, id)"
               @share="share"
             />
-          </c-section-card>
+          </c-panel>
         </div>
       </template>
     </c-workspace-host>

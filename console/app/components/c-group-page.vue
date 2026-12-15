@@ -60,7 +60,7 @@ const title = $computed(() =>
 <template>
   <c-card-page :title :trail="[{ label: 'Groups', to: '/groups' }]">
     <form @submit.prevent="form.submit()">
-      <div class="flex flex-col gap-3 p-4">
+      <div class="flex flex-col gap-3 p-3">
         <c-form-field description="A unique name for this group." label="Name">
           <c-input
             v-model="form.data.name"
@@ -83,42 +83,40 @@ const title = $computed(() =>
         </c-form-field>
       </div>
       <c-separator />
-      <div class="flex gap-2 p-4">
+      <div class="flex items-center justify-end gap-2 p-3">
         <template v-if="group">
           <c-button
             v-if="form.state === 'viewing'"
-            block
-            class="flex-1"
             :icon="icons.edit"
             label="Edit"
+            size="sm"
             @click="form.edit()"
           />
           <template v-else>
             <c-button
-              block
-              class="flex-1"
               color="neutral"
               :icon="icons.cancel"
               label="Cancel"
+              size="sm"
+              variant="outline"
               @click="form.discard()"
             />
             <c-button
-              block
-              class="flex-1"
               :disabled="form.validation !== 'valid'"
               :icon="icons.submit"
               label="Update"
+              size="sm"
               @click="form.submit()"
             />
           </template>
         </template>
         <c-button
           v-else
-          block
           :disabled="form.validation !== 'valid'"
           :icon="icons.submit"
           label="Create"
           :loading="form.state === 'submitting'"
+          size="sm"
           @click="form.submit()"
         />
       </div>

@@ -387,7 +387,7 @@ function dropTypeViews(form: 'combined' | 'separate') {
 </script>
 
 <template>
-  <div v-if="types.length > 0" ref="section" class="border-default rounded-md border">
+  <div v-if="types.length > 0" ref="section">
     <c-detail-section v-model:expanded="expanded" :title="`Particles (${types.length})`">
       <c-context-menu :items="menuItems">
         <c-particle-data-picker

@@ -33,7 +33,7 @@ const statisticsSeconds = computed({
 <template>
   <c-card-page title="Preferences">
     <template #sections>
-      <c-card-page-section title="Theme">
+      <c-panel divided title="Theme">
         <c-preference-row
           description="System follows the operating system's light or dark setting."
           label="Color Mode"
@@ -49,9 +49,9 @@ const statisticsSeconds = computed({
         <c-preference-row description="How large the console draws in this browser." label="Zoom">
           <c-select v-model="preferences.zoom" aria-label="Zoom" class="w-32" :items="zoomItems" />
         </c-preference-row>
-      </c-card-page-section>
+      </c-panel>
 
-      <c-card-page-section title="Workspaces">
+      <c-panel divided title="Workspaces">
         <c-preference-row
           description="Ask before committing changes to a private workspace. Shared workspaces always ask, since everyone with access sees the commit."
           label="Confirm Private Commits"
@@ -61,9 +61,9 @@ const statisticsSeconds = computed({
             aria-label="Confirm Private Commits"
           />
         </c-preference-row>
-      </c-card-page-section>
+      </c-panel>
 
-      <c-card-page-section title="Statistics">
+      <c-panel divided title="Statistics">
         <c-preference-row
           description="The time over which statistics, like alert counts, are calculated."
           label="Duration"
@@ -75,16 +75,16 @@ const statisticsSeconds = computed({
             :items="statisticsDurationItems"
           />
         </c-preference-row>
-      </c-card-page-section>
+      </c-panel>
 
-      <c-card-page-section v-if="isDevelopment" title="Development">
+      <c-panel v-if="isDevelopment" divided title="Development">
         <c-preference-row
           description="Show the developer tools at the foot of the drawer."
           label="Developer Mode"
         >
           <c-switch v-model="preferences.isDeveloperModeEnabled" aria-label="Developer Mode" />
         </c-preference-row>
-      </c-card-page-section>
+      </c-panel>
     </template>
   </c-card-page>
 </template>

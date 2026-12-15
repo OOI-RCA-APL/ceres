@@ -293,7 +293,7 @@ const insertDrag = $computed(() => hostRef?.workspace?.startInsertDrag)
     </template>
     <template v-if="effectiveAccess != null" #header-append>
       <c-tooltip :text="`You have permissions to ${effectiveAccess} this component.`">
-        <c-badge color="primary" :icon="accessIcon" size="sm">
+        <c-badge color="neutral" :icon="accessIcon" size="sm" variant="subtle">
           {{ upperFirst(effectiveAccess) }}
         </c-badge>
       </c-tooltip>
@@ -322,9 +322,8 @@ const insertDrag = $computed(() => hostRef?.workspace?.startInsertDrag)
       <!-- Grouped by what the details are opened for, status first since it is what changes. -->
       <template #inspector>
         <div class="flex flex-col gap-3 p-3">
-          <section>
-            <c-text class="mb-1" variant="th">Status</c-text>
-            <c-list>
+          <c-panel divided title="Status">
+            <c-list flush>
               <c-component-connections-section
                 v-model:expanded="persisted.connections"
                 :address
@@ -340,7 +339,7 @@ const insertDrag = $computed(() => hostRef?.workspace?.startInsertDrag)
                 </c-text>
                 <c-list-item v-for="job in jobs" :key="job.name">
                   <div class="grow">
-                    <c-text variant="body3">{{ job.name }}</c-text>
+                    <c-text variant="body2">{{ job.name }}</c-text>
                     <c-text variant="description">{{ jobLabel(job) }}</c-text>
                   </div>
                 </c-list-item>
@@ -351,19 +350,18 @@ const insertDrag = $computed(() => hostRef?.workspace?.startInsertDrag)
                 @create="createWidgetsScoped"
               />
             </c-list>
-          </section>
+          </c-panel>
 
-          <section>
-            <c-text class="mb-1" variant="th">Data</c-text>
-            <c-component-particles-section
-              v-model:expanded="persisted.particles"
-              v-model:expanded-types="persisted.particleTypes"
-              :address
-              :insert-at
-              :insert-drag
-              @create="createWidgetsScoped"
-            />
-            <c-list class="mt-2">
+          <c-panel divided title="Data">
+            <c-list flush>
+              <c-component-particles-section
+                v-model:expanded="persisted.particles"
+                v-model:expanded-types="persisted.particleTypes"
+                :address
+                :insert-at
+                :insert-drag
+                @create="createWidgetsScoped"
+              />
               <c-detail-section v-model:expanded="persisted.records" title="Records">
                 <div class="flex items-center justify-end gap-1 px-3">
                   <c-statistics-span-select />
@@ -381,11 +379,10 @@ const insertDrag = $computed(() => hostRef?.workspace?.startInsertDrag)
                 <c-record-counts-chart v-if="persisted.records" :address />
               </c-detail-section>
             </c-list>
-          </section>
+          </c-panel>
 
-          <section>
-            <c-text class="mb-1" variant="th">Controls</c-text>
-            <c-list>
+          <c-panel divided title="Controls">
+            <c-list flush>
               <c-component-actions-section
                 v-model:expanded="persisted.actions"
                 :access="effectiveAccess"
@@ -404,7 +401,7 @@ const insertDrag = $computed(() => hostRef?.workspace?.startInsertDrag)
                 </c-text>
                 <c-list-item v-for="query in queries" :key="query.name">
                   <div class="grow">
-                    <c-text variant="body3">{{ query.name }}</c-text>
+                    <c-text variant="body2">{{ query.name }}</c-text>
                     <c-text variant="description">
                       {{ describeProcedurePermissions(query) }}
                     </c-text>
@@ -418,11 +415,10 @@ const insertDrag = $computed(() => hostRef?.workspace?.startInsertDrag)
                 </c-list-item>
               </c-detail-section>
             </c-list>
-          </section>
+          </c-panel>
 
-          <section>
-            <c-text class="mb-1" variant="th">Storage</c-text>
-            <c-list>
+          <c-panel divided title="Storage">
+            <c-list flush>
               <c-detail-section
                 v-if="component.mounts.length > 0"
                 v-model:expanded="persisted.files"
@@ -432,11 +428,10 @@ const insertDrag = $computed(() => hostRef?.workspace?.startInsertDrag)
               </c-detail-section>
               <c-component-exporters-section v-model:expanded="persisted.exporters" :address />
             </c-list>
-          </section>
+          </c-panel>
 
-          <section>
-            <c-text class="mb-1" variant="th">Setup</c-text>
-            <c-list>
+          <c-panel divided title="Setup">
+            <c-list flush>
               <c-detail-section v-model:expanded="persisted.configuration" title="Configuration">
                 <c-text v-if="configHighlighted == null" class="px-3" variant="description">
                   Not available with your access.
@@ -450,7 +445,10 @@ const insertDrag = $computed(() => hostRef?.workspace?.startInsertDrag)
                 <!-- eslint-enable vue/no-v-html -->
               </c-detail-section>
             </c-list>
-            <div v-if="component.tags.length > 0" class="mt-2 flex flex-wrap gap-1">
+            <div
+              v-if="component.tags.length > 0"
+              class="border-default flex flex-wrap gap-1 border-t px-3 py-2"
+            >
               <c-badge
                 v-for="tag in component.tags"
                 :key="tag"
@@ -461,21 +459,20 @@ const insertDrag = $computed(() => hostRef?.workspace?.startInsertDrag)
                 {{ tag }}
               </c-badge>
             </div>
-          </section>
+          </c-panel>
 
-          <section v-if="component.components.length > 0">
-            <c-text class="mb-1" variant="th">Subcomponents</c-text>
-            <c-list>
+          <c-panel v-if="component.components.length > 0" divided title="Subcomponents">
+            <c-list flush>
               <c-list-item
                 v-for="child in component.components"
                 :key="child.name"
                 :to="`/components/${child.address}`"
               >
-                <c-text class="grow" variant="body3">{{ child.name }}</c-text>
+                <c-text class="grow" variant="body2">{{ child.name }}</c-text>
                 <c-status-badge :address="child.address" />
               </c-list-item>
             </c-list>
-          </section>
+          </c-panel>
         </div>
       </template>
     </c-workspace-host>

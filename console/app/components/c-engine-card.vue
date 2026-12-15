@@ -24,7 +24,7 @@ defineExpose({
 
 <!-- A card on the Engine page that shows its figures as a table or a chart. -->
 <template>
-  <c-section-card :title>
+  <c-panel :title>
     <template #actions>
       <c-tooltip v-if="widgets != null" text="Add To Workspace">
         <c-button
@@ -46,5 +46,5 @@ defineExpose({
         <slot name="chart" />
       </template>
     </c-table-chart-slide>
-  </c-section-card>
+  </c-panel>
 </template>

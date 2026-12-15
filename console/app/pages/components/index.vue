@@ -163,7 +163,7 @@ function componentLink(address: Address) {
     <div class="flex flex-col gap-4 p-4">
       <c-status-figures :figures />
 
-      <c-section-card title="Components">
+      <c-panel title="Components">
         <template #actions>
           <c-input
             v-model="search"
@@ -194,9 +194,9 @@ function componentLink(address: Address) {
             <c-alerts-indicator :address="row.original.address" />
           </template>
         </c-table>
-      </c-section-card>
+      </c-panel>
 
-      <c-section-card title="Recent Alerts">
+      <c-panel title="Recent Alerts">
         <c-table :columns="alertColumns" :data="recentAlerts" empty="No alerts yet.">
           <template #time-cell="{ row }">
             <span class="tabular-nums">
@@ -217,7 +217,7 @@ function componentLink(address: Address) {
             <c-text variant="mono-md">{{ row.original.type }}</c-text>
           </template>
         </c-table>
-      </c-section-card>
+      </c-panel>
     </div>
   </c-full-page>
 </template>

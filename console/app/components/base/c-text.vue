@@ -7,6 +7,7 @@ export type TextVariant =
   | 'body2'
   | 'body3'
   | 'th'
+  | 'label'
   | 'description'
   | 'value'
   | 'mono-lg'
@@ -24,6 +25,8 @@ export const variantClasses: Record<TextVariant, string> = {
   body2: 'text-sm font-normal',
   body3: 'text-xs font-normal',
   th: 'text-xs font-medium',
+  // A form field's or a preference's name, read as the question its control answers.
+  label: 'text-sm font-medium',
   description: 'text-2xs text-muted',
   value: 'text-xl font-light',
   'mono-lg': 'font-mono text-sm font-normal whitespace-pre',

@@ -79,59 +79,66 @@ function promptDelete() {
 
 <template>
   <c-group-page :id>
-    <c-card-page-section :title="`Members (${memberUsers.length})`">
-      <div class="p-4">
-        <c-list>
-          <c-list-item v-for="user in memberUsers" :key="user.id" :to="`/users/${user.id}`">
-            <span class="min-w-0 grow">
-              <c-text class="block truncate" variant="body2">{{ user.username }}</c-text>
-              <c-text class="block truncate" variant="description">{{ user.email }}</c-text>
-            </span>
+    <c-panel divided :title="`Members (${memberUsers.length})`">
+      <template #actions>
+        <c-popover
+          v-model:open="isAddingMember"
+          :content="{ side: 'bottom', align: 'end' }"
+          :ui="{ content: 'w-[220px]' }"
+        >
+          <c-tooltip :content="{ side: 'left' }" text="Add Member">
             <c-button
-              aria-label="Remove Member"
-              color="error"
-              :icon="icons.delete"
+              aria-label="Add Member"
+              color="neutral"
+              :icon="icons.add"
               size="xs"
               variant="ghost"
-              @click.prevent="promptRemoveMember(user)"
             />
-          </c-list-item>
-          <c-list-item v-if="memberUsers.length === 0">
-            <c-text class="text-muted block" variant="body2">No members.</c-text>
-          </c-list-item>
-        </c-list>
-        <div class="mt-2 flex justify-center">
-          <c-popover
-            v-model:open="isAddingMember"
-            :content="{ side: 'top' }"
-            :ui="{ content: 'w-[220px]' }"
-          >
-            <c-tooltip text="Add Member">
-              <c-button aria-label="Add Member" :icon="icons.add" size="xs" />
-            </c-tooltip>
-            <template #content>
-              <c-user-chooser
-                :omit="(user: User) => memberUserIds.has(user.id)"
-                @select="addMember"
-              />
-            </template>
-          </c-popover>
-        </div>
-      </div>
-    </c-card-page-section>
+          </c-tooltip>
+          <template #content>
+            <c-user-chooser
+              :omit="(user: User) => memberUserIds.has(user.id)"
+              @select="addMember"
+            />
+          </template>
+        </c-popover>
+      </template>
+      <c-list flush>
+        <c-list-item v-for="user in memberUsers" :key="user.id" :to="`/users/${user.id}`">
+          <span class="min-w-0 grow">
+            <c-text class="block truncate" variant="body2">{{ user.username }}</c-text>
+            <c-text class="block truncate" variant="description">{{ user.email }}</c-text>
+          </span>
+          <c-button
+            aria-label="Remove Member"
+            color="error"
+            :icon="icons.delete"
+            size="xs"
+            variant="ghost"
+            @click.prevent="promptRemoveMember(user)"
+          />
+        </c-list-item>
+        <c-list-item v-if="memberUsers.length === 0">
+          <c-text class="text-muted block" variant="body2">No members.</c-text>
+        </c-list-item>
+      </c-list>
+    </c-panel>
 
     <c-permissions-section :subject-id="id" subject-type="group" />
 
-    <c-card-page-section title="Danger Zone">
-      <div class="p-4">
+    <c-panel divided title="Danger Zone">
+      <div class="flex items-center gap-6 p-3">
+        <c-text class="grow" variant="description">
+          Deleting the group removes its members' access through it.
+        </c-text>
         <c-button
-          block
           color="error"
           :icon="icons.delete"
           label="Delete Group"
+          variant="soft"
           @click="promptDelete"
         />
       </div>
-    </c-card-page-section>
+    </c-panel>
   </c-group-page>
 </template>

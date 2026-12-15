@@ -53,11 +53,18 @@ export default defineAppConfig({
     button: { compoundVariants: [...solidOnWhiteText, ...solidFills] },
     badge: { compoundVariants: [...solidOnWhiteText, ...solidFills] },
     // Dense, like the console's menus and selects, since tables here summarize rather than browse.
+    // The header row carries no fill, its rule alone setting it off from the rows.
     table: {
       slots: {
-        thead: 'bg-muted',
-        th: 'px-3 py-1.5 text-xs font-medium text-muted',
-        td: 'px-3 py-1.5 text-sm text-default',
+        th: 'h-table-header px-3 py-0 text-xs font-medium text-muted',
+        td: 'h-item px-3 py-0 text-sm text-default',
+      },
+    },
+    // A field's label and description match a preference row's, the same question either way.
+    formField: {
+      slots: {
+        label: 'text-sm font-medium',
+        description: 'text-2xs text-muted',
       },
     },
     // A pill tab strip here picks a view rather than a destination. Its active segment lifts one

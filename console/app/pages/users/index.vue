@@ -32,32 +32,44 @@ const users = $computed(() => query.data.value ?? [])
 
 <template>
   <c-card-page title="Users">
-    <template #header-append>
-      <c-button :icon="icons.add" size="sm" to="/users/create" variant="ghost" />
-    </template>
-    <div class="p-4">
-      <c-input
-        v-model="search"
-        autofocus
-        class="mb-2 w-full"
-        :icon="icons.search"
-        :loading="query.isLoading.value"
-        placeholder="Search"
-        :spellcheck="false"
-      >
-        <template #trailing>
-          <c-badge color="neutral" size="sm" variant="outline">{{ users.length }}</c-badge>
+    <template #sections>
+      <c-panel>
+        <template #actions>
+          <c-input
+            v-model="search"
+            aria-label="Search Users"
+            autofocus
+            class="flex-1"
+            :icon="icons.search"
+            :loading="query.isLoading.value"
+            placeholder="Search"
+            size="xs"
+            :spellcheck="false"
+          />
+          <c-tooltip :content="{ side: 'left' }" text="Create User">
+            <c-button
+              aria-label="Create User"
+              color="neutral"
+              :icon="icons.add"
+              size="xs"
+              to="/users/create"
+              variant="ghost"
+            />
+          </c-tooltip>
         </template>
-      </c-input>
-      <c-list class="h-[258px] overflow-y-auto">
-        <c-list-item v-for="user in users" :key="user.id" :to="`/users/${user.id}`">
-          <c-icon class="shrink-0" :name="user.admin ? icons.admin : icons.user" size="16" />
-          <c-text class="min-w-0 flex-1 truncate" variant="body2">{{ user.username }}</c-text>
-          <c-text class="text-muted min-w-0 flex-1 truncate" variant="body2">
-            {{ user.email }}
-          </c-text>
-        </c-list-item>
-      </c-list>
-    </div>
+        <c-list class="border-default max-h-[480px] overflow-y-auto border-t" flush>
+          <c-list-item v-for="user in users" :key="user.id" :to="`/users/${user.id}`">
+            <c-icon class="shrink-0" :name="user.admin ? icons.admin : icons.user" size="16" />
+            <c-text class="min-w-0 flex-1 truncate" variant="body2">{{ user.username }}</c-text>
+            <c-text class="text-muted min-w-0 flex-1 truncate" variant="body2">
+              {{ user.email }}
+            </c-text>
+          </c-list-item>
+          <c-list-item v-if="users.length === 0">
+            <c-text class="text-muted block" variant="body2">No users.</c-text>
+          </c-list-item>
+        </c-list>
+      </c-panel>
+    </template>
   </c-card-page>
 </template>

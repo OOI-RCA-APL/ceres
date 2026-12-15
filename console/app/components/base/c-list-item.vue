@@ -52,7 +52,7 @@ const isPressable = $computed(() => element !== 'div' || selectable)
 <template>
   <component
     :is="element"
-    class="flex items-center gap-2 px-3 py-1"
+    class="min-h-item flex items-center gap-2 px-3 py-1"
     :class="[
       isPressable && 'hover:bg-hover w-full text-left disabled:opacity-50',
       // Held back for a selectable row, whose click picks it out of the list rather than acting.

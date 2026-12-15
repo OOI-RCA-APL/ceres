@@ -193,7 +193,7 @@ async function logout() {
 <template>
   <c-card-page :title :trail>
     <form @submit.prevent="form.submit()">
-      <div class="flex flex-col gap-3 p-4">
+      <div class="flex flex-col gap-3 p-3">
         <c-form-field
           :description="
             isAccountPage ? 'Your username, must be unique.' : `The user's unique username.`
@@ -247,14 +247,11 @@ async function logout() {
             type="email"
           />
         </c-form-field>
-        <div v-if="engine.auth.isAdmin" class="grid grid-cols-2 gap-2">
-          <c-tooltip
-            class="justify-self-center"
-            text="Grant full access to every component and setting."
-          >
+        <div v-if="engine.auth.isAdmin" class="flex gap-6">
+          <c-tooltip text="Grant full access to every component and setting.">
             <c-switch v-model="form.data.admin" :disabled="form.readonly" label="Administrator" />
           </c-tooltip>
-          <c-tooltip class="justify-self-center" text="Temporarily disable login access.">
+          <c-tooltip text="Temporarily disable login access.">
             <c-switch
               v-model="form.data.disabled"
               color="error"
@@ -265,75 +262,64 @@ async function logout() {
         </div>
       </div>
       <c-separator />
-      <div class="p-4">
+      <div class="flex items-center justify-end gap-2 p-3">
         <template v-if="user">
-          <div class="flex gap-2">
-            <c-button
-              v-if="form.state === 'viewing'"
-              block
-              class="flex-1"
-              :icon="icons.edit"
-              label="Edit"
-              @click="form.edit()"
-            />
-            <template v-else>
-              <c-button
-                block
-                class="flex-1"
-                color="neutral"
-                :icon="icons.cancel"
-                label="Cancel"
-                @click="form.discard()"
-              />
-              <c-button
-                block
-                class="flex-1"
-                :disabled="form.validation !== 'valid'"
-                :icon="icons.submit"
-                label="Update"
-                @click="form.submit()"
-              />
-            </template>
-          </div>
-          <div
-            v-if="form.state === 'viewing' && (engine.auth.isAdmin || isAccountPage)"
-            class="mt-2 flex gap-2"
-          >
-            <c-button
-              block
-              class="flex-1"
-              color="warning"
-              :icon="icons.password"
-              label="Change Password"
-              @click="promptChangePassword"
-            />
+          <template v-if="form.state === 'viewing'">
             <c-button
               v-if="isAccountPage"
-              block
-              class="flex-1"
               color="error"
               :icon="icons.logout"
               label="Sign Out"
+              size="sm"
+              variant="soft"
               @click="logout"
             />
             <c-button
               v-if="engine.auth.isAdmin && !isAccountPage"
-              block
-              class="flex-1"
               color="error"
               :icon="icons.delete"
               label="Delete"
+              size="sm"
+              variant="soft"
               @click="promptDelete"
             />
-          </div>
+            <div class="flex-1" />
+            <c-button
+              v-if="engine.auth.isAdmin || isAccountPage"
+              color="neutral"
+              :icon="icons.password"
+              label="Change Password"
+              size="sm"
+              variant="outline"
+              @click="promptChangePassword"
+            />
+            <c-button :icon="icons.edit" label="Edit" @click="form.edit()" />
+          </template>
+          <template v-else>
+            <c-button
+              color="neutral"
+              :icon="icons.cancel"
+              label="Cancel"
+              size="sm"
+              variant="outline"
+              @click="form.discard()"
+            />
+            <c-button
+              :disabled="form.validation !== 'valid'"
+              :icon="icons.submit"
+              label="Update"
+              size="sm"
+              @click="form.submit()"
+            />
+          </template>
         </template>
         <c-button
           v-else
-          block
           :disabled="form.validation !== 'valid'"
           :icon="icons.submit"
           label="Create"
           :loading="form.state === 'submitting'"
+          size="sm"
           @click="form.submit()"
         />
       </div>
@@ -343,49 +329,53 @@ async function logout() {
       v-if="id != null && user != null && engine.auth.isAdmin && form.state !== 'editing'"
       #sections
     >
-      <c-card-page-section :title="`Groups (${userGroups.length})`">
-        <div class="p-4">
-          <c-list>
-            <c-list-item v-for="group in userGroups" :key="group.id" :to="`/groups/${group.id}`">
-              <span class="min-w-0 grow">
-                <c-text class="block truncate" variant="body2">{{ group.name }}</c-text>
-                <c-text v-if="group.description" class="block truncate" variant="description">
-                  {{ group.description }}
-                </c-text>
-              </span>
+      <c-panel divided :title="`Groups (${userGroups.length})`">
+        <template #actions>
+          <c-popover
+            v-model:open="isAddingToGroup"
+            :content="{ side: 'bottom', align: 'end' }"
+            :ui="{ content: 'w-[220px]' }"
+          >
+            <c-tooltip :content="{ side: 'left' }" text="Add to Group">
               <c-button
-                aria-label="Remove from Group"
-                color="error"
-                :icon="icons.delete"
+                aria-label="Add to Group"
+                color="neutral"
+                :icon="icons.add"
                 size="xs"
                 variant="ghost"
-                @click.prevent="promptRemoveFromGroup(group)"
               />
-            </c-list-item>
-            <c-list-item v-if="userGroups.length === 0">
-              <c-text class="text-muted block" variant="body2">No groups.</c-text>
-            </c-list-item>
-          </c-list>
-          <div class="mt-2 flex justify-center">
-            <c-popover
-              v-model:open="isAddingToGroup"
-              :content="{ side: 'top' }"
-              :ui="{ content: 'w-[220px]' }"
-            >
-              <c-tooltip text="Add to Group">
-                <c-button aria-label="Add to Group" :icon="icons.add" size="xs" />
-              </c-tooltip>
-              <template #content>
-                <c-group-chooser
-                  empty="No groups available."
-                  :omit="(group: Group) => userGroupIds.has(group.id)"
-                  @select="addToGroup"
-                />
-              </template>
-            </c-popover>
-          </div>
-        </div>
-      </c-card-page-section>
+            </c-tooltip>
+            <template #content>
+              <c-group-chooser
+                empty="No groups available."
+                :omit="(group: Group) => userGroupIds.has(group.id)"
+                @select="addToGroup"
+              />
+            </template>
+          </c-popover>
+        </template>
+        <c-list flush>
+          <c-list-item v-for="group in userGroups" :key="group.id" :to="`/groups/${group.id}`">
+            <span class="min-w-0 grow">
+              <c-text class="block truncate" variant="body2">{{ group.name }}</c-text>
+              <c-text v-if="group.description" class="block truncate" variant="description">
+                {{ group.description }}
+              </c-text>
+            </span>
+            <c-button
+              aria-label="Remove from Group"
+              color="error"
+              :icon="icons.delete"
+              size="xs"
+              variant="ghost"
+              @click.prevent="promptRemoveFromGroup(group)"
+            />
+          </c-list-item>
+          <c-list-item v-if="userGroups.length === 0">
+            <c-text class="text-muted block" variant="body2">No groups.</c-text>
+          </c-list-item>
+        </c-list>
+      </c-panel>
       <c-permissions-section :subject-id="id" subject-type="user" />
     </template>
   </c-card-page>

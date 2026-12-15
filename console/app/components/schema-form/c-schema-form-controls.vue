@@ -54,10 +54,11 @@ function reset() {
       v-if="form == null || !form.isEmpty"
       block
       class="flex-1"
-      color="warning"
+      color="neutral"
       :disabled="form == null || form.readonly || form.isInitialValue"
       :label="resetLabel"
       size="sm"
+      variant="outline"
       @click="reset"
     />
     <c-button
