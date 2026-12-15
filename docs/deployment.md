@@ -234,7 +234,7 @@ Each measurement also counts, per component, the bytes, messages and reconnects 
 
 ### Files
 
-The console's "Files" page browses, previews, downloads, and changes the files a deployment keeps. It lists every mount a component declares with `Mount.Field` (see [Mounts](components.md#mounts)), and anyone who may view the component may browse its mounts. The component's page links each of its mounts, and a "Files View" widget puts one mount in a workspace, each browser keeping its own open directory.
+The console's "Files" page browses, previews, downloads, and changes the files a deployment keeps. It lists every mount a component declares with `Mount.Field` (see [Mounts](components.md#mounts)), and anyone who may view the component may browse its mounts. The component's page links each of its mounts, and a "Files" widget puts one mount in a workspace, each browser keeping its own open directory.
 
 A field set to `None` offers nothing. A temporary mount is listed with a "Temporary" badge, since its files go when the component releases it.
 

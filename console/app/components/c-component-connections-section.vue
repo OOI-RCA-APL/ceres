@@ -58,15 +58,15 @@ function viewsFor(kind: 'messages' | 'particles', names: string[]): Widget[] {
 
 const actions: DetailWidgetAction<Connection>[] = [
   {
-    label: 'Create Messages View',
-    separateLabel: 'Create Separate Messages Views',
+    label: 'Create Messages Widget',
+    separateLabel: 'Create Separate Messages Widgets',
     icon: icons.messages,
     combined: (chosen) => [viewFor('messages', chosen.map(nameOf))],
     separate: (chosen) => viewsFor('messages', chosen.map(nameOf)),
   },
   {
-    label: 'Create Particles View',
-    separateLabel: 'Create Separate Particles Views',
+    label: 'Create Particles Widget',
+    separateLabel: 'Create Separate Particles Widgets',
     icon: icons.particles,
     combined: (chosen) => [viewFor('particles', chosen.map(nameOf))],
     separate: (chosen) => viewsFor('particles', chosen.map(nameOf)),

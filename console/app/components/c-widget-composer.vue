@@ -26,11 +26,11 @@ const notify = useNotify()
 const workspace = useWorkspace()
 
 const sources = [
+  { label: 'Widgets', value: 'type' },
   { label: 'From Data', value: 'data' },
-  { label: 'By Type', value: 'type' },
 ] satisfies { label: string; value: ComposerSource }[]
 
-let source = $ref<ComposerSource>('data')
+let source = $ref<ComposerSource>('type')
 
 const arrange = $computed(() => workspace.compositionArrange ?? 'rows')
 const kinds = $computed(() => addableWidgetInfos(arrange))
@@ -42,14 +42,16 @@ const scopeAddress = $computed(() => {
   return scope != null && !scope.isEngine ? scope.toString() : null
 })
 
-let chosenAddress = $ref<string | null>(null)
-const address = $computed(() => chosenAddress ?? scopeAddress)
+/** The component picked in the composer: `undefined` until one is picked, standing for the
+workspace's own, and `null` once the field is cleared to build from records and the engine alone. */
+let chosenAddress = $ref<string | null | undefined>(undefined)
+const address = $computed(() => (chosenAddress === undefined ? scopeAddress : chosenAddress))
 
 // Each opening starts from the workspace's own component, not the one chosen last time.
 watch(
   () => workspace.composition,
   () => {
-    chosenAddress = null
+    chosenAddress = undefined
   },
 )
 const addresses = $computed(() =>
@@ -155,6 +157,7 @@ function addMeasurementTable() {
             :key="kind.type"
             block
             color="neutral"
+            :icon="kind.icon"
             :label="kind.name"
             :ui="{ label: 'grow text-left' }"
             variant="ghost"
@@ -166,15 +169,18 @@ function addMeasurementTable() {
           <c-select-menu
             aria-label="Component"
             class="w-full font-mono"
+            :clear="{ 'aria-label': 'Clear Component' }"
             :items="addresses"
             :model-value="address ?? undefined"
             placeholder="Choose a Component"
             :search-input="{ placeholder: 'Filter...' }"
             size="sm"
-            @update:model-value="(value: string) => (chosenAddress = value)"
+            @clear="chosenAddress = null"
+            @update:model-value="(value: string | null) => (chosenAddress = value)"
           />
           <c-text v-if="address == null" variant="description">
-            Choose the component whose data to build from.
+            Choose a component to build from its data, or build from stored records and the engine's
+            figures below.
           </c-text>
           <c-text v-else-if="component == null" variant="description">
             No component to build from.
@@ -182,7 +188,9 @@ function addMeasurementTable() {
           <!-- The same lists the component's details show, so a source turns into the same
           widgets wherever it is picked. Right click or "Add Selected" builds from a selection. -->
           <template v-else>
-            <c-list :key="address ?? ''">
+            <!-- Scrolled in place, since a component with many actions would otherwise push the
+            measurements and the add buttons out of the modal. -->
+            <c-list :key="address ?? ''" class="max-h-64 overflow-y-auto">
               <c-component-connections-section
                 v-model:expanded="connectionsExpanded"
                 :address="component.address"

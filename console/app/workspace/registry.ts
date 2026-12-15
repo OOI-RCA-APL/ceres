@@ -74,35 +74,40 @@ function widgetOptions(options: WidgetOptionsInput): WidgetOptions {
 export const widgetInfos = {
   messages: {
     type: 'messages',
-    name: 'Messages View',
+    name: 'Messages',
+    icon: icons.messages,
     model: widgetModels.messages,
     component: defineAsyncComponent(() => import('@/components/c-workspace-widget-messages.vue')),
     options: widgetOptions({}),
   },
   particles: {
     type: 'particles',
-    name: 'Particles View',
+    name: 'Particles',
+    icon: icons.particles,
     model: widgetModels.particles,
     component: defineAsyncComponent(() => import('@/components/c-workspace-widget-particles.vue')),
     options: widgetOptions({}),
   },
   alerts: {
     type: 'alerts',
-    name: 'Alerts View',
+    name: 'Alerts',
+    icon: icons.alerts,
     model: widgetModels.alerts,
     component: defineAsyncComponent(() => import('@/components/c-workspace-widget-alerts.vue')),
     options: widgetOptions({}),
   },
   logs: {
     type: 'logs',
-    name: 'Logs View',
+    name: 'Logs',
+    icon: icons.logs,
     model: widgetModels.logs,
     component: defineAsyncComponent(() => import('@/components/c-workspace-widget-logs.vue')),
     options: widgetOptions({}),
   },
   procedures: {
     type: 'procedures',
-    name: 'Procedures View',
+    name: 'Procedures',
+    icon: icons.procedures,
     model: widgetModels.procedures,
     component: defineAsyncComponent(() => import('@/components/c-workspace-widget-procedures.vue')),
     options: widgetOptions({
@@ -113,6 +118,7 @@ export const widgetInfos = {
   chart: {
     type: 'chart',
     name: 'Chart',
+    icon: icons.chart,
     model: widgetModels.chart,
     component: defineAsyncComponent(() => import('@/components/c-workspace-widget-chart.vue')),
     settingsComponent: defineAsyncComponent(
@@ -128,6 +134,7 @@ export const widgetInfos = {
   meter: {
     type: 'meter',
     name: 'Meter',
+    icon: icons.meter,
     model: widgetModels.meter,
     component: defineAsyncComponent(() => import('@/components/c-workspace-widget-meter.vue')),
     settingsComponent: defineAsyncComponent(
@@ -143,6 +150,7 @@ export const widgetInfos = {
   table: {
     type: 'table',
     name: 'Table',
+    icon: icons.table,
     model: widgetModels.table,
     component: defineAsyncComponent(() => import('@/components/c-workspace-widget-table.vue')),
     settingsComponent: defineAsyncComponent(
@@ -158,6 +166,7 @@ export const widgetInfos = {
   video: {
     type: 'video',
     name: 'Video',
+    icon: icons.video,
     model: widgetModels.video,
     component: defineAsyncComponent(() => import('@/components/c-workspace-widget-video.vue')),
     settingsComponent: defineAsyncComponent(
@@ -169,7 +178,8 @@ export const widgetInfos = {
   },
   files: {
     type: 'files',
-    name: 'Files View',
+    name: 'Files',
+    icon: icons.files,
     model: widgetModels.files,
     component: defineAsyncComponent(() => import('@/components/c-workspace-widget-files.vue')),
     settingsComponent: defineAsyncComponent(
@@ -184,6 +194,7 @@ export const widgetInfos = {
   section: {
     type: 'section',
     name: 'Section',
+    icon: icons.section,
     model: widgetModels.section,
     component: defineAsyncComponent(() => import('@/components/c-workspace-widget-section.vue')),
     settingsComponent: defineAsyncComponent(
@@ -201,6 +212,7 @@ export const widgetInfos = {
   tabs: {
     type: 'tabs',
     name: 'Tabs',
+    icon: icons.tab,
     model: widgetModels.tabs,
     component: defineAsyncComponent(() => import('@/components/c-workspace-widget-tabs.vue')),
     // No settings dialog. Its pages are arranged on the strip itself.
@@ -212,6 +224,7 @@ export const widgetInfos = {
   carousel: {
     type: 'carousel',
     name: 'Carousel',
+    icon: icons.carousel,
     model: widgetModels.carousel,
     component: defineAsyncComponent(() => import('@/components/c-workspace-widget-carousel.vue')),
     // No settings dialog. Its slides are arranged in place and its behavior is set from the
@@ -224,6 +237,7 @@ export const widgetInfos = {
   button: {
     type: 'button',
     name: 'Button',
+    icon: icons.controls,
     model: widgetModels.button,
     component: defineAsyncComponent(() => import('@/components/c-workspace-widget-button.vue')),
     settingsComponent: defineAsyncComponent(
@@ -246,6 +260,7 @@ export const widgetInfos = {
 const unknownWidgetInfo = {
   type: 'unknown',
   name: 'Unknown Widget',
+  icon: icons.help,
   model: UnknownWidgetModel,
   component: defineAsyncComponent(() => import('@/components/c-workspace-widget-unknown.vue')),
   options: widgetOptions({
@@ -341,13 +356,6 @@ export function createButtonBar(buttons: Widget[]): Widget {
 /** Every pages-widget kind, in the order menus offer them. */
 export const pagesWidgetTypes = ['section', 'tabs', 'carousel'] as const satisfies PagesWidgetType[]
 
-/** The icon a menu shows beside each pages-widget kind. */
-export const pagesWidgetIcons: Record<PagesWidgetType, string> = {
-  tabs: icons.tab,
-  carousel: icons.carousel,
-  section: icons.section,
-}
-
 /** The pages-widget kinds `widget` can be turned into, in menu order. None for a widget that
 holds no pages. */
 export function pagesWidgetConversions(widget: Widget): PagesWidgetType[] {
@@ -363,7 +371,7 @@ widget to `replace`. Shared by the widget's own menu and the menus on its strip 
 export function pagesWidgetConversionItems(widget: Widget, replace: (converted: Widget) => void) {
   return pagesWidgetConversions(widget).map((kind) => ({
     label: `Convert To ${widgetInfos[kind].name}`,
-    icon: pagesWidgetIcons[kind],
+    icon: widgetInfos[kind].icon,
     onSelect: () => {
       const converted = convertedPagesWidget(widget, kind)
       if (converted != null) {

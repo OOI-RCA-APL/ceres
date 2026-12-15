@@ -12,7 +12,7 @@ async function addWidget(page: Page, engine: Engine, kind: string): Promise<void
   await add.scrollIntoViewIfNeeded()
   await add.click()
   const composer = page.getByRole('dialog', { name: /^Add to/ })
-  await composer.getByRole('tab', { name: 'By Type' }).click()
+  await composer.getByRole('tab', { name: 'Widgets' }).click()
   await composer.getByRole('button', { name: kind, exact: true }).click()
 }
 

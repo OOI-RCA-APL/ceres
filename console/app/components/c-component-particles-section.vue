@@ -91,14 +91,14 @@ const menuItems = $computed<ContextMenuItem[][]>(() => {
     return [
       [
         {
-          label: 'Create Particles View',
+          label: 'Create Particles Widget',
           icon: icons.particles,
           onSelect: () => emit('create', particlesViewsFor(chosen, 'combined')),
         },
         ...(chosen.length > 1
           ? [
               {
-                label: 'Create Separate Particles Views',
+                label: 'Create Separate Particles Widgets',
                 icon: icons.particles,
                 onSelect: () => emit('create', particlesViewsFor(chosen, 'separate')),
               },
@@ -491,7 +491,7 @@ function dropTypeViews(form: 'combined' | 'separate') {
             block
             color="neutral"
             :icon="icons.particles"
-            label="Create Particles View"
+            label="Create Particles Widget"
             :ui="{ label: 'grow text-left' }"
             variant="ghost"
             @click="dropTypeViews('combined')"
@@ -500,7 +500,7 @@ function dropTypeViews(form: 'combined' | 'separate') {
             block
             color="neutral"
             :icon="icons.particles"
-            label="Create Separate Particles Views"
+            label="Create Separate Particles Widgets"
             :ui="{ label: 'grow text-left' }"
             variant="ghost"
             @click="dropTypeViews('separate')"

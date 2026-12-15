@@ -146,7 +146,7 @@ test.describe('buttons', () => {
 
     await bar.getByRole('button', { name: 'Add Widget' }).click()
     const composer = page.getByRole('dialog', { name: /^Add to/ })
-    await composer.getByRole('tab', { name: 'By Type' }).click()
+    await composer.getByRole('tab', { name: 'Widgets' }).click()
     await composer.getByRole('button', { name: 'Button', exact: true }).click()
 
     await expect(bar.getByRole('button', { name: 'Button', exact: true })).toBeVisible()

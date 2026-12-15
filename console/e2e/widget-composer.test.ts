@@ -25,6 +25,7 @@ test.describe('the widget composer', () => {
     const add = page.getByRole('button', { name: 'Add Widget' }).last()
     await add.scrollIntoViewIfNeeded()
     await add.click()
+    await composer(page).getByRole('tab', { name: 'From Data' }).click()
     await composer(page).getByText('hold', { exact: true }).click()
     await composer(page).getByRole('button', { name: 'Add Selected' }).click()
     await page.getByRole('menuitem', { name: 'Create Button' }).click()
@@ -38,6 +39,7 @@ test.describe('the widget composer', () => {
     const add = page.getByRole('button', { name: 'Add Widget' }).last()
     await add.scrollIntoViewIfNeeded()
     await add.click()
+    await composer(page).getByRole('tab', { name: 'From Data' }).click()
     // The measurements picker follows the component's particles, each with its own search.
     await composer(page).getByRole('textbox', { name: 'Search Data' }).last().fill('engine cpu')
     await composer(page)
@@ -50,6 +52,36 @@ test.describe('the widget composer', () => {
     await expect(table.getByRole('columnheader', { name: 'Now' })).toBeVisible()
   })
 
+  test('filters the actions it offers by name', async ({ engine, page }) => {
+    await openDevice(page, engine)
+    const add = page.getByRole('button', { name: 'Add Widget' }).last()
+    await add.scrollIntoViewIfNeeded()
+    await add.click()
+    await composer(page).getByRole('tab', { name: 'From Data' }).click()
+    await composer(page).getByRole('textbox', { name: 'Filter Actions' }).fill('rec')
+
+    await expect(composer(page).getByText('record', { exact: true })).toBeVisible()
+    await expect(composer(page).getByText('hold', { exact: true })).toHaveCount(0)
+  })
+
+  test('clears its component to build from records and the engine alone', async ({
+    engine,
+    page,
+  }) => {
+    await openDevice(page, engine)
+    const add = page.getByRole('button', { name: 'Add Widget' }).last()
+    await add.scrollIntoViewIfNeeded()
+    await add.click()
+    await composer(page).getByRole('tab', { name: 'From Data' }).click()
+    const field = composer(page).getByRole('button', { name: 'Component', exact: true })
+    await expect(field).toHaveText(/@device/)
+    await composer(page).getByLabel('Clear Component').click()
+
+    await expect(field).toHaveText('Choose a Component')
+    await expect(composer(page).getByText(/^Actions \(\d+\)$/)).toHaveCount(0)
+    await expect(composer(page).getByText('Measurements')).toBeVisible()
+  })
+
   test('chooses no component for a global workspace', async ({ engine, page }) => {
     // Named apart from every other test's workspace, since a worker's tests share one engine.
     await engine.ceres('workspaces', 'create', '--name', 'Composer Wall', '--scope', '~')
@@ -58,6 +90,7 @@ test.describe('the widget composer', () => {
     await page.getByRole('main').getByText('Composer Wall', { exact: true }).click()
 
     await page.getByRole('button', { name: 'Add Widget' }).first().click()
+    await composer(page).getByRole('tab', { name: 'From Data' }).click()
     await expect(composer(page).getByRole('button', { name: 'Component' })).toHaveText(
       'Choose a Component',
     )
@@ -70,7 +103,6 @@ test.describe('the widget composer', () => {
     await bar.hover()
 
     await bar.getByRole('button', { name: 'Add Widget' }).click()
-    await composer(page).getByRole('tab', { name: 'By Type' }).click()
 
     await expect(composer(page).getByRole('button', { name: 'Button', exact: true })).toBeVisible()
     await expect(composer(page).getByRole('button', { name: 'Chart', exact: true })).toHaveCount(0)

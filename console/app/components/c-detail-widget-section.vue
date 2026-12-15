@@ -57,7 +57,15 @@ const emit = defineEmits<{
 
 let expanded = $(defineModel<boolean>('expanded', { required: true }))
 
-const selectable = $computed(() => items.filter((item) => disabled?.(item) !== true))
+let filter = $ref('')
+
+/** The rows the filter leaves, matched on the key that names each row. */
+const shown = $computed(() => {
+  const text = filter.trim().toLowerCase()
+  return text === '' ? items : items.filter((item) => keyOf(item).toLowerCase().includes(text))
+})
+
+const selectable = $computed(() => shown.filter((item) => disabled?.(item) !== true))
 
 const rows = createRowSelection({ ids: () => selectable.map(keyOf) })
 
@@ -191,8 +199,22 @@ workspace to build widgets from what they name. -->
     <c-context-menu :items="menuItems">
       <div ref="list" @contextmenu="onListContext">
         <c-text v-if="items.length === 0" class="px-3" variant="description">{{ empty }}</c-text>
+        <div v-else class="px-2 pb-1">
+          <c-input
+            v-model="filter"
+            :aria-label="`Filter ${title}`"
+            class="w-full"
+            :icon="icons.search"
+            placeholder="Filter"
+            size="xs"
+            :spellcheck="false"
+          />
+        </div>
+        <c-text v-if="items.length > 0 && shown.length === 0" class="px-3" variant="description">
+          No Matches
+        </c-text>
         <c-list-item
-          v-for="item in items"
+          v-for="item in shown"
           :key="keyOf(item)"
           :data-detail-blocked="disabled?.(item) === true ? '' : undefined"
           data-detail-row
