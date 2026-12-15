@@ -1003,11 +1003,16 @@ impl RecordStore {
     /// Run a script of `;`-separated statements.
     ///
     /// `raw_sql` sends the whole script so the driver separates the statements rather
-    /// than this guessing where one ends. Migrations rely on that because a `PRAGMA`
-    /// the SQLite family needs before rebuilding a table does nothing inside a
-    /// transaction.
+    /// than this guessing where one ends.
     pub async fn execute_script(&self, sql: &str) -> Result<(), Error> {
         self.backend.execute_script(sql).await
+    }
+
+    /// Run a migration's script in one transaction, so a failure leaves nothing of it
+    /// applied. On the SQLite family foreign keys are off across it, as a table rebuild
+    /// needs, and checked before it commits.
+    pub(crate) async fn execute_migration(&self, sql: &str) -> Result<(), Error> {
+        self.backend.execute_migration(sql).await
     }
 
     /// The database's size in bytes.

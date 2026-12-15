@@ -397,7 +397,7 @@ pub async fn migrate(
             None => record,
         };
         store
-            .execute_script(&script)
+            .execute_migration(&script)
             .await
             .map_err(|source| MigrateError::Migration {
                 id: migration.id,
@@ -583,6 +583,49 @@ mod tests {
                 .starts_with("Migration 1 (broken) failed.")
         );
         assert_eq!(applied_ids(&store).await.unwrap(), Vec::<i64>::new());
+    }
+
+    #[tokio::test]
+    async fn a_failed_migration_leaves_none_of_its_statements_applied() {
+        let directory = tempfile::tempdir().unwrap();
+        let store = store(&directory.path().join("test.sqlite"));
+        let migrations = [migration(
+            1,
+            "half",
+            "CREATE TABLE kept (id INTEGER PRIMARY KEY); CREATE TABLE broken (this is not sql);",
+        )];
+
+        migrate(&store, &migrations, &mut SilentReporter)
+            .await
+            .unwrap_err();
+
+        let tables = fetch(&store, "SELECT name FROM sqlite_master WHERE name = 'kept'").await;
+        assert!(tables.is_empty());
+        assert_eq!(applied_ids(&store).await.unwrap(), Vec::<i64>::new());
+    }
+
+    #[tokio::test]
+    async fn a_migration_breaking_a_foreign_key_is_rolled_back() {
+        let directory = tempfile::tempdir().unwrap();
+        let store = store(&directory.path().join("test.sqlite"));
+        let migrations = [migration(
+            1,
+            "dangling",
+            "CREATE TABLE parents (id INTEGER PRIMARY KEY); \
+             CREATE TABLE children (parent INTEGER REFERENCES parents (id)); \
+             INSERT INTO children (parent) VALUES (1);",
+        )];
+
+        migrate(&store, &migrations, &mut SilentReporter)
+            .await
+            .unwrap_err();
+
+        let tables = fetch(
+            &store,
+            "SELECT name FROM sqlite_master WHERE name = 'children'",
+        )
+        .await;
+        assert!(tables.is_empty());
     }
 
     #[tokio::test]

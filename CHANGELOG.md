@@ -41,6 +41,9 @@ written, and the release workflow refuses a version that has no entry here.
 
 **Engine**
 
+- A migration that fails partway on SQLite leaves none of its statements applied, so rerunning
+  it starts clean. Each script runs in one transaction with foreign keys off across it, and a
+  script leaving a reference to no row is refused.
 - A connection's `reconnect-schedule` takes a bare duration or crontab, as documented, where it
   refused anything but a mapping.
 - `Engine.reload` takes `dry_run` and `fingerprint` and returns a `ReloadPlan` listing each

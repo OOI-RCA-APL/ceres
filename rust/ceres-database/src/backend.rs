@@ -177,10 +177,16 @@ pub(crate) trait DatabaseBackend: Send + Sync {
 
     /// Run a script of `;`-separated statements.
     ///
-    /// The driver separates them rather than this guessing where one ends. A migration
-    /// relies on that since a `PRAGMA` the SQLite family needs before rebuilding a table
-    /// does nothing inside a transaction someone else opened.
+    /// The driver separates them rather than this guessing where one ends.
     async fn execute_script(&self, sql: &str) -> Result<(), Error>;
+
+    /// Run a migration's script in one transaction, so a failing statement leaves the
+    /// database as it was before the script began.
+    ///
+    /// A SQLite table rebuild needs foreign keys off across the swap, and the pragma does
+    /// nothing inside a transaction, so the SQLite family turns them off before it opens one
+    /// and back on after, refusing to commit while any reference is broken.
+    async fn execute_migration(&self, sql: &str) -> Result<(), Error>;
 
     /// Read the standing an authentication gate needs for one user.
     async fn gate_user(&self, id: uuid::Uuid) -> Result<Option<GateUser>, Error>;
@@ -278,6 +284,7 @@ macro_rules! sqlx_backend {
         dialect = $dialect:expr,
         bind = $bind:path,
         overlaps = $overlaps:expr,
+        foreign_keys = $foreign_keys:expr,
         row = |$row:ident, $table:ident| $decode_row:expr,
         gate = |$id:ident| ($gate_sql:expr, $gate_bind:expr),
     ) => {
@@ -500,6 +507,46 @@ macro_rules! sqlx_backend {
                 Ok(())
             }
 
+            async fn execute_migration(&self, sql: &str) -> Result<(), Error> {
+                let guard: Option<&ForeignKeyGuard> = $foreign_keys;
+                let mut connection = self.0.acquire().await?;
+                if let Some(guard) = guard {
+                    sqlx::raw_sql(sqlx::AssertSqlSafe(guard.off))
+                        .execute(&mut *connection)
+                        .await?;
+                }
+
+                let ran: Result<(), Error> = async {
+                    // Dropped unfinished on an early return, which rolls it back.
+                    let mut transaction = sqlx::Connection::begin(&mut *connection).await?;
+                    sqlx::raw_sql(sqlx::AssertSqlSafe(sql))
+                        .execute(&mut *transaction)
+                        .await?;
+                    if let Some(guard) = guard {
+                        let broken = sqlx::raw_sql(sqlx::AssertSqlSafe(guard.check))
+                            .fetch_optional(&mut *transaction)
+                            .await?;
+                        if broken.is_some() {
+                            return Err(Error::Refused(
+                                "the migration leaves a foreign key pointing at no row".to_owned(),
+                            ));
+                        }
+                    }
+
+                    transaction.commit().await?;
+                    Ok(())
+                }
+                .await;
+
+                if let Some(guard) = guard {
+                    sqlx::raw_sql(sqlx::AssertSqlSafe(guard.on))
+                        .execute(&mut *connection)
+                        .await?;
+                }
+
+                ran
+            }
+
             async fn gate_user(&self, id: uuid::Uuid) -> Result<Option<GateUser>, Error> {
                 let $id = id;
                 let (sql, bound) = ($gate_sql, $gate_bind);
@@ -524,6 +571,22 @@ macro_rules! sqlx_backend {
 /// its own way.
 const GATE_SQL: &str = "SELECT \"admin\", \"disabled\" FROM \"users\" WHERE \"id\" = ";
 
+/// What a migration runs around its transaction to rebuild tables that others reference.
+struct ForeignKeyGuard {
+    /// Turns enforcement off, outside the transaction where it takes effect.
+    off: &'static str,
+    /// Turns enforcement back on once the transaction ends, committed or not.
+    on: &'static str,
+    /// Answers a row for each reference the script broke, run before committing.
+    check: &'static str,
+}
+
+const SQLITE_FOREIGN_KEYS: ForeignKeyGuard = ForeignKeyGuard {
+    off: "PRAGMA foreign_keys = OFF",
+    on: "PRAGMA foreign_keys = ON",
+    check: "PRAGMA foreign_key_check",
+};
+
 sqlx_backend!(
     SqliteBackend,
     pool = sqlx::SqlitePool,
@@ -532,6 +595,7 @@ sqlx_backend!(
     bind = bind_sqlite,
     // One writer at a time, whatever a transaction asks for.
     overlaps = false,
+    foreign_keys = Some(&SQLITE_FOREIGN_KEYS),
     row = |row, table| crate::dynamic::sqlite_row(row, table),
     gate = |id| (format!("{GATE_SQL}?"), id.to_string()),
 );
@@ -545,6 +609,8 @@ sqlx_backend!(
     // MVCC is how this backend works so writers already overlap and a concurrent
     // transaction is what it opens anyway.
     overlaps = true,
+    // PostgreSQL checks a foreign key whenever a row changes, inside a transaction too.
+    foreign_keys = None,
     row = |row, table| {
         let _ = table;
         crate::dynamic::postgres_row(row)
@@ -757,6 +823,11 @@ impl DatabaseBackend for crate::turso::TursoBackend {
     }
 
     async fn execute_script(&self, sql: &str) -> Result<(), Error> {
+        self.execute_script(sql).await
+    }
+
+    // A Turso script already runs in one transaction of its own.
+    async fn execute_migration(&self, sql: &str) -> Result<(), Error> {
         self.execute_script(sql).await
     }
 
