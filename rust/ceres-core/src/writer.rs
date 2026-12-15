@@ -265,7 +265,7 @@ mod tests {
         };
 
         for (referenced, holder) in [
-            ("users", "settings"),
+            ("users", "user_variables"),
             ("users", "workspaces"),
             ("users", "workspace_edits"),
             ("workspaces", "workspace_edits"),
