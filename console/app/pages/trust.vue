@@ -43,7 +43,7 @@ const steps = [
 </script>
 
 <template>
-  <c-card-page centered title="Trust this server?">
+  <c-card-page title="Trust this server?">
     <div v-if="authority != null" class="flex flex-col gap-3 p-3">
       <c-text variant="body2">
         This server's certificate is signed by its own certificate authority. Trust the authority
