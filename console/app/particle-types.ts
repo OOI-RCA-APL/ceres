@@ -4,7 +4,7 @@ import type { MaybeRefOrGetter } from 'vue'
 import { Address } from '@/api/address'
 import type { ParticleTypeInfo } from '@/api/components'
 import { useEngine } from '@/api/engine'
-import type { ParticleDataSource } from '@/data-sources'
+import type { DataEntry, ParticleDataSource } from '@/data-sources'
 import { describeSchemaType, isType } from '@/schema-form'
 import type { Schema } from '@/schema-form'
 import { useWorkspace } from '@/workspace'
@@ -203,56 +203,50 @@ export function describeFieldDescription(schema: unknown): string | undefined {
     : undefined
 }
 
-/** The unit particle `sources` declare for their fields, joined when they differ. `resolveAddress`
-maps a source's address selector to the concrete address its types are keyed by. */
-function deriveParticleUnit(
-  sources: readonly ParticleDataSource[],
-  resolveAddress: (address: ParticleDataSource['address']) => string | null,
-  typesByAddress: Map<string, ParticleTypeInfo[]>,
-): string {
-  const units = new Set<string>()
-  for (const source of sources) {
-    const address = resolveAddress(source.address)
-    const types = address == null ? [] : (typesByAddress.get(address) ?? [])
-    const unit = fieldUnit(types, source.type, source.field)
-    if (unit != null) {
-      units.add(unit)
-    }
-  }
-
-  return [...units].join(', ')
-}
-
-/** The unit particle `sources` declare, recomputed as they change, which a chart's axis and a
-meter show when their own unit setting is blank.
+/** The unit each particle entry's field declares, by entry ID, which decides the axis a chart
+plots it on and names that axis. An entry declaring none is left out.
 
 `workspace` resolves each source's address selector to the concrete component.
 */
-export function useDerivedParticleUnit(
-  sources: MaybeRefOrGetter<readonly ParticleDataSource[]>,
+export function useDeclaredUnits(
+  entries: MaybeRefOrGetter<readonly DataEntry[]>,
   workspace: {
     resolveAddress: (
       value: ParticleDataSource['address'],
     ) => { toString(): string } | null | undefined
   },
 ) {
-  const shown = $computed(() => toValue(sources))
-
   const resolve = (value: ParticleDataSource['address']) =>
     workspace.resolveAddress(value)?.toString() ?? null
 
+  const particles = $computed(() =>
+    toValue(entries).flatMap((entry) =>
+      entry.source.kind === 'particle'
+        ? [{ id: entry.id, source: entry.source, address: resolve(entry.source.address) }]
+        : [],
+    ),
+  )
+
   const addresses = $computed(() =>
-    shown.flatMap((source) => {
-      const resolved = resolve(source.address)
-      return resolved == null ? [] : [resolved]
-    }),
+    particles.flatMap(({ address }) => (address == null ? [] : [address])),
   )
 
   const types = $(useParticleTypesByAddress(() => addresses).types)
 
-  const unit = $computed(() => deriveParticleUnit(shown, resolve, types))
+  const declared = $computed(() => {
+    const units = new Map<string, string>()
+    for (const { id, source, address } of particles) {
+      const shown = address == null ? [] : (types.get(address) ?? [])
+      const unit = fieldUnit(shown, source.type, source.field)
+      if (unit != null) {
+        units.set(id, unit)
+      }
+    }
 
-  return { unit: $$(unit) }
+    return units as ReadonlyMap<string, string>
+  })
+
+  return { declared: $$(declared) }
 }
 
 /** The unit `type`'s `field` declares among `types`, when it declares one. */

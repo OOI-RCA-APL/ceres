@@ -1,7 +1,7 @@
 <script lang="ts" setup>
-import { chartAxisIndexes, chartAxisName, chartUnitGroups } from '@/chart-entries'
-import type { DataEntry, ParticleDataSource } from '@/data-sources'
-import { useDerivedParticleUnit } from '@/particle-types'
+import { chartAxisName, chartUnitGroups } from '@/chart-entries'
+import type { DataEntry } from '@/data-sources'
+import { useDeclaredUnits } from '@/particle-types'
 import { useWorkspace } from '@/workspace'
 import type { ChartAxis } from '@/workspace'
 
@@ -17,19 +17,12 @@ const axis = $(defineModel<ChartAxis>({ required: true }))
 
 const workspace = useWorkspace()
 
-const group = $computed(() => chartUnitGroups(entries)[index])
+const declared = $(useDeclaredUnits(() => entries, workspace).declared)
 
-const particleSources = $computed(() => {
-  const indexes = chartAxisIndexes(entries)
-  return entries.flatMap((entry): ParticleDataSource[] =>
-    entry.source.kind === 'particle' && indexes.get(entry.id) === index ? [entry.source] : [],
-  )
-})
-
-const derived = $(useDerivedParticleUnit(() => particleSources, workspace).unit)
+const group = $computed(() => chartUnitGroups(entries, declared)[index])
 
 // Offered as the unit input's placeholder so a blank setting says what the axis will show.
-const defaultName = $computed(() => chartAxisName(group, derived))
+const defaultName = $computed(() => chartAxisName(group))
 </script>
 
 <template>

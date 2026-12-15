@@ -20,6 +20,9 @@ export type ParticlePoint = [number, DataValue]
 /** A particle source the history loads, by the ID its lines are drawn under. */
 export type ParticleHistoryEntry = { id: string; source: ParticleDataSource }
 
+/** The least and greatest value a line holds. */
+export type ParticleExtent = { min: number; max: number }
+
 /** One line the history draws: an entry, or one connection of an entry whose type several
 connections produce, which never blend into one line. */
 export type ParticleLine = {
@@ -203,16 +206,16 @@ export function useParticleHistory(options: {
   /** What each line holds, oldest first. */
   const plotted: Record<string, ParticlePoint[]> = {}
 
-  /** The extent across every line, whatever the legend hides.
+  /** Each line's extent, whatever the legend hides, by line ID.
 
   Held rather than derived, an axis asking for it on every render and a sweep of every record
   costing far too much there. Folded forward as records arrive and recomputed only where they are
-  replaced or dropped.
+  replaced or dropped. Replaced whole on a change, being a shallow ref over a few lines.
   */
-  let extent = $shallowRef<{ min: number; max: number } | null>(null)
+  let extents = $shallowRef<ReadonlyMap<string, ParticleExtent>>(new Map())
 
-  function foldExtent(points: ParticlePoint[]) {
-    let next = extent
+  function foldedExtent(previous: ParticleExtent | undefined, points: ParticlePoint[]) {
+    let next = previous ?? null
     for (const [, value] of points) {
       const current = Number(value)
       if (!Number.isFinite(current)) {
@@ -225,14 +228,43 @@ export function useParticleHistory(options: {
           : { min: Math.min(next.min, current), max: Math.max(next.max, current) }
     }
 
-    extent = next
+    return next
+  }
+
+  function foldExtent(id: string, points: ParticlePoint[]) {
+    const next = foldedExtent(extents.get(id), points)
+    if (next != null) {
+      extents = new Map(extents).set(id, next)
+    }
   }
 
   function recomputeExtent() {
-    extent = null
+    const next = new Map<string, ParticleExtent>()
     for (const id in plotted) {
-      foldExtent(plotted[id]!)
+      const extent = foldedExtent(undefined, plotted[id]!)
+      if (extent != null) {
+        next.set(id, extent)
+      }
     }
+
+    extents = next
+  }
+
+  /** The extent the lines of the entries named in `entryIds` reach together, null before any
+  holds a value. */
+  function extentOf(entryIds: ReadonlySet<string>): ParticleExtent | null {
+    let found: ParticleExtent | null = null
+    for (const line of lines) {
+      const extent = entryIds.has(line.entry.id) ? extents.get(line.id) : undefined
+      if (extent != null) {
+        found =
+          found == null
+            ? extent
+            : { min: Math.min(found.min, extent.min), max: Math.max(found.max, extent.max) }
+      }
+    }
+
+    return found
   }
 
   /** Add `points` to line `id`. Lines stay in time order, which pruning and drawing rely on and a
@@ -255,7 +287,7 @@ export function useParticleHistory(options: {
       line.sort((first, second) => first[0] - second[0])
     }
 
-    foldExtent(points)
+    foldExtent(id, points)
   }
 
   /** The points `particle` adds to `group`'s lines on `connection`, `null` for unsplit lines. */
@@ -553,7 +585,7 @@ export function useParticleHistory(options: {
     plotted,
     lines: computed(() => lines),
     lineIds: computed(() => lineIds),
-    extent: computed(() => extent),
+    extentOf,
     isLoading: computed(() => isLoading),
   }
 }

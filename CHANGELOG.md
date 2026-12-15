@@ -170,6 +170,7 @@ written, and the release workflow refuses a version that has no entry here.
   message payload bytes or average size, the engine's CPU, memory, disks, database and table sizes,
   or what a component's connections received and its routines, jobs and procedures ran. The data
   picker offers all of them under one search, and a chart plots at most two units, one per axis.
+  Particle fields declaring different units with `Unit()` take an axis each, named by the unit.
   A meter counts over a trailing window such as the last 30 days. A table lists each source's value
   now beside its average, minimum, maximum or total over a span, opens a row's history, and adds
   that history as a chart. Saved charts and meters read as sources unchanged.

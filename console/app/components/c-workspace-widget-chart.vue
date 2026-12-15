@@ -14,12 +14,12 @@ import {
 import CChart from '@/components/c-chart.vue'
 import { useDataSeries } from '@/data-loading'
 import { dataSourceName } from '@/data-sources'
-import type { DataEntry, ParticleDataSource } from '@/data-sources'
+import type { DataEntry } from '@/data-sources'
 import { html, type SafeHtml, trusted } from '@/html'
 import icons from '@/icons'
 import { useParticleHistory } from '@/particle-history'
 import type { ParticleHistoryEntry, ParticlePoint } from '@/particle-history'
-import { useDerivedParticleUnit } from '@/particle-types'
+import { useDeclaredUnits } from '@/particle-types'
 import { formatParticleValue } from '@/particle-values'
 import { usePreferences } from '@/preferences'
 import { useTime, utc } from '@/time'
@@ -52,8 +52,9 @@ const particleEntries = $computed(() =>
   ),
 )
 
-const unitGroups = $computed(() => chartUnitGroups(widget.entries))
-const axisIndexes = $computed(() => chartAxisIndexes(widget.entries))
+const declared = $(useDeclaredUnits(() => widget.entries, workspace).declared)
+const unitGroups = $computed(() => chartUnitGroups(widget.entries, declared))
+const axisIndexes = $computed(() => chartAxisIndexes(widget.entries, declared))
 
 const axes = $computed((): ChartAxis[] =>
   unitGroups.length > 1 ? [widget.axis, widget.secondAxis] : [widget.axis],
@@ -139,17 +140,9 @@ const isLoading = $computed(() => history.isLoading.value || loaded.isLoading.va
 const xMin = $computed(() => bounds.start)
 const xMax = $computed(() => bounds.end)
 
-const particleSources = $computed(() =>
-  widget.entries.flatMap((entry): ParticleDataSource[] =>
-    entry.source.kind === 'particle' ? [entry.source] : [],
-  ),
-)
-
-const derivedUnit = $(useDerivedParticleUnit(() => particleSources, workspace).unit)
-
 /** Each axis's name, from its setting or derived from what it plots. */
 const axisNames = $computed(() =>
-  axes.map((axis, index) => axis.unit?.trim() || chartAxisName(unitGroups[index], derivedUnit)),
+  axes.map((axis, index) => axis.unit?.trim() || chartAxisName(unitGroups[index])),
 )
 
 /** The extent the loaded values of the entries on axis `index` reach, which "All Data" fits. */
@@ -167,12 +160,13 @@ function loadedExtent(index: number): { min: number; max: number } | null {
     }
   }
 
-  if (unitGroups[index] === 'unknown') {
-    const extent = history.extent.value
-    if (extent != null) {
-      min = Math.min(min, extent.min)
-      max = Math.max(max, extent.max)
-    }
+  const onAxis = new Set(
+    particleEntries.flatMap(({ id }) => (axisIndexes.get(id) === index ? [id] : [])),
+  )
+  const extent = history.extentOf(onAxis)
+  if (extent != null) {
+    min = Math.min(min, extent.min)
+    max = Math.max(max, extent.max)
   }
 
   return Number.isFinite(min) ? { min, max } : null
@@ -352,8 +346,9 @@ const baseOption: Option = $computed(() => {
           const group = unitGroups[index]
           const value = pointOf(point)[1]
           const decimals = axes[index]?.decimals ?? 2
+          // A particle value reads as it is stored, with the unit its axis names.
           const read =
-            group === 'unknown' || typeof value !== 'number'
+            group === 'unknown' || group?.startsWith('declared:') || typeof value !== 'number'
               ? `${formatParticleValue(value, decimals)}${axisNames[index] ? ' ' + axisNames[index] : ''}`
               : formatChartValue(group, value, decimals)
           return html`${trusted(String(point.marker ?? ''))} ${point.seriesName}:

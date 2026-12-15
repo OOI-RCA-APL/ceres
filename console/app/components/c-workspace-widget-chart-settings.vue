@@ -3,8 +3,9 @@ import { chartAccepts, chartUnitGroups } from '@/chart-entries'
 import type { ParticleManualEntry } from '@/components/c-particle-manual-entry.vue'
 import type { DataSource } from '@/data-sources'
 import { particleEntry } from '@/particle-series'
+import { useDeclaredUnits } from '@/particle-types'
 import { storedFields, storedRange, type TimeRange } from '@/time-range'
-import { ChartWidgetFitModel, useMixedFields } from '@/workspace'
+import { ChartWidgetFitModel, useMixedFields, useWorkspace } from '@/workspace'
 import type { ChartWidget } from '@/workspace'
 
 const { widget } = defineProps<{
@@ -27,7 +28,10 @@ function addEntry(entry: ParticleManualEntry) {
   widget.entries = [...widget.entries, particleEntry(entry, entry.label ?? null)]
 }
 
-const hasSecondAxis = $computed(() => chartUnitGroups(widget.entries).length > 1)
+const workspace = useWorkspace()
+const declared = $(useDeclaredUnits(() => widget.entries, workspace).declared)
+
+const hasSecondAxis = $computed(() => chartUnitGroups(widget.entries, declared).length > 1)
 
 /** Why the chart cannot take `source`, its axes being full with other units. */
 function chartRefusal(source: DataSource): string | null {

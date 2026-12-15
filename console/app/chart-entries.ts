@@ -6,17 +6,39 @@ import type { ChartWidget, ChartWidgetSeriesType } from '@/workspace'
 /** The most unit groups one chart plots, one on each side. */
 export const chartAxisLimit = 2
 
-/** The unit groups `entries` plot, in the order their first entry appears, which is the order the
-axes take them: the first on the left, the second on the right. */
-export function chartUnitGroups(entries: readonly DataEntry[]): DataUnitGroup[] {
-  return [...new Set(entries.map((entry) => dataUnitGroup(entry.source)))]
+/** What one axis plots: a unit group, or the unit particle fields declare, which keeps fields
+declaring different units apart where their group alone would join them. */
+export type ChartAxisGroup = DataUnitGroup | `declared:${string}`
+
+/** The unit each entry's particle field declares, by entry ID. An entry missing from it declares
+none, as every non-particle entry. */
+export type ChartDeclaredUnits = ReadonlyMap<string, string>
+
+const noDeclaredUnits: ChartDeclaredUnits = new Map()
+
+function axisGroupOf(entry: DataEntry, declared: ChartDeclaredUnits): ChartAxisGroup {
+  const unit = declared.get(entry.id)
+  return unit == null ? dataUnitGroup(entry.source) : `declared:${unit}`
 }
 
-/** Which axis each entry plots against by entry ID, `0` for the left and `1` for the right. */
-export function chartAxisIndexes(entries: readonly DataEntry[]): Map<string, 0 | 1> {
-  const groups = chartUnitGroups(entries)
+/** The axis groups `entries` plot, in the order their first entry appears, which is the order the
+axes take them: the first on the left, the second on the right. */
+export function chartUnitGroups(
+  entries: readonly DataEntry[],
+  declared: ChartDeclaredUnits = noDeclaredUnits,
+): ChartAxisGroup[] {
+  return [...new Set(entries.map((entry) => axisGroupOf(entry, declared)))]
+}
+
+/** Which axis each entry plots against by entry ID, `0` for the left and `1` for the right. Groups
+past the second share the right axis, as only fields declaring a third unit bring one. */
+export function chartAxisIndexes(
+  entries: readonly DataEntry[],
+  declared: ChartDeclaredUnits = noDeclaredUnits,
+): Map<string, 0 | 1> {
+  const groups = chartUnitGroups(entries, declared)
   return new Map(
-    entries.map((entry) => [entry.id, groups.indexOf(dataUnitGroup(entry.source)) === 1 ? 1 : 0]),
+    entries.map((entry) => [entry.id, groups.indexOf(axisGroupOf(entry, declared)) >= 1 ? 1 : 0]),
   )
 }
 
@@ -31,10 +53,10 @@ export function chartAccepts(entries: readonly DataEntry[], sources: readonly Da
   return groups.size <= chartAxisLimit
 }
 
-/** The name an axis of `group` takes when its own unit text is blank. Particle values name the
-units their fields declare, `derived`, and a known unit names itself. A count names the interval it
-counts over, which the chart's buckets decide. */
-export function chartAxisName(group: DataUnitGroup | undefined, derived: string): string {
+/** The name an axis of `group` takes when its own unit text is blank. Particle fields name the
+unit they declare and a known unit names itself, while values of no known unit leave it blank. A
+count names the interval it counts over, which the chart's buckets decide. */
+export function chartAxisName(group: ChartAxisGroup | undefined): string {
   switch (group) {
     case 'bytes':
       return 'Bytes'
@@ -46,14 +68,16 @@ export function chartAxisName(group: DataUnitGroup | undefined, derived: string)
       return 'Count'
     case 'unknown':
     case undefined:
-      return derived
+      return ''
+    default:
+      return group.slice('declared:'.length)
   }
 }
 
 /** `value` as an axis of `group` labels it, bytes scaled to a readable binary unit, which changes
 the display and not the dimension. */
 export function formatChartValue(
-  group: DataUnitGroup | undefined,
+  group: ChartAxisGroup | undefined,
   value: number,
   decimals: number,
 ): string {
