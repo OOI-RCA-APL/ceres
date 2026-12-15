@@ -32,6 +32,8 @@
   --spacing-panel-header: 36px;
   --spacing-item: 32px;
   --spacing-table-header: 28px;
+  /* Denser than a panel's header since a dashboard repeats it on every widget. */
+  --spacing-widget-header: 28px;
 }
 
 /* The console's zoom, which the preferences set on the root together with its `zoom`. Viewport

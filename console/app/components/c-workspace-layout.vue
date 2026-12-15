@@ -327,8 +327,8 @@ outer reach is half the gap, so the grips of two widgets facing each other meet 
 const edgeReachInside = 5
 const edgeReachOutside = 4
 
-/** A card's corner radius, `rounded-lg`, which an edge's line stops short of. */
-const cardCornerRadius = 8
+/** A card's corner radius, `rounded-md`, which an edge's line stops short of. */
+const cardCornerRadius = 6
 
 /** Size the widget at `column` from its leading edge. The widget before it gives or takes the
 difference and the rest of the row stays put, as the edge between them is all that moves. */

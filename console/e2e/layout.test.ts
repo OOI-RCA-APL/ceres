@@ -94,17 +94,20 @@ test.describe('workspace rows', () => {
     const y = box.y + box.height / 2
     await page.mouse.move(x, y)
     await page.mouse.down()
-    await page.mouse.move(x, y + 53, { steps: 5 })
 
     // The resting pointer snaps the row to a whole step of 5 px, eased in over the settle time.
-    const snapped = (distance: number) => Math.round((fitted + distance / zoom) / 5) * 5
-    await expect.poll(height).toBeCloseTo(snapped(53), 0)
-    await page.mouse.move(x, y + 61)
+    // Each target rests 1 or 2 px past a step, away from the rounding boundary between two steps,
+    // so the fitted height and the zoom cannot tip it into the neighbor.
+    const step = Math.ceil((fitted + 40) / 5) * 5
+    const reach = (target: number) => y + (target - fitted) * zoom
+    await page.mouse.move(x, reach(step + 1), { steps: 5 })
+    await expect.poll(height).toBeCloseTo(step, 0)
+    await page.mouse.move(x, reach(step + 7))
     await expect(async () => {
-      expect(await height()).toBeCloseTo(fitted + 61 / zoom, 0)
+      expect(await height()).toBeCloseTo(step + 7, 0)
     }).toPass({ timeout: 100, intervals: [0] })
     await page.mouse.up()
-    await expect.poll(height).toBeCloseTo(snapped(61), 0)
+    await expect.poll(height).toBeCloseTo(step + 5, 0)
   })
 
   test("a widget's bottom edge sizes its row from just inside the widget", async ({

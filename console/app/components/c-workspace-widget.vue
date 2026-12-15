@@ -457,7 +457,7 @@ function onFrameHover(event: PointerEvent) {
   <c-context-menu v-else :content="menuContent" :items="menuItems">
     <div
       ref="card"
-      class="relative flex h-full flex-col overflow-hidden rounded-lg"
+      class="relative flex h-full flex-col overflow-hidden rounded-md"
       :class="[
         !widget.frameless && 'border border-default bg-elevated',
         widget.frameless && 'group/frameless',
@@ -511,7 +511,7 @@ function onFrameHover(event: PointerEvent) {
       </div>
       <div
         v-else
-        class="touch-none bg-elevated px-2 py-1"
+        class="h-widget-header bg-elevated flex touch-none items-center px-2"
         data-widget-header
         :style="{ cursor: workspace.drag != null ? 'grabbing' : 'grab' }"
         @mousedown.prevent="onPress"
@@ -519,14 +519,14 @@ function onFrameHover(event: PointerEvent) {
         @touchmove.prevent
         @touchstart.prevent="onPress"
       >
-        <div class="flex flex-nowrap items-center">
+        <div class="flex min-w-0 grow flex-nowrap items-center">
           <c-text
             :class="
               isNameOffered
                 ? 'max-w-none overflow-visible'
                 : 'max-w-60 overflow-hidden text-ellipsis whitespace-nowrap'
             "
-            variant="th"
+            variant="title3"
             @pointerenter="isNameHovered = true"
             @pointerleave="isNameHovered = false"
           >
