@@ -72,19 +72,59 @@ components:
         retries: 2
         retry-delay: 10s
 
-    # Pruners automatically delete old records on a cron schedule. Uncomment
-    # to enable periodic cleanup.
-    # pruners:
-    #   - name: prune-old-logs
-    #     prunes: log-entry
-    #     schedule: "0 0 * * *"
-    #     filter:
-    #       max-age: 7d
-    #   - name: prune-old-messages
-    #     prunes: message
-    #     schedule: "0 0 * * *"
-    #     filter:
-    #       max-age: 3d
+    # Exporters write records to files in the `archive` mount, one file per
+    # period. Live ones append records as they are stored, and scheduled runs
+    # rewrite recent periods from the database. See docs/exporters.md.
+    exporters:
+      - name: messages
+        exports: message
+        format: csv
+        mount: archive
+        period: hour
+        schedule: "5 * * * *"
+      - name: navigation
+        exports: particle
+        type: driver.NavigationParticle
+        filter: {connection: navigation}
+        format: {class: csv, arguments: {header: true}}
+        fields: time:timestamp, id, latitude, longitude, depth
+        mount: archive
+        period: day
+      - name: environment
+        exports: particle
+        type: driver.EnvironmentParticle
+        format:
+          class: netcdf
+          arguments:
+            global_attributes: {title: Omnibus submarine environment}
+        mount: archive
+        period: day
+        schedule: 15m
+      - name: power
+        exports: particle
+        type: driver.PowerParticle
+        format: {class: exporters.TabWriter, arguments: {header-line: true}}
+        mount: archive
+        period: day
+      - name: alerts
+        exports: alert
+        format: jsonl
+        mount: archive
+        period: day
+
+    # Pruners delete old records from the database on a schedule. The exported
+    # files keep them.
+    pruners:
+      - name: prune-old-logs
+        prunes: log-entry
+        schedule: "0 * * * *"
+        filter:
+          min-age: 14d
+      - name: prune-old-messages
+        prunes: message
+        schedule: "0 0 * * *"
+        filter:
+          min-age: 30d
 
   # Server simulators that mimic instrument feeds for local development,
   # grouped under one node with no class of its own.

@@ -216,7 +216,9 @@ make omnibus
 The seed, in `examples/omnibus/seed`, holds users with their passwords equal to their
 names (`admin`, an `operator` in the "Pilots" group, a `viewer` in the "Observers" group
 and a disabled `retired`), the groups' permissions, and workspaces using every widget kind.
-Loading it again resets those rows and leaves everything else alone.
+Loading it again resets those rows and leaves everything else alone. Its exporters write to
+`local/archive` as records arrive, and `ceres export` and `ceres playback` run against it like
+any deployment.
 
 ### A Video Source for Local Work
 

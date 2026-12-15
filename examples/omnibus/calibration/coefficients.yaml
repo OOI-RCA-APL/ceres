@@ -1,0 +1,11 @@
+# Coefficients the environment sensor's readings would be corrected with,
+# served by the `calibration-coefficients` query.
+temperature:
+  offset: -0.12
+  gain: 1.003
+salinity:
+  offset: 0.04
+  gain: 0.998
+dissolved-oxygen:
+  offset: 0.0
+  gain: 1.012

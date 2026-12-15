@@ -95,10 +95,10 @@
           {
             "id": "0193e000-0000-7000-8000-000000000322",
             "type": "files",
-            "name": "Output Files",
+            "name": "Files",
             "width": 60,
             "component": "@omnibus",
-            "mount": "@omnibus/output",
+            "mount": null,
             "path": []
           }
         ]

@@ -195,6 +195,20 @@ class OmnibusDriver(Component):
     # console's "Files" page. Its path is set in `ceres.yaml`.
     output: Bound[Mount] = Mount.Field(..., title="Output")
 
+    # The exporters in `ceres.yaml` write here, one folder per day, so the
+    # "Files" page browses the archive by date.
+    archive: Bound[Mount] = Mount.Field(
+        "./local/archive",
+        title="Archive",
+        layout="{yyyy}/{MM}/{dd}",
+        files={"note": "notes/{HH}{mm}{ss}_{sequence}.txt"},
+        atoms=["sequence"],
+    )
+
+    # Shipped with the example and never written, so the console offers it for
+    # viewing only.
+    calibration: Bound[Mount] = Mount.Field("./calibration", writable=False)
+
     # Typed configuration objects populated from `ceres.yaml` arguments.
     depth_limits: DepthLimits
     temperature_limits: TemperatureLimits
@@ -208,6 +222,7 @@ class OmnibusDriver(Component):
     def __setup__(self) -> None:
         """Initialize mutable state after the component is constructed."""
         self._status = SubmarineStatus()
+        self._notes = 0
 
     # `@sieve(connection)` registers a method as a data parser for a specific
     # connection. Each message received on that connection is passed through
@@ -521,6 +536,23 @@ class OmnibusDriver(Component):
                 self.system.log.critical(reason)
 
         return {"level": level}
+
+    @action
+    async def write_note(self, text: str) -> dict:
+        """Keep a note in today's archive folder, named by the time and a sequence number.
+
+        Args:
+            text: What the note says.
+        """
+        self._notes += 1
+        path = self.archive.file("note", utc(), {"sequence": self._notes})
+        path.write_text(text + "\n")
+        return {"name": path.name}
+
+    @query
+    async def calibration_coefficients(self) -> str:
+        """Read the instrument coefficients shipped in the read-only calibration mount."""
+        return (self.calibration / "coefficients.yaml").read_text()
 
     @action
     async def synchronize_clock(self) -> dict:
