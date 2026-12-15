@@ -41,7 +41,7 @@ function create() {
             class="relative flex flex-col gap-1 pr-3 pb-1.5"
             :class="label != null && 'mt-1 ml-3'"
           >
-            <c-text v-if="label != null" class="pt-1" variant="mono-sm">{{ label }}</c-text>
+            <c-text v-if="label != null" class="pt-1" variant="label">{{ label }}</c-text>
             <c-description
               v-if="description"
               class="pb-0.5 text-2xs text-muted"

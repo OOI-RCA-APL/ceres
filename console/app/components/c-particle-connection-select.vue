@@ -54,7 +54,7 @@ function onCreate(label: string) {
 
 <template>
   <div>
-    <c-text class="text-muted mb-1" variant="mono-sm">Connection</c-text>
+    <c-text class="mb-1" variant="label">Connection</c-text>
     <c-select-menu
       class="w-full"
       create-item

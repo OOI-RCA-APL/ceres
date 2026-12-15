@@ -14,10 +14,8 @@ const { centered = false } = defineProps<{
     <template v-if="$slots['header-append'] != null" #header-append>
       <slot name="header-append" />
     </template>
-    <div
-      class="flex flex-col gap-3 bg-page p-4"
-      :class="centered ? 'items-center pt-10' : 'items-start'"
-    >
+    <!-- Centered on the page, so a wide window leaves even margins rather than one empty side. -->
+    <div class="bg-page flex flex-col items-center gap-3 p-4" :class="centered && 'pt-10'">
       <c-panel
         v-if="$slots.default != null"
         class="w-full"

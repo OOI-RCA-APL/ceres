@@ -32,7 +32,7 @@ const alignments: Record<SchemaFormAlign, string> = {
     :class="alignments[align]"
     @click="$emit('click', $event)"
   >
-    <c-text inline variant="mono-sm">{{ label }}</c-text>
+    <c-text inline variant="label">{{ label }}</c-text>
     <c-text v-if="showType || $slots['label-append']" class="text-muted" inline variant="mono-sm">
       <template v-if="showType">
         <span class="mr-1">{{ '⸱' }}</span>

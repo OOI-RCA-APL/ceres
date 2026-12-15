@@ -40,7 +40,7 @@ function onCreate(label: string) {
 
 <template>
   <div>
-    <c-text class="text-muted mb-1" variant="mono-sm">Particle Type</c-text>
+    <c-text class="mb-1" variant="label">Particle Type</c-text>
     <c-select-menu
       class="w-full"
       create-item

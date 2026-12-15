@@ -44,10 +44,17 @@ const statisticsSeconds = computed({
             class="w-32"
             :icon="colorModeIcon"
             :items="colorModeOptions"
+            size="sm"
           />
         </c-preference-row>
         <c-preference-row description="How large the console draws in this browser." label="Zoom">
-          <c-select v-model="preferences.zoom" aria-label="Zoom" class="w-32" :items="zoomItems" />
+          <c-select
+            v-model="preferences.zoom"
+            aria-label="Zoom"
+            class="w-32"
+            :items="zoomItems"
+            size="sm"
+          />
         </c-preference-row>
       </c-panel>
 
@@ -73,6 +80,7 @@ const statisticsSeconds = computed({
             aria-label="Statistics Duration"
             class="w-32"
             :items="statisticsDurationItems"
+            size="sm"
           />
         </c-preference-row>
       </c-panel>

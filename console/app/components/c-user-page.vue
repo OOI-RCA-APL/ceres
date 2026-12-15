@@ -293,7 +293,7 @@ async function logout() {
               variant="outline"
               @click="promptChangePassword"
             />
-            <c-button :icon="icons.edit" label="Edit" @click="form.edit()" />
+            <c-button :icon="icons.edit" label="Edit" size="sm" @click="form.edit()" />
           </template>
           <template v-else>
             <c-button
