@@ -42,9 +42,9 @@ async def test_names_order_by_code_point() -> None:
 
 
 async def test_addresses_order_by_code_point() -> None:
-    """The engine root sorts after component addresses because `~` is above `@` in code point."""
+    """The engine sorts before every component because it is the shortest `@` address."""
     database = await _database()
-    addresses = [Address("~"), Address("@abc"), Address("@abc.cde"), Address("@cde")]
+    addresses = [Address("@cde"), Address("@abc"), Address("@abc.cde"), Address("@")]
     for address in addresses:
         await database.variables.create(Variable.Create(address=address, name="value", value=0))
 
@@ -52,9 +52,9 @@ async def test_addresses_order_by_code_point() -> None:
         str(variable.address) for variable in await database.variables.where(order="address")
     ]
 
-    assert ordered == ["@abc", "@abc.cde", "@cde", "~"], (
-        "A locale collation folds punctuation away and puts `~` first. Ceres orders addresses by "
-        "code point so a component tree reads the same on every deployment."
+    assert ordered == ["@", "@abc", "@abc.cde", "@cde"], (
+        "A locale collation folds punctuation away and sorts names by letters alone. Ceres orders "
+        "addresses by code point so a component tree reads the same on every deployment."
     )
 
 

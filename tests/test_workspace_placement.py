@@ -15,7 +15,7 @@ async def test_workspace_defaults_to_engine_placement() -> None:
     database = await _setup_database()
     workspace = await database.workspaces.create(Workspace.Create(name="home"))
 
-    assert workspace.scope == Address("~")
+    assert workspace.scope == Address("@")
     assert workspace.scope.is_engine
 
     await database.dispose()
@@ -40,7 +40,7 @@ async def test_filter_by_placement_selects_one_placement() -> None:
         Workspace.Create(name="rig view", scope=Address("@rig"))
     )
 
-    on_engine = {current.id for current in await database.workspaces.where(scope=Address("~"))}
+    on_engine = {current.id for current in await database.workspaces.where(scope=Address("@"))}
     on_rig = {current.id for current in await database.workspaces.where(scope=Address("@rig"))}
 
     assert on_engine == {engine_placed.id}

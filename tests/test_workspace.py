@@ -26,7 +26,7 @@ async def test_workspace_scope_defaults_to_the_engine_root() -> None:
     created = await engine.workspaces.create(Workspace.Create(name="home"))
     fetched = await engine.workspaces.get(created.id)
     assert fetched is not None
-    assert fetched.scope == Address("~")
+    assert fetched.scope == Address("@")
 
     await engine.database.dispose()
 

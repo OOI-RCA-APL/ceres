@@ -624,7 +624,7 @@
         "type": "json"
       },
       {
-        "default": "'~'::text",
+        "default": "'@'::text",
         "name": "scope",
         "nullable": false,
         "type": "text"

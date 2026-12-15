@@ -145,7 +145,7 @@ async def test_batch_effective_access_includes_the_engine_root() -> None:
     result = await get_all_effective_access(engine=engine, user_id=user.id)
 
     entries = {str(entry.address): entry.level for entry in result}
-    assert entries["~"] == ComponentAccessLevel.VIEW
+    assert entries["@"] == ComponentAccessLevel.VIEW
 
     await engine.database.dispose()
 
@@ -166,17 +166,17 @@ async def test_batch_effective_access_raises_the_engine_root_with_an_all_grant()
     result = await get_all_effective_access(engine=engine, user_id=user.id)
 
     entries = {str(entry.address): entry.level for entry in result}
-    assert entries["~"] == ComponentAccessLevel.MANAGE
+    assert entries["@"] == ComponentAccessLevel.MANAGE
 
     await engine.database.dispose()
 
 
 async def test_single_effective_access_resolves_the_engine_root() -> None:
-    """The single-address route accepts `~` rather than treating it as a missing component."""
+    """The single-address route accepts `@` rather than treating it as a missing component."""
     engine, *_ = await _build_engine()
     user = await _create_user(engine)
 
-    result = await get_effective_access(engine=engine, user_id=user.id, address=Address("~"))
+    result = await get_effective_access(engine=engine, user_id=user.id, address=Address("@"))
 
     assert result.level == ComponentAccessLevel.VIEW
 
@@ -216,12 +216,12 @@ def test_permission_data_rejects_invalid_component_address() -> None:
 
 
 def test_permission_data_rejects_bare_root_component_target() -> None:
-    """A `component` grant targeting bare `@` is rejected, `@` no longer parses as an `Address`.
+    """A `component` grant targeting the engine `@` is rejected, since `all` already grants that.
 
     This is a 422 at the route layer, `UserPermissionData` validation raises before the PUT
     handler runs.
     """
-    with pytest.raises(ValidationError):
+    with pytest.raises(ValidationError, match="cannot target the engine"):
         UserPermissionData(
             target_type=PermissionTargetType.COMPONENT,
             target="@",

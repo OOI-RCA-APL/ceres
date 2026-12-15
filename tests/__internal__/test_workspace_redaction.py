@@ -335,7 +335,7 @@ def test_pin_widget_addresses_resolves_relative_values_at_the_engine_root() -> N
         ]
     }
 
-    pinned = pin_widget_addresses(data, Address("~"))
+    pinned = pin_widget_addresses(data, Address("@"))
 
     a, b, c = pinned["layout"][0]["widgets"]
     assert a["procedureAddress"] == "@rig"

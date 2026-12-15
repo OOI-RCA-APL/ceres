@@ -9,7 +9,7 @@ const { current = null, disabled = false } = defineProps<{
   disabled?: boolean
 }>()
 
-/** The chosen location, `~` for Global, null before anything is chosen. */
+/** The chosen location, `@` for Global, null before anything is chosen. */
 let value = $(defineModel<string | null>({ default: null }))
 
 const engine = useEngine()

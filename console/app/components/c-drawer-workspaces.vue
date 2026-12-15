@@ -76,7 +76,7 @@ async function choose(workspace: Workspace) {
     below is associated with it. -->
     <nuxt-link
       :class="rowClass"
-      data-workspace-drop-placement="~"
+      data-workspace-drop-placement="@"
       exact-active-class="bg-selected text-primary"
       to="/"
     >

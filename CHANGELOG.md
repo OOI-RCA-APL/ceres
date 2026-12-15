@@ -27,6 +27,11 @@ written, and the release workflow refuses a version that has no entry here.
 - `Node.flush`, and so `Engine.flush`, no longer raises when the database refuses the write. The
   engine holds the records in its write backlog and writes them once the database takes writes
   again.
+- The engine's address is `@`, the top of the address tree, in place of `~`. Migration 14 rewrites
+  stored records, variables and workspace placements, which on a large database takes a while.
+  `@:all` selects the engine and every component, `@:descendants` every component, and `@:children`
+  the top-level components. A selector starting with `~` is refused. A `component` permission
+  grant cannot target `@`, which `all` already covers.
 - Settings are user variables. The `settings` table becomes `user_variables` (migration 13), whose
   names are namespaced with `/`, and the console's open tabs move from `workspaces` to
   `console/workspaces/open`. `ceres.setting` is `ceres.user_variable` (`UserVariable`,

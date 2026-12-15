@@ -115,7 +115,7 @@ def test_engine_startup_logs_the_expiry_warning(tmp_path: Path) -> None:
     assert status[0] is not None
     expires = f"{datetime.fromtimestamp(status[0], UTC):%Y-%m-%d}"
     assert (
-        f"[WARNING] [~] The HTTPS certificate .ceres/tls/server.crt expires on {expires}, "
+        f"[WARNING] [@] The HTTPS certificate .ceres/tls/server.crt expires on {expires}, "
         "in 3 days. Run `ceres generate certificate --force` to replace it."
     ) in logged, logged
     assert logged.count("The HTTPS certificate") == 1

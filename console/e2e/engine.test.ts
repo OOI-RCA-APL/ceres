@@ -69,7 +69,7 @@ test.describe('engine page', () => {
   })
 
   test('copies a card onto a chosen workspace in the view it shows', async ({ engine, page }) => {
-    await engine.ceres('workspaces', 'create', '--name', 'Wall', '--scope', '~')
+    await engine.ceres('workspaces', 'create', '--name', 'Wall', '--scope', '@')
     await login(page, await engine.createUser('copier', { admin: true }))
     await page.goto('/engine')
 

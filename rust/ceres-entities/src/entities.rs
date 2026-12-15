@@ -123,8 +123,7 @@ pub struct Workspace {
     /// Human-readable name of the workspace.
     #[filterable(python = "NonEmptyStr")]
     pub name: String,
-    /// Address this workspace is placed on. `~` is the engine root, anything else a
-    /// component.
+    /// Address this workspace is placed on. `@` is the engine, anything else a component.
     #[filterable(plain)]
     pub scope: Address,
     /// Owning user when this workspace is private, `None` when it is shared.
@@ -420,7 +419,7 @@ mod tests {
         let workspace = Workspace {
             id: "0198c0de-0000-7000-8000-000000000001".parse().unwrap(),
             name: "console".to_string(),
-            scope: Address::parse("~").unwrap(),
+            scope: Address::parse("@").unwrap(),
             owner_id: None,
             show_when_logged_out: false,
             data: Map::new(),
@@ -428,14 +427,14 @@ mod tests {
         assert_eq!(
             serde_json::to_string(&workspace).unwrap(),
             "{\"id\":\"0198c0de-0000-7000-8000-000000000001\",\"name\":\"console\",\
-             \"scope\":\"~\",\"owner_id\":null,\"show_when_logged_out\":false,\"data\":{}}"
+             \"scope\":\"@\",\"owner_id\":null,\"show_when_logged_out\":false,\"data\":{}}"
         );
         // A null owner renders as an empty cell, a boolean as its JSON text, and the
         // payload as its own JSON.
         assert_eq!(
             crate::records::to_csv_lines(&[workspace], true).unwrap(),
             "id,name,scope,owner_id,show_when_logged_out,data\n\
-             0198c0de-0000-7000-8000-000000000001,console,~,,false,{}\n"
+             0198c0de-0000-7000-8000-000000000001,console,@,,false,{}\n"
         );
     }
 

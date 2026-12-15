@@ -27,8 +27,8 @@ describe('resolveWidgetAddress', () => {
   })
 
   it('defaults to nothing at the engine root', () => {
-    expect(resolved(null, '~')).toBeNull()
-    expect(resolved('', '~')).toBeNull()
+    expect(resolved(null, '@')).toBeNull()
+    expect(resolved('', '@')).toBeNull()
   })
 
   it('resolves a relative field under the workspace and keeps an absolute one', () => {

@@ -446,7 +446,7 @@ async def test_all_target_manage_grant_creates_a_shared_engine_workspace() -> No
         workspace=Workspace.Create(name="home"),
     )
 
-    assert created.scope == Address("~")
+    assert created.scope == Address("@")
     assert created.owner_id is None
 
     await engine.database.dispose()
@@ -465,7 +465,7 @@ async def test_any_user_creates_a_private_engine_workspace() -> None:
     )
 
     assert created.owner_id == user.id
-    assert created.scope == Address("~")
+    assert created.scope == Address("@")
 
     await engine.database.dispose()
 
@@ -484,10 +484,10 @@ async def test_owner_moves_a_private_workspace_with_view_on_both_ends() -> None:
         actor=Actor(user=user, unrestricted=False),
         user=user,
         id=private.id,
-        update={"scope": Address("~")},
+        update={"scope": Address("@")},
     )
 
-    assert moved.scope == Address("~")
+    assert moved.scope == Address("@")
 
     await engine.database.dispose()
 
@@ -526,7 +526,7 @@ async def test_moving_a_shared_workspace_requires_manage_on_the_destination() ->
             actor=Actor(user=manager, unrestricted=False),
             user=manager,
             id=shared.id,
-            update={"scope": Address("~")},
+            update={"scope": Address("@")},
         )
 
     await engine.database.dispose()
@@ -568,7 +568,7 @@ async def test_moving_a_workspace_pins_its_relative_widget_addresses() -> None:
         actor=Actor(user=manager, unrestricted=False),
         user=manager,
         id=shared.id,
-        update={"scope": Address("~")},
+        update={"scope": Address("@")},
     )
 
     edit = await engine.workspace_edits.get(manager.id, shared.id)
@@ -716,7 +716,7 @@ async def test_engine_manager_sets_the_logged_out_marker() -> None:
             level=ComponentAccessLevel.MANAGE,
         )
     )
-    shared = await engine.workspaces.create(Workspace.Create(name="home", scope=Address("~")))
+    shared = await engine.workspaces.create(Workspace.Create(name="home", scope=Address("@")))
 
     updated = await update_workspace(
         engine=engine,

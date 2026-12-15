@@ -3159,7 +3159,7 @@ mod tests {
         // A workspace is placed on the engine when its scope is the engine's address,
         // and owned when it names an owner at all.
         let sql = entity_sql(EntityTable::Workspaces, &[("placed_on_engine", "false")]);
-        assert!(sql.contains("\"scope\" = '~'"), "{sql}");
+        assert!(sql.contains("\"scope\" = '@'"), "{sql}");
         let sql = entity_sql(EntityTable::Workspaces, &[("owned", "true")]);
         assert!(sql.contains("\"owner_id\" IS NOT NULL"), "{sql}");
     }

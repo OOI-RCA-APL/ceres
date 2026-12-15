@@ -82,9 +82,9 @@ ceres run all
 ```
 
 ```
-[2026-08-06 16:53:11.156] [INFO] [~] Loading configuration from '/path/to/ceres.yaml'.
-[2026-08-06 16:53:11.160] [INFO] [~] Database appears empty, running migrations.
-[2026-08-06 16:53:11.178] [INFO] [~] Database migrated successfully.
+[2026-08-06 16:53:11.156] [INFO] [@] Loading configuration from '/path/to/ceres.yaml'.
+[2026-08-06 16:53:11.160] [INFO] [@] Database appears empty, running migrations.
+[2026-08-06 16:53:11.178] [INFO] [@] Database migrated successfully.
 [2026-08-06 16:53:11.179] [INFO] [@counter-a] 5
 [2026-08-06 16:53:11.180] [INFO] [@counter-b] 100
 [2026-08-06 16:53:12.181] [INFO] [@counter-a] 6

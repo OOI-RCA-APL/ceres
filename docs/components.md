@@ -185,7 +185,7 @@ In most deployments, components are declared directly at the top level of `ceres
 
 ### Addresses
 
-A component's address describes its position in the tree. `@` is the absolute-address anchor, similar to a leading `/` in a file path: it prefixes every address and is not itself the address of any component. Top-level components have addresses like `@a`, and nested addresses separate levels with `.`. For example, `@a.b.c` refers to component `c`, child of `@a.b`, child of `@a`. `@` is also the base of selectors that span every component (`@:all`). If you want a shared root that all your components live under, declare an ordinary component and nest everything else beneath it.
+A component's address describes its position in the tree. The engine is the top of the tree, with address `@`, and every component address starts from it, similar to `/` in a file path. Top-level components have addresses like `@a`, and nested addresses separate levels with `.`. For example, `@a.b.c` refers to component `c`, child of `@a.b`, child of `@a`. Selectors reach parts of the tree from an address: `@:all` is the engine and every component, `@:descendants` every component, and `@:children` the top-level components. If you want a shared root that all your components live under, declare an ordinary component and nest everything else beneath it.
 
 ### Lifecycle Rules
 

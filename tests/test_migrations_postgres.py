@@ -124,7 +124,7 @@ async def test_placement_migration_converts_and_preserves_data(store) -> None:
 
     rows = await store.fetch("SELECT name, scope FROM workspaces", [])
     placements = {str(row["name"]): str(row["scope"]) for row in rows}
-    assert placements == {"legacy global": "~", "rig view": "@rig"}
+    assert placements == {"legacy global": "@", "rig view": "@rig"}
 
     rows = await store.fetch("SELECT count(*) AS count FROM workspace_edits", [])
     assert rows[0]["count"] == 1

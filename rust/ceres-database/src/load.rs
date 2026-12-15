@@ -461,7 +461,7 @@ impl EntityTable {
             (Self::Workspaces | Self::Users | Self::Groups, "id") => {
                 Some(ColumnDefault::GeneratedUuid)
             }
-            (Self::Workspaces, "scope") => Some(ColumnDefault::Literal("~".into())),
+            (Self::Workspaces, "scope") => Some(ColumnDefault::Literal("@".into())),
             (Self::Workspaces, "owner_id") => Some(ColumnDefault::Literal(Value::Null)),
             (Self::Workspaces, "show_when_logged_out") => {
                 Some(ColumnDefault::Literal(false.into()))

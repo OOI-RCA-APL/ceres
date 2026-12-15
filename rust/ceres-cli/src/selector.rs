@@ -1,9 +1,9 @@
 //! Component address selectors.
 //!
 //! A selector consists of one or more pipe-separated segments where each segment is either a
-//! literal address (e.g. `@sensor`), the special base `~` (engine), or a base followed by a
-//! modifier (`:all`, `:children`, `:descendants`). The engine resolves and matches selectors,
-//! the CLI validates their form and passes them through.
+//! literal address (e.g. `@sensor`, or `@` for the engine) or a base followed by a modifier
+//! (`:all`, `:children`, `:descendants`). The engine resolves and matches selectors, the CLI
+//! validates their form and passes them through.
 
 use std::sync::LazyLock;
 
@@ -16,7 +16,7 @@ static SEGMENT_REGEX: LazyLock<Regex> = LazyLock::new(|| {
     let name = NAME_PATTERN;
     let modifier = r":(all|children|descendants)";
     let path = format!(r"@?{name}(\.{name})*");
-    let segment = format!(r"\~(:(all|descendants))?|{path}({modifier})?|@{modifier}|{modifier}");
+    let segment = format!(r"@|{path}({modifier})?|@{modifier}|{modifier}");
 
     Regex::new(&format!(r"^(?:{segment})(\|(?:{segment}))*$")).expect("the pattern compiles")
 });
@@ -28,6 +28,10 @@ pub struct Selector(String);
 impl Selector {
     /// Validate a selector's textual form.
     pub fn parse(text: &str) -> Result<Self> {
+        if text.split('|').any(|segment| segment.starts_with('~')) {
+            fail!("Invalid address selector {text:?}. The engine's address is `@`.");
+        }
+
         if !SEGMENT_REGEX.is_match(text) {
             fail!(
                 "Invalid address selector {text:?}. If your shell expanded a wildcard, quote \
@@ -73,10 +77,10 @@ mod tests {
             "sensor.child",
             "@sensor",
             "@sensor.child:descendants",
-            "~",
-            "~:all",
+            "@",
+            "@:all",
             "@:children",
-            "a|b.c|~:descendants",
+            "a|b.c|@:descendants",
         ] {
             assert!(Selector::parse(text).is_ok(), "{text} failed to parse");
         }
@@ -90,7 +94,8 @@ mod tests {
             "sensor.*",
             "1sensor",
             "a||b",
-            "~:children",
+            "~",
+            "@a|~:all",
         ] {
             assert!(Selector::parse(text).is_err(), "{text} parsed");
         }

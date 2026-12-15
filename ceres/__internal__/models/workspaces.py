@@ -177,8 +177,8 @@ class WorkspaceCreate(BaseUUIDEntityCreate, slots=True):
 
     name: NonEmptyStr
     """Human-readable name of the workspace."""
-    scope: Address = Address("~")
-    """Address this workspace is placed on. `~` is the engine root, anything else a component."""
+    scope: Address = Address("@")
+    """Address this workspace is placed on. `@` is the engine, anything else a component."""
     owner_id: UUID | None = None
     """Owning user when this workspace is private, `None` when it is shared."""
     show_when_logged_out: bool = False

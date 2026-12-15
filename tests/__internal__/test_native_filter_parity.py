@@ -198,7 +198,7 @@ VECTORS: dict[type[Any], list[list[tuple[str, str]]]] = {
         [("address", "@sensor:all")],
         [("address", "@sensor.temp|@motor")],
         [("address", "@motor"), ("address", "@sensor:descendants")],
-        [("address", "~:descendants")],
+        [("address", "@:descendants")],
         [("address", "@:children")],
         [("address", "all")],
         [("root", "@sensor"), ("address", ":children")],

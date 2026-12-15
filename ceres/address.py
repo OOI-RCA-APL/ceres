@@ -16,7 +16,7 @@ if TYPE_CHECKING:
 _NAME = _NAME_PATTERN[1:-1]
 _MODIFIER = r":(all|children|descendants)"
 _PATH = rf"@?{_NAME}(\.{_NAME})*"
-_SEGMENT = rf"\~(:(all|descendants))?|{_PATH}({_MODIFIER})?|@{_MODIFIER}|{_MODIFIER}"
+_SEGMENT = rf"{_PATH}({_MODIFIER})?|@({_MODIFIER})?|{_MODIFIER}"
 
 __all__ = [
     "AddressSelector",
@@ -30,13 +30,15 @@ class AddressSelector:
 
     Selectors support a small DSL for matching addresses by exact value or by structural
     relationship. A selector consists of one or more pipe-separated segments where each segment
-    is either a literal address (e.g. `@sensor`), the special base `~` (engine), or a base
-    followed by a modifier. The base `@` selects every component and requires a modifier, it
-    is not a matchable address on its own:
+    is either a literal address (e.g. `@sensor`, or `@` for the engine) or a base followed by a
+    modifier:
 
     - `:all` matches the base itself plus every descendant.
     - `:children` matches only the immediate children of the base.
     - `:descendants` matches every descendant of the base, but not the base itself.
+
+    The engine is the base of every component, so `@:all` matches the engine and every component,
+    and `@:descendants` every component.
 
     Instances are interned by their textual form so equal selectors share memory.
     """
@@ -101,6 +103,9 @@ class AddressSelector:
 
         value = "|".join(segments)
 
+        if any(segment.startswith("~") for segment in segments):
+            raise ValueError(f"{value!r} is not an address selector, the engine's address is `@`")
+
         if not self.REGEX.match(value):
             raise ValueError(f"{value!r} must match regex {self.REGEX.pattern}")
 
@@ -164,8 +169,8 @@ class AddressSelector:
     def as_absolute(self, root: Address | None) -> AddressSelector:
         """Resolve relative selector segments against `root` to produce an absolute selector.
 
-        Segments that already begin with `~`, `@`, or `:` are left untouched. Everything else is
-        treated as relative to `root` and gets prefixed accordingly.
+        Segments that already begin with `@` or `:` are left untouched. Everything else is treated
+        as relative to `root` and gets prefixed accordingly.
 
         Args:
             root: Address that relative segments resolve against. `None` or the engine resolve
@@ -180,7 +185,7 @@ class AddressSelector:
         for segment in self._get_normalized_segments():
             if segment._text.startswith(":"):
                 segments.append(base + segment._text)
-            elif segment._text.startswith("~") or segment._text.startswith("@"):
+            elif segment._text.startswith("@"):
                 segments.append(segment._text)
             else:
                 if base == "@":
@@ -213,23 +218,14 @@ class AddressSelector:
 
             base, modifier = segment._text.split(":")
 
-            if base == "~":
+            if base == "@":
                 if modifier == "all":
                     return True
                 elif modifier == "descendants":
-                    if address._text != "~":
-                        return True
-
-                continue
-
-            if base == "@":
-                # With no root component, `@` selects every component, so `descendants` and `all`
-                # both match anything that is not the engine.
-                if modifier in ("all", "descendants"):
-                    if address._text != "~":
+                    if address._text != "@":
                         return True
                 elif modifier == "children":
-                    if address._text.startswith("@") and "." not in address._text:
+                    if address._text != "@" and "." not in address._text:
                         return True
 
                 continue
@@ -258,7 +254,7 @@ class DynamicAddress(AddressSelector):
     `path`, etc.) and operators for joining segments (`/`).
     """
 
-    REGEX: Final = re.compile(rf"^(?:~|@?{_NAME}(\.{_NAME})*)$")  # type: ignore
+    REGEX: Final = re.compile(rf"^(?:@|@?{_NAME}(\.{_NAME})*)$")  # type: ignore
 
     _cache: LRUCache[str, Self] = LRUCache(256)
 
@@ -277,7 +273,7 @@ class DynamicAddress(AddressSelector):
 
     @property
     def name(self) -> str | None:
-        """The trailing name segment of the address, or `None` for `~`."""
+        """The trailing name segment of the address, or `None` for the engine."""
         self = self.as_relative()
         if self is None:
             return None
@@ -288,10 +284,10 @@ class DynamicAddress(AddressSelector):
 
     @property
     def container(self) -> Self:
-        """The parent address, or `~` (engine) if this address has no parent."""
+        """The parent address, or the engine (`@`) if this address has no parent."""
         parent = self.parent
         if parent is None:
-            return type(self)("~")
+            return type(self)("@")
 
         return parent
 
@@ -305,7 +301,7 @@ class DynamicAddress(AddressSelector):
 
     @property
     def depth(self) -> int:
-        """Number of name segments in the address. `~` has depth `0`."""
+        """Number of name segments in the address. The engine (`@`) has depth `0`."""
         self = self.as_relative()
         if self is None:
             return 0
@@ -346,13 +342,13 @@ class DynamicAddress(AddressSelector):
 
     @property
     def is_engine(self) -> bool:
-        """`True` if this address refers to the engine itself (`~`)."""
-        return self._text == "~"
+        """`True` if this address refers to the engine itself (`@`)."""
+        return self._text == "@"
 
     @property
     def is_absolute(self) -> bool:
-        """`True` if this address starts at the engine or a component rather than being relative."""
-        return self.is_engine or self._text.startswith("@")
+        """`True` if this address starts at the engine rather than being relative."""
+        return self._text.startswith("@")
 
     @property
     def is_relative(self) -> bool:
@@ -362,7 +358,7 @@ class DynamicAddress(AddressSelector):
     def __truediv__(self, other: str | DynamicAddress) -> Self:
         other = DynamicAddress(other)
         if self.is_engine:
-            return self
+            return type(self)(f"@{other._text.strip('.')}")
 
         return type(self)(f"{self._text}.{other._text.strip('.')}")
 
@@ -424,16 +420,16 @@ class DynamicAddress(AddressSelector):
 class Address(DynamicAddress):
     """An absolute address pointing to a single component or the engine.
 
-    The reserved value is `~` (the engine). Every component address is `@` followed by
-    dot-separated names, e.g. `@parent.child.grandchild`.
+    The engine's address is `@`. Every component address is `@` followed by dot-separated names,
+    e.g. `@parent.child.grandchild`.
     """
 
-    REGEX: Final = re.compile(rf"^(?:~|@{_NAME}(\.{_NAME})*)$")  # type: ignore
+    REGEX: Final = re.compile(rf"^@({_NAME}(\.{_NAME})*)?$")  # type: ignore
 
     @class_property
     @classmethod
     def ENGINE(cls) -> Address:
-        """The engine address (`~`)."""
+        """The engine address (`@`)."""
         return _ENGINE
 
     _cache: LRUCache[str, Self] = LRUCache(256)
@@ -446,7 +442,7 @@ class Address(DynamicAddress):
 
     @classmethod
     def engine(cls) -> Address:
-        """Return the engine address (`~`)."""
+        """Return the engine address (`@`)."""
         return _ENGINE
 
     def contains(self, other: Address) -> bool:
@@ -460,4 +456,4 @@ class Address(DynamicAddress):
         return other == self or (not other.is_engine and other._text.startswith(f"{self._text}."))
 
 
-_ENGINE = Address("~")
+_ENGINE = Address("@")

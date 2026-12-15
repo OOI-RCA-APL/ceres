@@ -660,11 +660,11 @@ async def execute_email_filter_test(
 async def execute_address_filter_test(cls: type[Item]):
     group: FilterTestGroup[BaseAddressEntityFilterArgs] = {
         "entities": {
+            "@": {"address": "@"},
             "@abc": {"address": "@abc"},
             "@abc.cde": {"address": "@abc.cde"},
             "@abc.cde.efg": {"address": "@abc.cde.efg"},
             "@cde": {"address": "@cde"},
-            "~": {"address": "~"},
         },
         "tests": [
             {"filter": {}, "keys": None},
@@ -672,16 +672,17 @@ async def execute_address_filter_test(cls: type[Item]):
             {"filter": {"address": "@none:all"}, "keys": []},
             {"filter": {"address": "none"}, "keys": []},
             {"filter": {"address": "none:all"}, "keys": []},
-            {"filter": {"address": "~"}, "keys": ["~"]},
+            {"filter": {"address": "@"}, "keys": ["@"]},
             {"filter": {"address": "@abc"}, "keys": ["@abc"]},
             {"filter": {"address": "@abc.cde"}, "keys": ["@abc.cde"]},
             {"filter": {"address": ["@abc", "@cde"]}, "keys": ["@abc", "@cde"]},
-            {"filter": {"address": "~:all"}, "keys": None},
+            {"filter": {"address": "@:all"}, "keys": None},
             {
-                "filter": {"address": "@:all"},
+                "filter": {"address": "@:descendants"},
                 "keys": ["@abc", "@abc.cde", "@abc.cde.efg", "@cde"],
             },
-            {"filter": {"address": "~:all|@:all"}, "keys": None},
+            {"filter": {"address": "@:children"}, "keys": ["@abc", "@cde"]},
+            {"filter": {"address": "@|@:descendants"}, "keys": None},
             # {"filter": {"address": "all"}, "keys": None}, # TODO: Fix bare all.
             {"filter": {"address": "@abc:all"}, "keys": ["@abc", "@abc.cde", "@abc.cde.efg"]},
             {"filter": {"address": "abc:all"}, "keys": ["@abc", "@abc.cde", "@abc.cde.efg"]},

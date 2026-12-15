@@ -22,7 +22,7 @@ _ADDRESSES = [
     "@abc.cde.efg",
     "@abc.fgh",
     "@cde",
-    "~",
+    "@",
 ]
 
 
@@ -132,7 +132,7 @@ async def test_every_component_is_reached_without_the_engine():
     manager, written = await _written()
     expected = _under(written, ["@abc", "@abc.cde", "@abc.cde.efg", "@abc.fgh", "@cde"])
 
-    found = await manager.where(address="@:all", order="timestamp:desc", limit=10)
+    found = await manager.where(address="@:descendants", order="timestamp:desc", limit=10)
 
     assert [str(entry.address) for entry in found] == [str(entry.address) for entry in expected]
 

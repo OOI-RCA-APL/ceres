@@ -127,8 +127,8 @@ async def test_migrate_is_safe_under_concurrent_calls(database, monkeypatch):
 
 
 def test_the_registry_holds_the_embedded_migrations():
-    assert len(MIGRATIONS) == 13
-    assert [migration.id for migration in MIGRATIONS] == list(range(1, 14))
+    assert len(MIGRATIONS) == 14
+    assert [migration.id for migration in MIGRATIONS] == list(range(1, 15))
     assert MIGRATIONS[0].render("sqlite") is not None
 
 

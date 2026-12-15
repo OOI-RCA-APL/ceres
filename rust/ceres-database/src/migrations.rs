@@ -425,7 +425,7 @@ mod tests {
     #[test]
     fn the_embedded_registry_parses() {
         let migrations = all();
-        assert_eq!(migrations.len(), 13);
+        assert_eq!(migrations.len(), 14);
         assert_eq!(migrations[0].id(), 1);
         assert_eq!(migrations[0].name(), "init");
 
@@ -831,7 +831,7 @@ mod tests {
         .await;
         assert_eq!(workspaces.len(), 1);
         assert_eq!(text(&workspaces[0], "name"), "open");
-        assert_eq!(text(&workspaces[0], "scope"), "~");
+        assert_eq!(text(&workspaces[0], "scope"), "@");
 
         // The general access columns and the memberships table are gone by the end of the
         // sequence so a database that predates the baseline still lands on the current

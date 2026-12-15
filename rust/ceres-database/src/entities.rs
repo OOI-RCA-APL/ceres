@@ -154,7 +154,7 @@ impl EntityTable {
                     Computed {
                         key: "placed_on_engine",
                         column: "scope",
-                        shape: Shape::Literal("~"),
+                        shape: Shape::Literal("@"),
                         doc: "Filter by whether the workspace is placed on the engine \
                               root rather than a component.",
                     },

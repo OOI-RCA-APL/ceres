@@ -113,7 +113,7 @@ describe('pinWidgetAddresses', () => {
   it('resolves against every component at the engine root', () => {
     const data = dataOf({ id: 'a', type: 'procedures', procedureAddress: 'rig', address: '' })
 
-    const [a] = widgetsOf(pinWidgetAddresses(data, Address.parse('~')))
+    const [a] = widgetsOf(pinWidgetAddresses(data, Address.parse('@')))
 
     expect(a!.procedureAddress).toBe('@rig')
     expect(a!.address).toBe('')
@@ -127,7 +127,7 @@ describe('widgetsOutside', () => {
       { id: 'b', type: 'controls', buttons: [{ address: '@rig' }, { address: '@lens' }] },
       { id: 'c', type: 'records', filter: { address: '@:all' } },
     ),
-    Address.parse('~'),
+    Address.parse('@'),
   )
 
   it('counts widgets naming a component the placement does not reach', () => {
@@ -137,6 +137,6 @@ describe('widgetsOutside', () => {
   })
 
   it('finds nothing outside the engine root', () => {
-    expect(widgetsOutside(pinned, '~')).toBe(0)
+    expect(widgetsOutside(pinned, '@')).toBe(0)
   })
 })

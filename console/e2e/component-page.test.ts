@@ -98,7 +98,7 @@ test.describe('the component page', () => {
 
 test.describe('the Workspaces page', () => {
   test('lists workspaces until one is open, then reopens on it', async ({ engine, page }) => {
-    await engine.ceres('workspaces', 'create', '--name', 'Board', '--scope', '~')
+    await engine.ceres('workspaces', 'create', '--name', 'Board', '--scope', '@')
     await login(page, await engine.createUser('keeper', { admin: true }))
     await page.goto('/')
     const drawer = page.locator('aside')

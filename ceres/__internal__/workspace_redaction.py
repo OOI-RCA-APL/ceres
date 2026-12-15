@@ -136,9 +136,13 @@ def _selector_bases(value: str, scope: Address | None) -> Iterator[Address]:
             continue
 
         try:
-            yield Address(base)
+            address = Address(base)
         except ValueError:
             continue
+
+        # The engine is no component a user can be refused, so it never hides a widget.
+        if not address.is_engine:
+            yield address
 
 
 def iter_widget_targets(widget: dict[str, Any], scope: Address | None) -> Iterator[Address]:

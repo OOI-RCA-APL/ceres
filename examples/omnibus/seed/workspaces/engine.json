@@ -1,7 +1,7 @@
 {
   "id": "0193e000-0000-7000-8000-000000000401",
   "name": "Engine",
-  "scope": "~",
+  "scope": "@",
   "owner_id": null,
   "show_when_logged_out": false,
   "data": {

@@ -48,7 +48,8 @@ class PermissionTargetData(DataObject):
             if self.target:
                 raise ValueError("target must be empty for 'all' permissions")
         elif self.target_type == PermissionTargetType.COMPONENT:
-            Address(self.target)
+            if Address(self.target).is_engine:
+                raise ValueError("a 'component' grant cannot target the engine, use 'all'")
         elif not self.target:
             raise ValueError("target must not be empty for 'tag' permissions")
 

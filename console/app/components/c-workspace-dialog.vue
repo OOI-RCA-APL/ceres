@@ -127,7 +127,7 @@ const form = useForm({
     // Whether this is one of the workspaces a new user lands on. Only meaningful for a shared
     // workspace placed on the engine root, which the Workspaces page draws its defaults from.
     showWhenLoggedOut: false,
-    // Where the workspace sits, `~` for Global. Changing it in the settings moves this workspace,
+    // Where the workspace sits, `@` for Global. Changing it in the settings moves this workspace,
     // and in a duplicate it decides where the copy goes.
     location: '',
   },
