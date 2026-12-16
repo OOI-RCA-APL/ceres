@@ -14,6 +14,7 @@ use ceres_webrtc::LiveSource;
 use serde_json::Value;
 use uuid::Uuid;
 
+use crate::auth::PasswordFingerprint;
 use crate::error::ApiError;
 
 /// A user as the host reports it, enough for the actor gates plus its wire form.
@@ -21,6 +22,8 @@ pub struct UserRecord {
     pub id: Uuid,
     pub admin: bool,
     pub disabled: bool,
+    /// The fingerprint of the user's stored password, which a token must match.
+    pub password: PasswordFingerprint,
     /// The user's serialized wire form, password fields already excluded.
     pub payload: Value,
 }
@@ -112,6 +115,7 @@ pub struct GateUser {
     pub id: Uuid,
     pub admin: bool,
     pub disabled: bool,
+    pub password: PasswordFingerprint,
 }
 
 /// The engine-side operations the server calls across the language boundary.

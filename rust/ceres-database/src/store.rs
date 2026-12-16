@@ -271,11 +271,13 @@ pub(crate) fn postgres_options(
 }
 
 /// The standing an authentication gate reads for one user.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct GateUser {
     pub id: uuid::Uuid,
     pub admin: bool,
     pub disabled: bool,
+    /// The stored password hash, which tokens are checked against.
+    pub password: String,
 }
 
 /// A natively-connected view of a Ceres database, serving entity reads.

@@ -25,7 +25,7 @@ mod trust;
 
 pub use api::schema::document as openapi_document;
 pub use app::{AppConfig, ConsolePaths, build_router};
-pub use auth::AuthSettings;
+pub use auth::{AuthSettings, PasswordFingerprint};
 pub use axum;
 pub use ceres_webrtc::{LiveSource, WebrtcServer};
 pub use host::{Answer, GateUser, Host, HostError, Served, StreamClose, UserRecord};
@@ -204,6 +204,11 @@ mod tests {
 
     const PASSWORD: &str = "pw12345";
 
+    /// The fingerprint every test user's password carries.
+    fn password() -> PasswordFingerprint {
+        PasswordFingerprint::of(PASSWORD)
+    }
+
     /// A host holding a fixed set of users sharing one password.
     #[derive(Default)]
     struct TestHost {
@@ -220,6 +225,7 @@ mod tests {
                 id,
                 admin,
                 disabled: self.disabled.contains(&id),
+                password: password(),
                 payload: serde_json::json!({"id": id.to_string(), "username": username}),
             }
         }
@@ -407,7 +413,7 @@ mod tests {
             br#"{"__error__":true,"type":"not-authenticated-error"}"#
         );
 
-        let minted = settings(false).mint(user, None).unwrap();
+        let minted = settings(false).mint(user, password(), None).unwrap();
         let response = assert_response!(
             request!(app, get "/api/auth/me", header::AUTHORIZATION => format!("Bearer {}", minted.token)),
             OK
@@ -419,7 +425,17 @@ mod tests {
         assert_eq!(body["impersonated_by"], serde_json::Value::Null);
 
         // A token naming an unknown user resolves to anonymous.
-        let minted = settings(false).mint(uuid::Uuid::new_v4(), None).unwrap();
+        let minted = settings(false)
+            .mint(uuid::Uuid::new_v4(), password(), None)
+            .unwrap();
+        assert_response!(
+            request!(app, get "/api/auth/me", header::AUTHORIZATION => format!("Bearer {}", minted.token)),
+            UNAUTHORIZED
+        );
+
+        // So does a token minted before the user's password changed.
+        let stale = PasswordFingerprint::of("an older password");
+        let minted = settings(false).mint(user, stale, None).unwrap();
         assert_response!(
             request!(app, get "/api/auth/me", header::AUTHORIZATION => format!("Bearer {}", minted.token)),
             UNAUTHORIZED
@@ -536,6 +552,7 @@ mod tests {
                 id,
                 admin: true,
                 disabled: false,
+                password: password(),
                 payload: serde_json::json!({"id": id.to_string(), "username": username}),
             }
         }
@@ -699,7 +716,9 @@ mod tests {
 
         // The refreshed identity is the viewer's own even when the presented token was
         // impersonated.
-        let impersonated = settings(true).mint(viewer, Some(admin)).unwrap();
+        let impersonated = settings(true)
+            .mint(viewer, password(), Some(admin))
+            .unwrap();
         let response = request_json!(
             app, post "/api/auth/refresh", serde_json::json!({}),
             header::AUTHORIZATION => format!("Bearer {}", impersonated.token)
@@ -717,7 +736,7 @@ mod tests {
     async fn logout_deletes_the_cookie_and_returns_the_identity() {
         let user = uuid::Uuid::new_v4();
         let app = authenticated_app(user, false);
-        let minted = settings(false).mint(user, None).unwrap();
+        let minted = settings(false).mint(user, password(), None).unwrap();
 
         let response = request_json!(
             app, post "/api/auth/logout", serde_json::json!({}),
@@ -746,8 +765,8 @@ mod tests {
     async fn impersonation_gates_run_in_order() {
         let admin = uuid::Uuid::new_v4();
         let viewer = uuid::Uuid::new_v4();
-        let admin_token = settings(true).mint(admin, None).unwrap().token;
-        let viewer_token = settings(true).mint(viewer, None).unwrap().token;
+        let admin_token = settings(true).mint(admin, password(), None).unwrap().token;
+        let viewer_token = settings(true).mint(viewer, password(), None).unwrap().token;
         let body = serde_json::json!({"user_id": viewer.to_string()});
 
         // Off means absent, the route reports itself missing rather than forbidden.
@@ -806,7 +825,7 @@ mod tests {
     async fn password_changes_gate_then_verify() {
         let user = uuid::Uuid::new_v4();
         let app = authenticated_app(user, false);
-        let token = settings(false).mint(user, None).unwrap().token;
+        let token = settings(false).mint(user, password(), None).unwrap().token;
 
         let response = request_json!(
             app, post "/api/auth/change-password",
@@ -814,7 +833,8 @@ mod tests {
             header::AUTHORIZATION => format!("Bearer {token}")
         );
         let body = json_of(assert_response!(response, OK)).await;
-        assert_eq!(body["id"], user.to_string());
+        assert_eq!(body["user"]["id"], user.to_string());
+        assert!(body["token"].is_string());
 
         // Anonymous callers refuse at the authenticated gate, in the typed shape.
         let response = request_json!(
@@ -854,8 +874,11 @@ mod tests {
         let admin = uuid::Uuid::new_v4();
         let viewer = uuid::Uuid::new_v4();
         let app = two_user_app(admin, viewer, false);
-        let admin_token = settings(false).mint(admin, None).unwrap().token;
-        let viewer_token = settings(false).mint(viewer, None).unwrap().token;
+        let admin_token = settings(false).mint(admin, password(), None).unwrap().token;
+        let viewer_token = settings(false)
+            .mint(viewer, password(), None)
+            .unwrap()
+            .token;
 
         assert_response!(request!(app, get "/api/config"), UNAUTHORIZED);
         assert_response!(
@@ -889,7 +912,7 @@ mod tests {
         let admin = uuid::Uuid::new_v4();
         let viewer = uuid::Uuid::new_v4();
         let app = two_user_app(admin, viewer, false);
-        let token = settings(false).mint(admin, None).unwrap().token;
+        let token = settings(false).mint(admin, password(), None).unwrap().token;
 
         let response = request_json!(
             app, post "/api/reload", serde_json::json!({"dry_run": true}),
@@ -905,7 +928,7 @@ mod tests {
     async fn the_engine_routes_are_for_signed_in_users() {
         let user = uuid::Uuid::new_v4();
         let app = authenticated_app(user, false);
-        let token = settings(false).mint(user, None).unwrap().token;
+        let token = settings(false).mint(user, password(), None).unwrap().token;
 
         for (path, section) in [
             ("/api/engine", "engine.get"),
@@ -926,7 +949,7 @@ mod tests {
     async fn record_routes_gate_and_dispatch() {
         let user = uuid::Uuid::new_v4();
         let app = authenticated_app(user, false);
-        let token = settings(false).mint(user, None).unwrap().token;
+        let token = settings(false).mint(user, password(), None).unwrap().token;
 
         assert_response!(request!(app, get "/api/particles"), UNAUTHORIZED);
 
@@ -1009,8 +1032,11 @@ mod tests {
         let admin = uuid::Uuid::new_v4();
         let viewer = uuid::Uuid::new_v4();
         let app = two_user_app(admin, viewer, false);
-        let admin_token = settings(false).mint(admin, None).unwrap().token;
-        let viewer_token = settings(false).mint(viewer, None).unwrap().token;
+        let admin_token = settings(false).mint(admin, password(), None).unwrap().token;
+        let viewer_token = settings(false)
+            .mint(viewer, password(), None)
+            .unwrap()
+            .token;
 
         // Reloading requires an administrator.
         assert_response!(request!(app, post "/api/reload"), UNAUTHORIZED);
@@ -1089,7 +1115,7 @@ mod tests {
     #[tokio::test]
     async fn record_streams_share_their_listing_paths() {
         let user = uuid::Uuid::new_v4();
-        let token = settings(false).mint(user, None).unwrap().token;
+        let token = settings(false).mint(user, password(), None).unwrap().token;
         let (port, stopper, serving) = served(authenticated_app(user, false)).await;
 
         // The same path serves a listing without an upgrade.
@@ -1113,7 +1139,7 @@ mod tests {
     #[tokio::test]
     async fn status_and_procedure_streams_serve() {
         let user = uuid::Uuid::new_v4();
-        let token = settings(false).mint(user, None).unwrap().token;
+        let token = settings(false).mint(user, password(), None).unwrap().token;
         let (port, stopper, serving) = served(authenticated_app(user, false)).await;
 
         let messages = read_socket(port, "/api/statuses", Some(&token)).await;
@@ -1326,12 +1352,12 @@ mod tests {
         assert_response!(
             request!(authenticated_app(user, true), get "/api/auth/features"),
             OK,
-            br#"{"impersonate":true,"authority":null}"#
+            br#"{"impersonate":true,"authority":null,"setup":null}"#
         );
         assert_response!(
             request!(authenticated_app(user, false), get "/api/auth/features"),
             OK,
-            br#"{"impersonate":false,"authority":null}"#
+            br#"{"impersonate":false,"authority":null,"setup":null}"#
         );
     }
 

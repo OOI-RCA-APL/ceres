@@ -559,6 +559,7 @@ macro_rules! sqlx_backend {
                         id,
                         admin: row.try_get("admin")?,
                         disabled: row.try_get("disabled")?,
+                        password: row.try_get("password")?,
                     })
                 })
                 .transpose()
@@ -569,7 +570,8 @@ macro_rules! sqlx_backend {
 
 /// The columns an authentication gate reads, without the placeholder each backend spells
 /// its own way.
-const GATE_SQL: &str = "SELECT \"admin\", \"disabled\" FROM \"users\" WHERE \"id\" = ";
+const GATE_SQL: &str =
+    "SELECT \"admin\", \"disabled\", \"password\" FROM \"users\" WHERE \"id\" = ";
 
 /// What a migration runs around its transaction to rebuild tables that others reference.
 struct ForeignKeyGuard {

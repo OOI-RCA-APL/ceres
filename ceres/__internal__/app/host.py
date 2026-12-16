@@ -451,6 +451,7 @@ def _record(user: User | None) -> str:
                 "id": str(user.id),
                 "admin": user.admin,
                 "disabled": user.disabled,
+                "password": str(user.password),
                 "payload": payload,
             }
         }

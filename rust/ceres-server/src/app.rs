@@ -134,6 +134,9 @@ impl AppState {
         let Some(user) = self.host.user(parsed.user_id).await? else {
             return Ok(None);
         };
+        if user.password != parsed.password {
+            return Ok(None);
+        }
 
         Ok(Some(Identity {
             token: parsed.token,
@@ -170,12 +173,15 @@ impl AppState {
 
             if let Some(found) = self.host.native_gate_user(parsed.user_id).await {
                 return Ok(Actor {
-                    user: found.map(|gate| UserRecord {
-                        id: gate.id,
-                        admin: gate.admin,
-                        disabled: gate.disabled,
-                        payload: Value::Null,
-                    }),
+                    user: found
+                        .filter(|gate| gate.password == parsed.password)
+                        .map(|gate| UserRecord {
+                            id: gate.id,
+                            admin: gate.admin,
+                            disabled: gate.disabled,
+                            password: gate.password,
+                            payload: Value::Null,
+                        }),
                     unrestricted,
                 });
             }

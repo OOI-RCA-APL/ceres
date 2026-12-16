@@ -35,7 +35,7 @@ impl AuthSettings {
         impersonated_by: Option<Uuid>,
         kind: Option<CookieType>,
     ) -> Result<Response, ApiError> {
-        let minted = self.mint(user.id, impersonated_by)?;
+        let minted = self.mint(user.id, user.password, impersonated_by)?;
         let identity = Identity {
             token: minted.token,
             expires: minted.expires,
@@ -336,7 +336,11 @@ pub(crate) async fn impersonate(
     }
 }
 
-/// Change the caller's own password.
+/// Change the caller's own password and answer a fresh identity.
+///
+/// Every older token of the account stops working because its password fingerprint no longer
+/// matches, so the session that changed the password stays signed in only through the token
+/// this answers.
 pub(crate) async fn change_password(
     State(state): State<Arc<AppState>>,
     headers: HeaderMap,
@@ -347,13 +351,17 @@ pub(crate) async fn change_password(
     let actor = state
         .admit(&headers, Gate::Authenticated, Resolution::Full)
         .await?;
-    let Some(user) = actor.user else {
+    let (Some(user), Some(settings)) = (actor.user, state.auth.as_ref()) else {
         return Err(ApiError::http(StatusCode::UNAUTHORIZED));
     };
+    let impersonated_by = crate::auth::bearer_token(&headers)
+        .and_then(|token| settings.parse(&token))
+        .and_then(|parsed| parsed.impersonated_by);
 
     let mut body = Body::parse(&bytes)?;
     let old_password = body.required_string("old_password");
     let new_password = body.required_string("new_password");
+    let kind = body.cookie();
     body.finish()?;
 
     let (Some(old_password), Some(new_password)) = (old_password, new_password) else {
@@ -364,7 +372,7 @@ pub(crate) async fn change_password(
         .change_password(user.id, old_password, new_password)
         .await?
     {
-        Some(updated) => Ok(Json(updated.payload).into_response()),
+        Some(updated) => settings.identity_response(updated, impersonated_by, kind),
         None => {
             tokio::time::sleep(WRONG_PASSWORD_DELAY).await;
             Err(ApiError::bad_credentials())

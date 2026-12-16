@@ -985,6 +985,34 @@ async def test_missing_users_under_unrestricted_yield_the_http_error_envelope() 
         assert body["type"] == "http-error"
 
 
+async def test_setting_a_password_ends_every_older_session() -> None:
+    async with _serve() as (engine, client):
+        user = await _create_user(engine, "viewer", VIEWER_PASSWORD)
+        other_session = await _login(client, "viewer", VIEWER_PASSWORD)
+
+        response = await client.post(
+            "/api/auth/change-password",
+            json={"old_password": VIEWER_PASSWORD, "new_password": "a newer password"},
+            headers=_bearer(other_session),
+        )
+        assert response.status_code == 200
+        identity = response.json()
+        assert identity["user"]["username"] == "viewer"
+
+        async def status(session: dict[str, Any]) -> tuple[int, int]:
+            me = await client.get("/api/auth/me", headers=_bearer(session))
+            particles = await client.get("/api/particles", headers=_bearer(session))
+            return me.status_code, particles.status_code
+
+        assert await status(other_session) == (401, 401)
+        assert await status(identity) == (200, 200)
+
+        await engine.database.users.where(User.id == user.id).update(
+            {"password": "set by an administrator"}
+        )
+        assert await status(identity) == (401, 401)
+
+
 async def test_large_responses_compress() -> None:
     """A response over the minimum size negotiates one of the offered codecs."""
     async with _serve() as (engine, client):

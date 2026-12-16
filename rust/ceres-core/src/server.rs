@@ -21,9 +21,9 @@ use ceres_entities::{RecordAggregateRequest, RecordCountBucket};
 use ceres_server::axum::Router;
 use ceres_server::{
     Answer, AppConfig, AuthSettings, Authority, BoundServer, CertificateStatus, ConsolePaths,
-    GateUser, Host, HostError, LiveSource, Mailer, Notice, Report, Served, SetupCode, Stopper,
-    StreamClose, UserRecord, WebrtcServer, apply_compression, apply_cors, build_router,
-    redirect_router,
+    GateUser, Host, HostError, LiveSource, Mailer, Notice, PasswordFingerprint, Report, Served,
+    SetupCode, Stopper, StreamClose, UserRecord, WebrtcServer, apply_compression, apply_cors,
+    build_router, redirect_router,
 };
 use pyo3::exceptions::{PyConnectionError, PyRuntimeError, PyValueError};
 use pyo3::prelude::*;
@@ -295,6 +295,7 @@ impl Host for PyHost {
                 id: gate.id,
                 admin: gate.admin,
                 disabled: gate.disabled,
+                password: PasswordFingerprint::of(&gate.password),
             })),
             // A store failure falls back to the full lookup rather than erroring.
             Err(_) => None,
@@ -446,6 +447,8 @@ struct RecordFields {
     admin: bool,
     #[serde(default)]
     disabled: bool,
+    /// The stored password hash, fingerprinted here so it never reaches a response.
+    password: String,
     #[serde(default)]
     payload: Value,
 }
@@ -528,6 +531,7 @@ impl<'a> Envelope<'a> {
             id: fields.id,
             admin: fields.admin,
             disabled: fields.disabled,
+            password: PasswordFingerprint::of(&fields.password),
             payload: fields.payload,
         }))
     }

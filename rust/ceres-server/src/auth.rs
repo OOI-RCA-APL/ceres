@@ -2,19 +2,54 @@
 //!
 //! Identities are stateless HS256 tokens carried in the `Authorization` header or a
 //! cookie of the same name, the header winning when both arrive. A token holds the
-//! user's ID in `sub`, its expiry in `exp`, and the impersonating administrator in
-//! `imp` when another identity was taken on. Anything wrong with a token, its
-//! signature, its claims, or the user it names, resolves to anonymous rather than an
-//! error, which is the contract's deliberate posture.
+//! user's ID in `sub`, its expiry in `exp`, the fingerprint of the user's password in
+//! `pwd`, and the impersonating administrator in `imp` when another identity was taken
+//! on. Anything wrong with a token, its signature, its claims, or the user it names,
+//! resolves to anonymous rather than an error, which is the contract's deliberate posture.
 
 use axum::http::{HeaderMap, header};
+use base64::Engine;
+use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use ceres_entities::Timestamp;
 use chrono::{DateTime, TimeDelta, Utc};
 use serde_json::{Map, Value, json};
+use sha2::{Digest, Sha256};
+use subtle::ConstantTimeEq;
 use uuid::Uuid;
 
 use crate::error::ApiError;
 use crate::host::UserRecord;
+
+/// The first 16 bytes of SHA-256 over a user's stored password hash.
+///
+/// A token carries the fingerprint of the password its user had when it was minted, so
+/// setting a password by any route ends every older token without any stored session.
+#[derive(Clone, Copy, Debug)]
+pub struct PasswordFingerprint([u8; 16]);
+
+impl PasswordFingerprint {
+    /// The fingerprint of `password_hash`, the stored hash and never a plaintext password.
+    pub fn of(password_hash: &str) -> Self {
+        let digest = Sha256::digest(password_hash.as_bytes());
+        let mut bytes = [0; 16];
+        bytes.copy_from_slice(&digest[..16]);
+        Self(bytes)
+    }
+
+    fn encode(self) -> String {
+        URL_SAFE_NO_PAD.encode(self.0)
+    }
+
+    fn decode(text: &str) -> Option<Self> {
+        URL_SAFE_NO_PAD.decode(text).ok()?.try_into().ok().map(Self)
+    }
+}
+
+impl PartialEq for PasswordFingerprint {
+    fn eq(&self, other: &Self) -> bool {
+        self.0.ct_eq(&other.0).into()
+    }
+}
 
 /// The authentication section's settings, absent when authentication is disabled.
 ///
@@ -43,16 +78,18 @@ impl AuthSettings {
         }
     }
 
-    /// Mint a signed token for a user.
+    /// Mint a signed token for a user whose password has the fingerprint `password`.
     pub fn mint(
         &self,
         user_id: Uuid,
+        password: PasswordFingerprint,
         impersonated_by: Option<Uuid>,
     ) -> Result<MintedToken, ApiError> {
         let expires = Utc::now() + self.duration;
         let mut claims = Map::new();
         claims.insert("sub".to_string(), Value::String(user_id.to_string()));
         claims.insert("exp".to_string(), expires.timestamp().into());
+        claims.insert("pwd".to_string(), Value::String(password.encode()));
         if let Some(id) = impersonated_by {
             claims.insert("imp".to_string(), Value::String(id.to_string()));
         }
@@ -72,6 +109,7 @@ impl AuthSettings {
         let claims = decoded.claims;
         let user_id: Uuid = claims.get("sub")?.as_str()?.parse().ok()?;
         let expires = DateTime::from_timestamp(claims.get("exp")?.as_i64()?, 0)?;
+        let password = PasswordFingerprint::decode(claims.get("pwd")?.as_str()?)?;
         let impersonated_by = match claims.get("imp") {
             Some(value) => Some(value.as_str()?.parse().ok()?),
             None => None,
@@ -81,6 +119,7 @@ impl AuthSettings {
             token: token.to_string(),
             user_id,
             expires,
+            password,
             impersonated_by,
         })
     }
@@ -97,6 +136,7 @@ pub struct ParsedToken {
     pub token: String,
     pub user_id: Uuid,
     pub expires: DateTime<Utc>,
+    pub password: PasswordFingerprint,
     pub impersonated_by: Option<Uuid>,
 }
 
@@ -258,11 +298,24 @@ mod tests {
         )
     }
 
+    fn password() -> PasswordFingerprint {
+        PasswordFingerprint::of("hash")
+    }
+
+    #[test]
+    fn fingerprints_survive_their_claim() {
+        let minted = settings().mint(Uuid::new_v4(), password(), None).unwrap();
+
+        let parsed = settings().parse(&minted.token).unwrap();
+        assert_eq!(parsed.password, password());
+        assert_ne!(parsed.password, PasswordFingerprint::of("other hash"));
+    }
+
     #[test]
     fn tokens_round_trip_their_claims() {
         let user = Uuid::new_v4();
         let admin = Uuid::new_v4();
-        let minted = settings().mint(user, Some(admin)).unwrap();
+        let minted = settings().mint(user, password(), Some(admin)).unwrap();
 
         let parsed = settings().parse(&minted.token).unwrap();
         assert_eq!(parsed.user_id, user);
@@ -281,7 +334,7 @@ mod tests {
             TimeDelta::minutes(-5),
             false,
         );
-        let minted = expired.mint(Uuid::new_v4(), None).unwrap();
+        let minted = expired.mint(Uuid::new_v4(), password(), None).unwrap();
         assert!(expired.parse(&minted.token).is_none());
     }
 
@@ -316,6 +369,7 @@ mod tests {
                 id: Uuid::new_v4(),
                 admin,
                 disabled,
+                password: password(),
                 payload: Value::Null,
             }),
             unrestricted: false,

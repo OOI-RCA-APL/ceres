@@ -242,6 +242,12 @@ impl TursoBackend {
                 id,
                 admin: flag(row.get_value(0)?)?,
                 disabled: flag(row.get_value(1)?)?,
+                password: match row.get_value(2)? {
+                    Value::Text(password) => password,
+                    other => {
+                        return Err(Error::Decode(format!("{other:?} is not a password hash")));
+                    }
+                },
             }))
         })
         .await

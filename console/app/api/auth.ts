@@ -209,12 +209,19 @@ export const useAuth = defineStore('auth', () => {
     return identity
   }
 
+  // Changing a password ends every other session of the account, so this one carries on with the
+  // fresh identity the change answers.
   async function changePassword(oldPassword: string, newPassword: string): Promise<User | null> {
     try {
-      return await client.post('/api/auth/change-password', {
-        data: { old_password: oldPassword, new_password: newPassword },
-        parse: UserModel,
+      identity = await client.post('/api/auth/change-password', {
+        data: {
+          old_password: oldPassword,
+          new_password: newPassword,
+          cookie: getAuthorizationCookieType(),
+        },
+        parse: IdentityModel,
       })
+      return identity.user
     } catch (error) {
       console.error(error)
       return null
