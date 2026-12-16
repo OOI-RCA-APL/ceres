@@ -648,8 +648,8 @@ def test_config_refuses_unknown_atoms() -> None:
 
 
 def test_config_refuses_connection_without_a_pinned_connection() -> None:
-    assert "needs a filter that pins one connection" in refusal(path="{connection}/{yyyy}{HH}")
-    config(path="{connection}/{yyyy}/{MM}/{dd}/{HH}", filter={"connection": "a"})
+    assert "needs a `where` that pins one connection" in refusal(path="{connection}/{yyyy}{HH}")
+    config(path="{connection}/{yyyy}/{MM}/{dd}/{HH}", where={"connection": "a"})
 
 
 def test_config_refuses_time_atoms_in_a_whole_period() -> None:
@@ -657,9 +657,8 @@ def test_config_refuses_time_atoms_in_a_whole_period() -> None:
     config(period="all", path="all-100%")
 
 
-def test_config_refuses_filter_order() -> None:
-    assert "cannot set `order`" in refusal(filter={"order": "id"})
-    assert "cannot set `limit`" in refusal(filter={"and": [{"limit": 1}]})
+def test_config_refuses_the_filter_key() -> None:
+    assert "selects records with `where:`" in refusal(filter={"connection": "a"})
 
 
 def test_config_refuses_lookback_without_schedule() -> None:
@@ -724,19 +723,20 @@ async def test_a_whole_period_file_sits_at_the_mount_root(tmp_path: Path) -> Non
 
 
 @pytest.mark.parametrize(
-    "field",
-    ["subsample_every", "subsample", "subsample_select", "timespan", "max_age", "min_age"],
+    "where",
+    [
+        {"age": {"lt": "1h"}},
+        {"after": "1h"},
+        {"before": "1d"},
+        {"or": [{"connection": "a"}, {"not": {"age": {"gt": "1h"}}}]},
+    ],
 )
-def test_config_refuses_filters_that_depend_on_the_query(field: str) -> None:
-    value = {"subsample": 2, "subsample_select": "first"}.get(field, "PT1H")
-    window = {"after": "2026-01-01T00:00:00Z", "before": "2026-01-02T00:00:00Z"}
-    assert f"cannot set `{field}`" in refusal(filter={field: value, **window})
+def test_config_refuses_conditions_that_depend_on_the_time_of_the_run(where: dict) -> None:
+    assert "cannot read `age`" in refusal(where=where)
 
 
-def test_config_refuses_a_nested_filter_that_depends_on_the_query() -> None:
-    assert "cannot set `max_age`" in refusal(
-        filter={"or": [{"connection": "a"}, {"max_age": "PT1H"}]}
-    )
+def test_config_takes_a_window_of_fixed_times() -> None:
+    config(where={"after": "2026-01-01T00:00:00Z", "before": "2026-01-02T00:00:00Z"})
 
 
 def recent(minutes: float, data: bytes = b"ab", id: int = 1) -> Message:

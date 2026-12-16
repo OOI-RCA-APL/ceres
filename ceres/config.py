@@ -7,6 +7,7 @@ from typing import (
     TYPE_CHECKING,
     Annotated,
     Any,
+    Final,
     Literal,
     Self,
     TypeAlias,
@@ -53,10 +54,11 @@ from ceres.__internal__.core import ServiceConfig as _CoreServiceConfig
 from ceres.__internal__.core import SQLiteDatabaseConfig as _CoreSQLiteDatabaseConfig
 from ceres.__internal__.core import TursoDatabaseConfig as _CoreTursoDatabaseConfig
 from ceres.__internal__.interop import RustConfigModel
-from ceres.__internal__.utilities.collections import group_by, seq, uniq
+from ceres.__internal__.utilities.collections import group_by, uniq
 from ceres.__internal__.utilities.typing import as_component_system, as_engine
 from ceres.address import Address, AddressSelector, DynamicAddress
 from ceres.alert import AlertFilter
+from ceres.condition import Condition
 from ceres.constants import DEFAULT_BUFFER_DROP, DEFAULT_BUFFER_SIZE
 from ceres.data import (
     DataObject,
@@ -299,13 +301,51 @@ class ConnectionConfig(DataObject):
         return validate(self.cls, self.arguments)
 
 
+_RECORD_FILTERS: Final[Mapping[EntityType, type[Any]]] = {
+    EntityType.MESSAGE: MessageFilter,
+    EntityType.PARTICLE: ParticleFilter,
+    EntityType.ALERT: AlertFilter,
+    EntityType.LOG_ENTRY: LogEntryFilter,
+}
+"""The filter class of each record kind a pruner or exporter selects from."""
+
+
+def _refuse_filter_key(data: object, owner: str) -> object:
+    """Refuse the `filter:` key with the `where:` that replaces it, before pydantic reports it
+    as merely unknown."""
+    if isinstance(data, Mapping) and "filter" in data:
+        raise ValueError(
+            f"a {owner} selects records with `where:` and its conditions, such as "
+            "`where: {connection: navigation}`, not with `filter:`"
+        )
+
+    return data
+
+
 class _PrunerConfig[TFilter](DataObject):
     name: Name
     prunes: EntityType
     schedule: ScheduleExpr
-    filter: TFilter
+    where: Condition
+    """Records to delete, at the component unless the condition names an address."""
+
     grace: PositiveTimeDelta | None = None
     """How late a scheduled run may start, the component's `scheduling.grace` when omitted."""
+
+    @property
+    def filter(self) -> TFilter:
+        """The filter of the records the pruner deletes."""
+        return cast("TFilter", _RECORD_FILTERS[self.prunes](where=[self.where.to_json()]))
+
+    @model_validator(mode="before")
+    @classmethod
+    def _refuse_filter(cls, data: object) -> object:
+        return _refuse_filter_key(data, "pruner")
+
+    @model_validator(mode="after")
+    def _validate_where(self) -> Self:
+        self.where.canonical(_RECORD_FILTERS[self.prunes].__table__)
+        return self
 
 
 class MessagePrunerConfig(_PrunerConfig[MessageFilter]):
@@ -336,17 +376,6 @@ PrunerConfig: TypeAlias = (
     MessagePrunerConfig | ParticlePrunerConfig | AlertPrunerConfig | LogEntryPrunerConfig
 )
 """Discriminated union of pruner configurations, dispatched by the `prunes` field."""
-
-
-_EXPORTER_UNSTABLE_FILTERS = (
-    "subsample_every",
-    "subsample",
-    "subsample_select",
-    "timespan",
-    "max_age",
-    "min_age",
-)
-"""Record filter fields that select by the query's window or the current time."""
 
 
 class ExporterPeriod(StrEnum):
@@ -405,7 +434,7 @@ class _ExporterConfig[TFilter: MessageFilter | ParticleFilter | AlertFilter | Lo
     exports: EntityType
     """Record kind the exporter writes."""
 
-    filter: TFilter | None = None
+    where: Condition | None = None
     """Records to export, every record of the kind at the component when omitted."""
 
     format: Literal["csv", "jsonl", "netcdf", "raw"] | ExporterFormatConfig
@@ -451,13 +480,15 @@ class _ExporterConfig[TFilter: MessageFilter | ParticleFilter | AlertFilter | Lo
 
     def filter_class(self) -> type[TFilter]:
         """Return the filter class of the exported kind."""
-        filters: dict[EntityType, type[Any]] = {
-            EntityType.MESSAGE: MessageFilter,
-            EntityType.PARTICLE: ParticleFilter,
-            EntityType.ALERT: AlertFilter,
-            EntityType.LOG_ENTRY: LogEntryFilter,
-        }
-        return filters[self.exports]
+        return cast("type[TFilter]", _RECORD_FILTERS[self.exports])
+
+    @property
+    def filter(self) -> TFilter | None:
+        """The filter of the records the exporter writes, `None` for every record."""
+        if self.where is None:
+            return None
+
+        return self.filter_class()(where=[self.where.to_json()])
 
     def particle_class(self) -> type[Particle[Any]] | None:
         """Return the particle class whose data fields become columns, `None` for none."""
@@ -544,13 +575,16 @@ class _ExporterConfig[TFilter: MessageFilter | ParticleFilter | AlertFilter | Lo
         return self.live if self.live is not None else self.create_writer().appendable
 
     def __pinned_connection(self) -> str | None:
-        connection = getattr(self.filter, "connection", None)
-        if isinstance(connection, str):
-            return connection
-        if isinstance(connection, Sequence) and len(connection) == 1:
-            return str(cast("Sequence[str]", connection)[0])
+        pinned = None if self.where is None else self.where.pinned("connection")
+        if pinned is not None and len(pinned) == 1:
+            return str(pinned[0])
 
         return None
+
+    @model_validator(mode="before")
+    @classmethod
+    def _refuse_filter(cls, data: object) -> object:
+        return _refuse_filter_key(data, "exporter")
 
     @model_validator(mode="after")
     def _validate_exporter(self) -> Self:
@@ -558,26 +592,15 @@ class _ExporterConfig[TFilter: MessageFilter | ParticleFilter | AlertFilter | Lo
         if format.exports is not None and self.exports not in format.exports:
             raise ValueError(f"format `{self.format_name}` cannot export {self.exports} records")
 
-        if self.filter is not None:
-            # The exporter orders and bounds its own queries, so the filter only selects.
-            for field in ("order", "limit", "offset"):
-                if getattr(self.filter, field) is not None:
-                    raise ValueError(f"an exporter filter cannot set `{field}`")
-
-            # A live wake and a later re-run query different windows at different times, so
-            # a field that depends on either would make them select different rows.
-            filters: list[Any] = [self.filter]
-            while filters:
-                filter = filters.pop()
-                for field in _EXPORTER_UNSTABLE_FILTERS:
-                    if getattr(filter, field, None) is not None:
-                        raise ValueError(
-                            f"an exporter filter cannot set `{field}`, since it must select "
-                            "the same rows whenever it runs"
-                        )
-
-                for nested in ("and__", "or__"):
-                    filters.extend(seq(getattr(filter, nested, None) or ()))
+        # A live wake and a later re-run query at different times, so a condition on a record's
+        # age, which `after` and `before` durations become, would select different rows.
+        if self.where is not None and self.where.canonical(self.filter_class().__table__).mentions(
+            "age"
+        ):
+            raise ValueError(
+                "an exporter's `where` cannot read `age` or take a duration in `after` or "
+                "`before`, since it must select the same rows whenever it runs"
+            )
 
         self.create_path()
         if self.fields is not None and not format.selects:
@@ -647,8 +670,6 @@ class ParticleExporterConfig(_ExporterConfig[ParticleFilter]):
 
     @model_validator(mode="after")
     def _validate_particle(self) -> Self:
-        if self.filter is not None and self.filter.cls is not None:
-            raise ValueError("name the particle class with the exporter's `type`")
         if self.type is None and self.create_writer().schema_bound:
             raise ValueError(
                 f"format `{self.format_name}` has fixed columns, so exporter '{self.name}' "
@@ -682,9 +703,31 @@ class _SieveConfig(DataObject):
     stored: bool = True
     retries: NonNegativeInt | None = None
     retry_delay: PositiveTimeDelta = timedelta(seconds=5)
-    filter: MessageFilter | None = None
+    where: Condition | None = None
+    """Messages the sieve reads, every message of the component when omitted."""
+
     buffer_size: ByteSize | None = Field(default=None, gt=0)
     buffer_drop: ByteSize | None = Field(default=None, gt=0)
+
+    @property
+    def filter(self) -> MessageFilter | None:
+        """The filter of the messages the sieve reads, `None` for every message."""
+        if self.where is None:
+            return None
+
+        return MessageFilter(where=[self.where.to_json()])
+
+    @model_validator(mode="before")
+    @classmethod
+    def _refuse_filter(cls, data: object) -> object:
+        return _refuse_filter_key(data, "sieve")
+
+    @model_validator(mode="after")
+    def _validate_where(self) -> Self:
+        if self.where is not None:
+            self.where.canonical(MessageFilter.__table__)
+
+        return self
 
     @abstractmethod
     def create(self, component: Component) -> Sieve:
@@ -767,11 +810,11 @@ class MethodSieveConfig(_SieveConfig):
         applied_buffer_size = self.buffer_size
         applied_buffer_drop = self.buffer_drop
 
-        # Combine explicitly listed connections with any connection referenced by the
-        # filter, the sieve's effective buffer settings derive from the union.
+        # Combine explicitly listed connections with any connection the condition pins, the
+        # sieve's effective buffer settings derive from the union.
         connection_names: list[str] = list(self.connections or ())
-        if self.filter and self.filter.connection:
-            connection_names.extend(seq(self.filter.connection))
+        if self.where is not None:
+            connection_names.extend(str(name) for name in self.where.pinned("connection") or ())
 
         # When buffer sizes are not pinned on the sieve, scale them up to the largest
         # buffer of any associated connection so that bursts from a fast connection do

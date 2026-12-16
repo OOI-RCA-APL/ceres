@@ -43,6 +43,11 @@ written, and the release workflow refuses a version that has no entry here.
   `/api/users/{id}/variables` and `/api/users/{id}/variables/{name}`, which only the user and
   administrators reach. A write names the revision it read and is refused with
   `user-variable-changed-error` (409) when another write came first.
+- Pruners, exporters and sieves select records with `where:` conditions in place of `filter:`,
+  which loading refuses. A pruner's `max-age: 30d` becomes `where: {age: {gt: 30d}}`. A
+  dispatch's `alerts:` filter becomes `where:` and its own `limit:`, 1000 when omitted, and
+  `@sieve` takes `where=` in place of `contains=`, `prefix=` and `suffix=`. An exporter's `where`
+  cannot read `age` or take a duration in `after` or `before`.
 
 **Engine**
 

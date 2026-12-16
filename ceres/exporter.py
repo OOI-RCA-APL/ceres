@@ -1064,7 +1064,7 @@ class ExportPath:
 
         template = PathTemplate(source + extension, atoms=("exporter",))
         if "connection" in template.atoms and connection is None:
-            raise ValueError("`{connection}` needs a filter that pins one connection")
+            raise ValueError("`{connection}` needs a `where` that pins one connection")
 
         if period == ExporterPeriod.ALL and template.dated:
             raise ValueError("a `period: all` path takes no time atoms")

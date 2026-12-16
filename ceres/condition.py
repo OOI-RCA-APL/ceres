@@ -6,12 +6,18 @@ fields, `Reading.depth > 10`, and joins conditions with `&`, `|` and `~`. A mapp
 the tree's own form, `{"data.depth": {"gt": 10}}`, stands anywhere a condition does.
 """
 
+import json
 from collections.abc import Callable, Mapping, Sequence
 from datetime import datetime, timedelta
 from enum import Enum
-from typing import Any, Final, Self, override
+from typing import TYPE_CHECKING, Any, Final, Self, cast, override
+
+from pydantic_core import CoreSchema, core_schema
 
 from ceres.data import JSONValue, simplify
+
+if TYPE_CHECKING:
+    from pydantic import GetCoreSchemaHandler
 
 __all__ = [
     "Condition",
@@ -99,6 +105,58 @@ class Condition:
     def to_json(self) -> dict[str, JSONValue]:
         """Return the condition's tree, as configuration files and the REST API write it."""
         return _encoded(self._tree)
+
+    def canonical(self, table: str, /) -> Condition:
+        """Return the condition as the compiler reads it against `table`.
+
+        Args:
+            table: The record table the condition selects from, such as `particles`.
+
+        Returns:
+            The condition in its canonical tree form.
+
+        Raises:
+            ValueError: If the compiler refuses the condition, naming what it refused.
+        """
+        from ceres.__internal__.core import canonical_condition
+
+        return Condition(json.loads(canonical_condition(table, json.dumps(self.to_json()))))
+
+    def pinned(self, field: str, /) -> list[JSONValue] | None:
+        """Return the values every match holds in `field`, `None` when the condition leaves it
+        open.
+
+        Only an equality at the top, or inside a top-level `and`, pins a field, since anything
+        under `or` or `not` lets other values through.
+        """
+        return _pinned(self.to_json(), field)
+
+    def mentions(self, field: str, /) -> bool:
+        """Whether any part of the condition reads `field`."""
+        return _mentions(self.to_json(), field)
+
+    @classmethod
+    def __get_pydantic_core_schema__(
+        cls, source: type[Any], handler: GetCoreSchemaHandler, /
+    ) -> CoreSchema:
+        def validated(value: object) -> Condition:
+            try:
+                return cls.of(cast("ConditionInput[Any]", value))
+            except TypeError as error:
+                raise ValueError(str(error)) from error
+
+        # The input schema is what configuration files write: one condition map, or a list of
+        # them that all hold.
+        written = core_schema.dict_schema(core_schema.str_schema())
+        return core_schema.no_info_plain_validator_function(
+            validated,
+            json_schema_input_schema=core_schema.union_schema(
+                [written, core_schema.list_schema(written)]
+            ),
+            serialization=core_schema.plain_serializer_function_ser_schema(
+                lambda condition: condition.to_json()
+            ),
+        )
 
     def __and__(self, other: ConditionLike, /) -> Condition:
         return Condition({"and": [*_joined("and", self), *_joined("and", Condition.of(other))]})
@@ -263,6 +321,42 @@ def _joined(operator: str, condition: Condition) -> list[Any]:
         return list(tree[operator])
 
     return [tree]
+
+
+def _pinned(tree: JSONValue, field: str) -> list[JSONValue] | None:
+    if not isinstance(tree, dict):
+        return None
+
+    for key, value in tree.items():
+        if key == "and" and isinstance(value, list):
+            for item in value:
+                pinned = _pinned(item, field)
+                if pinned is not None:
+                    return pinned
+        elif key == field:
+            if isinstance(value, dict) and tuple(value) == ("eq",):
+                value = value["eq"]
+            if isinstance(value, list):
+                return value
+            if not isinstance(value, dict):
+                return [value]
+
+    return None
+
+
+def _mentions(tree: JSONValue, field: str) -> bool:
+    if isinstance(tree, list):
+        return any(_mentions(item, field) for item in tree)
+
+    if not isinstance(tree, dict):
+        return False
+
+    # A field's own criteria hold `or` and `not` too, but never another field, so only the
+    # condition levels are walked.
+    return any(
+        key == field or (key in ("and", "or", "not") and _mentions(value, field))
+        for key, value in tree.items()
+    )
 
 
 def _encoded(value: Any) -> Any:

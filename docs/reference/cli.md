@@ -247,37 +247,16 @@ Retrieve alerts.
 | `-f`, `--format` `FORMAT` |  | Render as JSON lines, CSV, or a table. JSON lines unless --output names a file the shape can be read from. |
 | `--field` `[ALIAS:]FIELD` |  | Output only this field, optionally renamed. Repeatable. |
 | `--header` |  | Write a CSV header row, which is the default. `--no-header` omits it. |
-| `--id` `VALUE` |  | Only alerts with this id. Repeat to match any of several. |
-| `--address` `VALUE` |  | Only alerts with this address. Repeat to match any of several. |
 | `--root` `VALUE` |  | Resolve relative address selectors against this address. |
-| `--timestamp` `VALUE` |  | Only alerts with this timestamp. Repeat to match any of several. |
 | `--after` `VALUE` |  | Only alerts recorded at or after this time. |
 | `--before` `VALUE` |  | Only alerts recorded before this time. |
-| `--timespan` `VALUE` |  | Only alerts inside this span, as two times or a time and a duration. |
-| `--max-age` `VALUE` |  | Only alerts newer than this, as a duration like `2h` or `P1D`. |
-| `--min-age` `VALUE` |  | Only alerts older than this, as a duration like `2h` or `P1D`. |
-| `--after-hour` `VALUE` |  | Only alerts recorded at or after this hour of the day, whatever the date. |
-| `--before-hour` `VALUE` |  | Only alerts recorded before this hour of the day, whatever the date. |
-| `--after-minute` `VALUE` |  | Only alerts recorded at or after this minute of the day, whatever the date. |
-| `--before-minute` `VALUE` |  | Only alerts recorded before this minute of the day, whatever the date. |
 | `--subsample-every` `VALUE` |  | Thin the result, keeping one row per interval. |
 | `--subsample` `VALUE` |  | Thin the result, keeping one row per interval. |
 | `--subsample-select` `VALUE` |  | Thin the result, keeping one row per interval. |
-| `--level` `VALUE` |  | Only alerts with this level. Repeat to match any of several. |
-| `--min-level` `VALUE` |  | Only alerts whose level is at or above this. |
-| `--max-level` `VALUE` |  | Only alerts whose level is at or below this. |
-| `--type` `VALUE` |  | Only alerts with this type. Repeat to match any of several. |
-| `--type-contains` `VALUE` |  | Only alerts whose type contains this. |
-| `--type-prefix` `VALUE` |  | Only alerts whose type starts with this. |
-| `--type-suffix` `VALUE` |  | Only alerts whose type ends with this. |
-| `--data-contains` `VALUE` |  | Only alerts whose data contains this. |
-| `--data-prefix` `VALUE` |  | Only alerts whose data starts with this. |
-| `--data-suffix` `VALUE` |  | Only alerts whose data ends with this. |
+| `--where` `VALUE` |  | Only alerts meeting this condition, `field operator value` such as `data.depth > 10` or a YAML tree such as `{or: [{level: {ge: warning}}]}`. Repeatable. |
 | `--order` `VALUE` |  | Sort by this field, `field:desc` to reverse. Repeatable. |
 | `--limit` `VALUE` |  | Return at most this many alerts. |
 | `--offset` `VALUE` |  | Skip this many alerts before returning any. |
-| `--or` `VALUE` |  | Only alerts matching any of these subfilters, as a JSON or YAML list. |
-| `--and` `VALUE` |  | Only alerts matching all of these subfilters, as a JSON or YAML list. |
 
 #### `ceres alerts count`
 
@@ -286,37 +265,10 @@ Count alerts.
 | Option | Required | Description |
 | --- | --- | --- |
 | `-o`, `--output` `PATH` |  | Write to this file rather than standard output. |
-| `--id` `VALUE` |  | Only alerts with this id. Repeat to match any of several. |
-| `--address` `VALUE` |  | Only alerts with this address. Repeat to match any of several. |
 | `--root` `VALUE` |  | Resolve relative address selectors against this address. |
-| `--timestamp` `VALUE` |  | Only alerts with this timestamp. Repeat to match any of several. |
 | `--after` `VALUE` |  | Only alerts recorded at or after this time. |
 | `--before` `VALUE` |  | Only alerts recorded before this time. |
-| `--timespan` `VALUE` |  | Only alerts inside this span, as two times or a time and a duration. |
-| `--max-age` `VALUE` |  | Only alerts newer than this, as a duration like `2h` or `P1D`. |
-| `--min-age` `VALUE` |  | Only alerts older than this, as a duration like `2h` or `P1D`. |
-| `--after-hour` `VALUE` |  | Only alerts recorded at or after this hour of the day, whatever the date. |
-| `--before-hour` `VALUE` |  | Only alerts recorded before this hour of the day, whatever the date. |
-| `--after-minute` `VALUE` |  | Only alerts recorded at or after this minute of the day, whatever the date. |
-| `--before-minute` `VALUE` |  | Only alerts recorded before this minute of the day, whatever the date. |
-| `--subsample-every` `VALUE` |  | Thin the result, keeping one row per interval. |
-| `--subsample` `VALUE` |  | Thin the result, keeping one row per interval. |
-| `--subsample-select` `VALUE` |  | Thin the result, keeping one row per interval. |
-| `--level` `VALUE` |  | Only alerts with this level. Repeat to match any of several. |
-| `--min-level` `VALUE` |  | Only alerts whose level is at or above this. |
-| `--max-level` `VALUE` |  | Only alerts whose level is at or below this. |
-| `--type` `VALUE` |  | Only alerts with this type. Repeat to match any of several. |
-| `--type-contains` `VALUE` |  | Only alerts whose type contains this. |
-| `--type-prefix` `VALUE` |  | Only alerts whose type starts with this. |
-| `--type-suffix` `VALUE` |  | Only alerts whose type ends with this. |
-| `--data-contains` `VALUE` |  | Only alerts whose data contains this. |
-| `--data-prefix` `VALUE` |  | Only alerts whose data starts with this. |
-| `--data-suffix` `VALUE` |  | Only alerts whose data ends with this. |
-| `--order` `VALUE` |  | Sort by this field, `field:desc` to reverse. Repeatable. |
-| `--limit` `VALUE` |  | Return at most this many alerts. |
-| `--offset` `VALUE` |  | Skip this many alerts before returning any. |
-| `--or` `VALUE` |  | Only alerts matching any of these subfilters, as a JSON or YAML list. |
-| `--and` `VALUE` |  | Only alerts matching all of these subfilters, as a JSON or YAML list. |
+| `--where` `VALUE` |  | Only alerts meeting this condition, `field operator value` such as `data.depth > 10` or a YAML tree such as `{or: [{level: {ge: warning}}]}`. Repeatable. |
 | `--every` `SPAN` |  | Count per hour, day or month in UTC rather than in total. |
 
 #### `ceres alerts any`
@@ -326,37 +278,10 @@ Check whether any alerts match, reporting through the exit status.
 | Option | Required | Description |
 | --- | --- | --- |
 | `-o`, `--output` `PATH` |  | Write to this file rather than standard output. |
-| `--id` `VALUE` |  | Only alerts with this id. Repeat to match any of several. |
-| `--address` `VALUE` |  | Only alerts with this address. Repeat to match any of several. |
 | `--root` `VALUE` |  | Resolve relative address selectors against this address. |
-| `--timestamp` `VALUE` |  | Only alerts with this timestamp. Repeat to match any of several. |
 | `--after` `VALUE` |  | Only alerts recorded at or after this time. |
 | `--before` `VALUE` |  | Only alerts recorded before this time. |
-| `--timespan` `VALUE` |  | Only alerts inside this span, as two times or a time and a duration. |
-| `--max-age` `VALUE` |  | Only alerts newer than this, as a duration like `2h` or `P1D`. |
-| `--min-age` `VALUE` |  | Only alerts older than this, as a duration like `2h` or `P1D`. |
-| `--after-hour` `VALUE` |  | Only alerts recorded at or after this hour of the day, whatever the date. |
-| `--before-hour` `VALUE` |  | Only alerts recorded before this hour of the day, whatever the date. |
-| `--after-minute` `VALUE` |  | Only alerts recorded at or after this minute of the day, whatever the date. |
-| `--before-minute` `VALUE` |  | Only alerts recorded before this minute of the day, whatever the date. |
-| `--subsample-every` `VALUE` |  | Thin the result, keeping one row per interval. |
-| `--subsample` `VALUE` |  | Thin the result, keeping one row per interval. |
-| `--subsample-select` `VALUE` |  | Thin the result, keeping one row per interval. |
-| `--level` `VALUE` |  | Only alerts with this level. Repeat to match any of several. |
-| `--min-level` `VALUE` |  | Only alerts whose level is at or above this. |
-| `--max-level` `VALUE` |  | Only alerts whose level is at or below this. |
-| `--type` `VALUE` |  | Only alerts with this type. Repeat to match any of several. |
-| `--type-contains` `VALUE` |  | Only alerts whose type contains this. |
-| `--type-prefix` `VALUE` |  | Only alerts whose type starts with this. |
-| `--type-suffix` `VALUE` |  | Only alerts whose type ends with this. |
-| `--data-contains` `VALUE` |  | Only alerts whose data contains this. |
-| `--data-prefix` `VALUE` |  | Only alerts whose data starts with this. |
-| `--data-suffix` `VALUE` |  | Only alerts whose data ends with this. |
-| `--order` `VALUE` |  | Sort by this field, `field:desc` to reverse. Repeatable. |
-| `--limit` `VALUE` |  | Return at most this many alerts. |
-| `--offset` `VALUE` |  | Skip this many alerts before returning any. |
-| `--or` `VALUE` |  | Only alerts matching any of these subfilters, as a JSON or YAML list. |
-| `--and` `VALUE` |  | Only alerts matching all of these subfilters, as a JSON or YAML list. |
+| `--where` `VALUE` |  | Only alerts meeting this condition, `field operator value` such as `data.depth > 10` or a YAML tree such as `{or: [{level: {ge: warning}}]}`. Repeatable. |
 
 #### `ceres alerts create`
 
@@ -389,37 +314,10 @@ Update alerts, reporting how many changed.
 | `-f`, `--format` `FORMAT` |  | Render as JSON lines, CSV, or a table. JSON lines unless --output names a file the shape can be read from. |
 | `--field` `[ALIAS:]FIELD` |  | Output only this field, optionally renamed. Repeatable. |
 | `--header` |  | Write a CSV header row, which is the default. `--no-header` omits it. |
-| `--id` `VALUE` |  | Only alerts with this id. Repeat to match any of several. |
-| `--address` `VALUE` |  | Only alerts with this address. Repeat to match any of several. |
 | `--root` `VALUE` |  | Resolve relative address selectors against this address. |
-| `--timestamp` `VALUE` |  | Only alerts with this timestamp. Repeat to match any of several. |
 | `--after` `VALUE` |  | Only alerts recorded at or after this time. |
 | `--before` `VALUE` |  | Only alerts recorded before this time. |
-| `--timespan` `VALUE` |  | Only alerts inside this span, as two times or a time and a duration. |
-| `--max-age` `VALUE` |  | Only alerts newer than this, as a duration like `2h` or `P1D`. |
-| `--min-age` `VALUE` |  | Only alerts older than this, as a duration like `2h` or `P1D`. |
-| `--after-hour` `VALUE` |  | Only alerts recorded at or after this hour of the day, whatever the date. |
-| `--before-hour` `VALUE` |  | Only alerts recorded before this hour of the day, whatever the date. |
-| `--after-minute` `VALUE` |  | Only alerts recorded at or after this minute of the day, whatever the date. |
-| `--before-minute` `VALUE` |  | Only alerts recorded before this minute of the day, whatever the date. |
-| `--subsample-every` `VALUE` |  | Thin the result, keeping one row per interval. |
-| `--subsample` `VALUE` |  | Thin the result, keeping one row per interval. |
-| `--subsample-select` `VALUE` |  | Thin the result, keeping one row per interval. |
-| `--level` `VALUE` |  | Only alerts with this level. Repeat to match any of several. |
-| `--min-level` `VALUE` |  | Only alerts whose level is at or above this. |
-| `--max-level` `VALUE` |  | Only alerts whose level is at or below this. |
-| `--type` `VALUE` |  | Only alerts with this type. Repeat to match any of several. |
-| `--type-contains` `VALUE` |  | Only alerts whose type contains this. |
-| `--type-prefix` `VALUE` |  | Only alerts whose type starts with this. |
-| `--type-suffix` `VALUE` |  | Only alerts whose type ends with this. |
-| `--data-contains` `VALUE` |  | Only alerts whose data contains this. |
-| `--data-prefix` `VALUE` |  | Only alerts whose data starts with this. |
-| `--data-suffix` `VALUE` |  | Only alerts whose data ends with this. |
-| `--order` `VALUE` |  | Sort by this field, `field:desc` to reverse. Repeatable. |
-| `--limit` `VALUE` |  | Return at most this many alerts. |
-| `--offset` `VALUE` |  | Skip this many alerts before returning any. |
-| `--or` `VALUE` |  | Only alerts matching any of these subfilters, as a JSON or YAML list. |
-| `--and` `VALUE` |  | Only alerts matching all of these subfilters, as a JSON or YAML list. |
+| `--where` `VALUE` |  | Only alerts meeting this condition, `field operator value` such as `data.depth > 10` or a YAML tree such as `{or: [{level: {ge: warning}}]}`. Repeatable. |
 
 #### `ceres alerts delete`
 
@@ -434,37 +332,10 @@ Delete alerts, reporting how many were removed.
 | `-f`, `--format` `FORMAT` |  | Render as JSON lines, CSV, or a table. JSON lines unless --output names a file the shape can be read from. |
 | `--field` `[ALIAS:]FIELD` |  | Output only this field, optionally renamed. Repeatable. |
 | `--header` |  | Write a CSV header row, which is the default. `--no-header` omits it. |
-| `--id` `VALUE` |  | Only alerts with this id. Repeat to match any of several. |
-| `--address` `VALUE` |  | Only alerts with this address. Repeat to match any of several. |
 | `--root` `VALUE` |  | Resolve relative address selectors against this address. |
-| `--timestamp` `VALUE` |  | Only alerts with this timestamp. Repeat to match any of several. |
 | `--after` `VALUE` |  | Only alerts recorded at or after this time. |
 | `--before` `VALUE` |  | Only alerts recorded before this time. |
-| `--timespan` `VALUE` |  | Only alerts inside this span, as two times or a time and a duration. |
-| `--max-age` `VALUE` |  | Only alerts newer than this, as a duration like `2h` or `P1D`. |
-| `--min-age` `VALUE` |  | Only alerts older than this, as a duration like `2h` or `P1D`. |
-| `--after-hour` `VALUE` |  | Only alerts recorded at or after this hour of the day, whatever the date. |
-| `--before-hour` `VALUE` |  | Only alerts recorded before this hour of the day, whatever the date. |
-| `--after-minute` `VALUE` |  | Only alerts recorded at or after this minute of the day, whatever the date. |
-| `--before-minute` `VALUE` |  | Only alerts recorded before this minute of the day, whatever the date. |
-| `--subsample-every` `VALUE` |  | Thin the result, keeping one row per interval. |
-| `--subsample` `VALUE` |  | Thin the result, keeping one row per interval. |
-| `--subsample-select` `VALUE` |  | Thin the result, keeping one row per interval. |
-| `--level` `VALUE` |  | Only alerts with this level. Repeat to match any of several. |
-| `--min-level` `VALUE` |  | Only alerts whose level is at or above this. |
-| `--max-level` `VALUE` |  | Only alerts whose level is at or below this. |
-| `--type` `VALUE` |  | Only alerts with this type. Repeat to match any of several. |
-| `--type-contains` `VALUE` |  | Only alerts whose type contains this. |
-| `--type-prefix` `VALUE` |  | Only alerts whose type starts with this. |
-| `--type-suffix` `VALUE` |  | Only alerts whose type ends with this. |
-| `--data-contains` `VALUE` |  | Only alerts whose data contains this. |
-| `--data-prefix` `VALUE` |  | Only alerts whose data starts with this. |
-| `--data-suffix` `VALUE` |  | Only alerts whose data ends with this. |
-| `--order` `VALUE` |  | Sort by this field, `field:desc` to reverse. Repeatable. |
-| `--limit` `VALUE` |  | Return at most this many alerts. |
-| `--offset` `VALUE` |  | Skip this many alerts before returning any. |
-| `--or` `VALUE` |  | Only alerts matching any of these subfilters, as a JSON or YAML list. |
-| `--and` `VALUE` |  | Only alerts matching all of these subfilters, as a JSON or YAML list. |
+| `--where` `VALUE` |  | Only alerts meeting this condition, `field operator value` such as `data.depth > 10` or a YAML tree such as `{or: [{level: {ge: warning}}]}`. Repeatable. |
 
 #### `ceres alerts load`
 
@@ -490,37 +361,10 @@ Follow new alerts as they arrive.
 | `-f`, `--format` `FORMAT` |  | Render as JSON lines, CSV, or a table. JSON lines unless --output names a file the shape can be read from. |
 | `--field` `[ALIAS:]FIELD` |  | Output only this field, optionally renamed. Repeatable. |
 | `--header` |  | Write a CSV header row, which is the default. `--no-header` omits it. |
-| `--id` `VALUE` |  | Only alerts with this id. Repeat to match any of several. |
-| `--address` `VALUE` |  | Only alerts with this address. Repeat to match any of several. |
 | `--root` `VALUE` |  | Resolve relative address selectors against this address. |
-| `--timestamp` `VALUE` |  | Only alerts with this timestamp. Repeat to match any of several. |
 | `--after` `VALUE` |  | Only alerts recorded at or after this time. |
 | `--before` `VALUE` |  | Only alerts recorded before this time. |
-| `--timespan` `VALUE` |  | Only alerts inside this span, as two times or a time and a duration. |
-| `--max-age` `VALUE` |  | Only alerts newer than this, as a duration like `2h` or `P1D`. |
-| `--min-age` `VALUE` |  | Only alerts older than this, as a duration like `2h` or `P1D`. |
-| `--after-hour` `VALUE` |  | Only alerts recorded at or after this hour of the day, whatever the date. |
-| `--before-hour` `VALUE` |  | Only alerts recorded before this hour of the day, whatever the date. |
-| `--after-minute` `VALUE` |  | Only alerts recorded at or after this minute of the day, whatever the date. |
-| `--before-minute` `VALUE` |  | Only alerts recorded before this minute of the day, whatever the date. |
-| `--subsample-every` `VALUE` |  | Thin the result, keeping one row per interval. |
-| `--subsample` `VALUE` |  | Thin the result, keeping one row per interval. |
-| `--subsample-select` `VALUE` |  | Thin the result, keeping one row per interval. |
-| `--level` `VALUE` |  | Only alerts with this level. Repeat to match any of several. |
-| `--min-level` `VALUE` |  | Only alerts whose level is at or above this. |
-| `--max-level` `VALUE` |  | Only alerts whose level is at or below this. |
-| `--type` `VALUE` |  | Only alerts with this type. Repeat to match any of several. |
-| `--type-contains` `VALUE` |  | Only alerts whose type contains this. |
-| `--type-prefix` `VALUE` |  | Only alerts whose type starts with this. |
-| `--type-suffix` `VALUE` |  | Only alerts whose type ends with this. |
-| `--data-contains` `VALUE` |  | Only alerts whose data contains this. |
-| `--data-prefix` `VALUE` |  | Only alerts whose data starts with this. |
-| `--data-suffix` `VALUE` |  | Only alerts whose data ends with this. |
-| `--order` `VALUE` |  | Sort by this field, `field:desc` to reverse. Repeatable. |
-| `--limit` `VALUE` |  | Return at most this many alerts. |
-| `--offset` `VALUE` |  | Skip this many alerts before returning any. |
-| `--or` `VALUE` |  | Only alerts matching any of these subfilters, as a JSON or YAML list. |
-| `--and` `VALUE` |  | Only alerts matching all of these subfilters, as a JSON or YAML list. |
+| `--where` `VALUE` |  | Only alerts meeting this condition, `field operator value` such as `data.depth > 10` or a YAML tree such as `{or: [{level: {ge: warning}}]}`. Repeatable. |
 
 ### `ceres logs`
 
@@ -537,34 +381,16 @@ Retrieve logs.
 | `-f`, `--format` `FORMAT` |  | Render as JSON lines, CSV, or a table. JSON lines unless --output names a file the shape can be read from. |
 | `--field` `[ALIAS:]FIELD` |  | Output only this field, optionally renamed. Repeatable. |
 | `--header` |  | Write a CSV header row, which is the default. `--no-header` omits it. |
-| `--id` `VALUE` |  | Only logs with this id. Repeat to match any of several. |
-| `--address` `VALUE` |  | Only logs with this address. Repeat to match any of several. |
 | `--root` `VALUE` |  | Resolve relative address selectors against this address. |
-| `--timestamp` `VALUE` |  | Only logs with this timestamp. Repeat to match any of several. |
 | `--after` `VALUE` |  | Only logs recorded at or after this time. |
 | `--before` `VALUE` |  | Only logs recorded before this time. |
-| `--timespan` `VALUE` |  | Only logs inside this span, as two times or a time and a duration. |
-| `--max-age` `VALUE` |  | Only logs newer than this, as a duration like `2h` or `P1D`. |
-| `--min-age` `VALUE` |  | Only logs older than this, as a duration like `2h` or `P1D`. |
-| `--after-hour` `VALUE` |  | Only logs recorded at or after this hour of the day, whatever the date. |
-| `--before-hour` `VALUE` |  | Only logs recorded before this hour of the day, whatever the date. |
-| `--after-minute` `VALUE` |  | Only logs recorded at or after this minute of the day, whatever the date. |
-| `--before-minute` `VALUE` |  | Only logs recorded before this minute of the day, whatever the date. |
 | `--subsample-every` `VALUE` |  | Thin the result, keeping one row per interval. |
 | `--subsample` `VALUE` |  | Thin the result, keeping one row per interval. |
 | `--subsample-select` `VALUE` |  | Thin the result, keeping one row per interval. |
-| `--level` `VALUE` |  | Only logs with this level. Repeat to match any of several. |
-| `--min-level` `VALUE` |  | Only logs whose level is at or above this. |
-| `--max-level` `VALUE` |  | Only logs whose level is at or below this. |
-| `--content` `VALUE` |  | Only logs with this content. Repeat to match any of several. |
-| `--contains` `VALUE` |  | Only logs whose content contains this. |
-| `--prefix` `VALUE` |  | Only logs whose content starts with this. |
-| `--suffix` `VALUE` |  | Only logs whose content ends with this. |
+| `--where` `VALUE` |  | Only logs meeting this condition, `field operator value` such as `data.depth > 10` or a YAML tree such as `{or: [{level: {ge: warning}}]}`. Repeatable. |
 | `--order` `VALUE` |  | Sort by this field, `field:desc` to reverse. Repeatable. |
 | `--limit` `VALUE` |  | Return at most this many logs. |
 | `--offset` `VALUE` |  | Skip this many logs before returning any. |
-| `--or` `VALUE` |  | Only logs matching any of these subfilters, as a JSON or YAML list. |
-| `--and` `VALUE` |  | Only logs matching all of these subfilters, as a JSON or YAML list. |
 
 #### `ceres logs count`
 
@@ -573,34 +399,10 @@ Count logs.
 | Option | Required | Description |
 | --- | --- | --- |
 | `-o`, `--output` `PATH` |  | Write to this file rather than standard output. |
-| `--id` `VALUE` |  | Only logs with this id. Repeat to match any of several. |
-| `--address` `VALUE` |  | Only logs with this address. Repeat to match any of several. |
 | `--root` `VALUE` |  | Resolve relative address selectors against this address. |
-| `--timestamp` `VALUE` |  | Only logs with this timestamp. Repeat to match any of several. |
 | `--after` `VALUE` |  | Only logs recorded at or after this time. |
 | `--before` `VALUE` |  | Only logs recorded before this time. |
-| `--timespan` `VALUE` |  | Only logs inside this span, as two times or a time and a duration. |
-| `--max-age` `VALUE` |  | Only logs newer than this, as a duration like `2h` or `P1D`. |
-| `--min-age` `VALUE` |  | Only logs older than this, as a duration like `2h` or `P1D`. |
-| `--after-hour` `VALUE` |  | Only logs recorded at or after this hour of the day, whatever the date. |
-| `--before-hour` `VALUE` |  | Only logs recorded before this hour of the day, whatever the date. |
-| `--after-minute` `VALUE` |  | Only logs recorded at or after this minute of the day, whatever the date. |
-| `--before-minute` `VALUE` |  | Only logs recorded before this minute of the day, whatever the date. |
-| `--subsample-every` `VALUE` |  | Thin the result, keeping one row per interval. |
-| `--subsample` `VALUE` |  | Thin the result, keeping one row per interval. |
-| `--subsample-select` `VALUE` |  | Thin the result, keeping one row per interval. |
-| `--level` `VALUE` |  | Only logs with this level. Repeat to match any of several. |
-| `--min-level` `VALUE` |  | Only logs whose level is at or above this. |
-| `--max-level` `VALUE` |  | Only logs whose level is at or below this. |
-| `--content` `VALUE` |  | Only logs with this content. Repeat to match any of several. |
-| `--contains` `VALUE` |  | Only logs whose content contains this. |
-| `--prefix` `VALUE` |  | Only logs whose content starts with this. |
-| `--suffix` `VALUE` |  | Only logs whose content ends with this. |
-| `--order` `VALUE` |  | Sort by this field, `field:desc` to reverse. Repeatable. |
-| `--limit` `VALUE` |  | Return at most this many logs. |
-| `--offset` `VALUE` |  | Skip this many logs before returning any. |
-| `--or` `VALUE` |  | Only logs matching any of these subfilters, as a JSON or YAML list. |
-| `--and` `VALUE` |  | Only logs matching all of these subfilters, as a JSON or YAML list. |
+| `--where` `VALUE` |  | Only logs meeting this condition, `field operator value` such as `data.depth > 10` or a YAML tree such as `{or: [{level: {ge: warning}}]}`. Repeatable. |
 | `--every` `SPAN` |  | Count per hour, day or month in UTC rather than in total. |
 
 #### `ceres logs any`
@@ -610,34 +412,10 @@ Check whether any logs match, reporting through the exit status.
 | Option | Required | Description |
 | --- | --- | --- |
 | `-o`, `--output` `PATH` |  | Write to this file rather than standard output. |
-| `--id` `VALUE` |  | Only logs with this id. Repeat to match any of several. |
-| `--address` `VALUE` |  | Only logs with this address. Repeat to match any of several. |
 | `--root` `VALUE` |  | Resolve relative address selectors against this address. |
-| `--timestamp` `VALUE` |  | Only logs with this timestamp. Repeat to match any of several. |
 | `--after` `VALUE` |  | Only logs recorded at or after this time. |
 | `--before` `VALUE` |  | Only logs recorded before this time. |
-| `--timespan` `VALUE` |  | Only logs inside this span, as two times or a time and a duration. |
-| `--max-age` `VALUE` |  | Only logs newer than this, as a duration like `2h` or `P1D`. |
-| `--min-age` `VALUE` |  | Only logs older than this, as a duration like `2h` or `P1D`. |
-| `--after-hour` `VALUE` |  | Only logs recorded at or after this hour of the day, whatever the date. |
-| `--before-hour` `VALUE` |  | Only logs recorded before this hour of the day, whatever the date. |
-| `--after-minute` `VALUE` |  | Only logs recorded at or after this minute of the day, whatever the date. |
-| `--before-minute` `VALUE` |  | Only logs recorded before this minute of the day, whatever the date. |
-| `--subsample-every` `VALUE` |  | Thin the result, keeping one row per interval. |
-| `--subsample` `VALUE` |  | Thin the result, keeping one row per interval. |
-| `--subsample-select` `VALUE` |  | Thin the result, keeping one row per interval. |
-| `--level` `VALUE` |  | Only logs with this level. Repeat to match any of several. |
-| `--min-level` `VALUE` |  | Only logs whose level is at or above this. |
-| `--max-level` `VALUE` |  | Only logs whose level is at or below this. |
-| `--content` `VALUE` |  | Only logs with this content. Repeat to match any of several. |
-| `--contains` `VALUE` |  | Only logs whose content contains this. |
-| `--prefix` `VALUE` |  | Only logs whose content starts with this. |
-| `--suffix` `VALUE` |  | Only logs whose content ends with this. |
-| `--order` `VALUE` |  | Sort by this field, `field:desc` to reverse. Repeatable. |
-| `--limit` `VALUE` |  | Return at most this many logs. |
-| `--offset` `VALUE` |  | Skip this many logs before returning any. |
-| `--or` `VALUE` |  | Only logs matching any of these subfilters, as a JSON or YAML list. |
-| `--and` `VALUE` |  | Only logs matching all of these subfilters, as a JSON or YAML list. |
+| `--where` `VALUE` |  | Only logs meeting this condition, `field operator value` such as `data.depth > 10` or a YAML tree such as `{or: [{level: {ge: warning}}]}`. Repeatable. |
 
 #### `ceres logs create`
 
@@ -669,34 +447,10 @@ Update logs, reporting how many changed.
 | `-f`, `--format` `FORMAT` |  | Render as JSON lines, CSV, or a table. JSON lines unless --output names a file the shape can be read from. |
 | `--field` `[ALIAS:]FIELD` |  | Output only this field, optionally renamed. Repeatable. |
 | `--header` |  | Write a CSV header row, which is the default. `--no-header` omits it. |
-| `--id` `VALUE` |  | Only logs with this id. Repeat to match any of several. |
-| `--address` `VALUE` |  | Only logs with this address. Repeat to match any of several. |
 | `--root` `VALUE` |  | Resolve relative address selectors against this address. |
-| `--timestamp` `VALUE` |  | Only logs with this timestamp. Repeat to match any of several. |
 | `--after` `VALUE` |  | Only logs recorded at or after this time. |
 | `--before` `VALUE` |  | Only logs recorded before this time. |
-| `--timespan` `VALUE` |  | Only logs inside this span, as two times or a time and a duration. |
-| `--max-age` `VALUE` |  | Only logs newer than this, as a duration like `2h` or `P1D`. |
-| `--min-age` `VALUE` |  | Only logs older than this, as a duration like `2h` or `P1D`. |
-| `--after-hour` `VALUE` |  | Only logs recorded at or after this hour of the day, whatever the date. |
-| `--before-hour` `VALUE` |  | Only logs recorded before this hour of the day, whatever the date. |
-| `--after-minute` `VALUE` |  | Only logs recorded at or after this minute of the day, whatever the date. |
-| `--before-minute` `VALUE` |  | Only logs recorded before this minute of the day, whatever the date. |
-| `--subsample-every` `VALUE` |  | Thin the result, keeping one row per interval. |
-| `--subsample` `VALUE` |  | Thin the result, keeping one row per interval. |
-| `--subsample-select` `VALUE` |  | Thin the result, keeping one row per interval. |
-| `--level` `VALUE` |  | Only logs with this level. Repeat to match any of several. |
-| `--min-level` `VALUE` |  | Only logs whose level is at or above this. |
-| `--max-level` `VALUE` |  | Only logs whose level is at or below this. |
-| `--content` `VALUE` |  | Only logs with this content. Repeat to match any of several. |
-| `--contains` `VALUE` |  | Only logs whose content contains this. |
-| `--prefix` `VALUE` |  | Only logs whose content starts with this. |
-| `--suffix` `VALUE` |  | Only logs whose content ends with this. |
-| `--order` `VALUE` |  | Sort by this field, `field:desc` to reverse. Repeatable. |
-| `--limit` `VALUE` |  | Return at most this many logs. |
-| `--offset` `VALUE` |  | Skip this many logs before returning any. |
-| `--or` `VALUE` |  | Only logs matching any of these subfilters, as a JSON or YAML list. |
-| `--and` `VALUE` |  | Only logs matching all of these subfilters, as a JSON or YAML list. |
+| `--where` `VALUE` |  | Only logs meeting this condition, `field operator value` such as `data.depth > 10` or a YAML tree such as `{or: [{level: {ge: warning}}]}`. Repeatable. |
 
 #### `ceres logs delete`
 
@@ -711,34 +465,10 @@ Delete logs, reporting how many were removed.
 | `-f`, `--format` `FORMAT` |  | Render as JSON lines, CSV, or a table. JSON lines unless --output names a file the shape can be read from. |
 | `--field` `[ALIAS:]FIELD` |  | Output only this field, optionally renamed. Repeatable. |
 | `--header` |  | Write a CSV header row, which is the default. `--no-header` omits it. |
-| `--id` `VALUE` |  | Only logs with this id. Repeat to match any of several. |
-| `--address` `VALUE` |  | Only logs with this address. Repeat to match any of several. |
 | `--root` `VALUE` |  | Resolve relative address selectors against this address. |
-| `--timestamp` `VALUE` |  | Only logs with this timestamp. Repeat to match any of several. |
 | `--after` `VALUE` |  | Only logs recorded at or after this time. |
 | `--before` `VALUE` |  | Only logs recorded before this time. |
-| `--timespan` `VALUE` |  | Only logs inside this span, as two times or a time and a duration. |
-| `--max-age` `VALUE` |  | Only logs newer than this, as a duration like `2h` or `P1D`. |
-| `--min-age` `VALUE` |  | Only logs older than this, as a duration like `2h` or `P1D`. |
-| `--after-hour` `VALUE` |  | Only logs recorded at or after this hour of the day, whatever the date. |
-| `--before-hour` `VALUE` |  | Only logs recorded before this hour of the day, whatever the date. |
-| `--after-minute` `VALUE` |  | Only logs recorded at or after this minute of the day, whatever the date. |
-| `--before-minute` `VALUE` |  | Only logs recorded before this minute of the day, whatever the date. |
-| `--subsample-every` `VALUE` |  | Thin the result, keeping one row per interval. |
-| `--subsample` `VALUE` |  | Thin the result, keeping one row per interval. |
-| `--subsample-select` `VALUE` |  | Thin the result, keeping one row per interval. |
-| `--level` `VALUE` |  | Only logs with this level. Repeat to match any of several. |
-| `--min-level` `VALUE` |  | Only logs whose level is at or above this. |
-| `--max-level` `VALUE` |  | Only logs whose level is at or below this. |
-| `--content` `VALUE` |  | Only logs with this content. Repeat to match any of several. |
-| `--contains` `VALUE` |  | Only logs whose content contains this. |
-| `--prefix` `VALUE` |  | Only logs whose content starts with this. |
-| `--suffix` `VALUE` |  | Only logs whose content ends with this. |
-| `--order` `VALUE` |  | Sort by this field, `field:desc` to reverse. Repeatable. |
-| `--limit` `VALUE` |  | Return at most this many logs. |
-| `--offset` `VALUE` |  | Skip this many logs before returning any. |
-| `--or` `VALUE` |  | Only logs matching any of these subfilters, as a JSON or YAML list. |
-| `--and` `VALUE` |  | Only logs matching all of these subfilters, as a JSON or YAML list. |
+| `--where` `VALUE` |  | Only logs meeting this condition, `field operator value` such as `data.depth > 10` or a YAML tree such as `{or: [{level: {ge: warning}}]}`. Repeatable. |
 
 #### `ceres logs load`
 
@@ -764,34 +494,10 @@ Follow new logs as they arrive.
 | `-f`, `--format` `FORMAT` |  | Render as JSON lines, CSV, or a table. JSON lines unless --output names a file the shape can be read from. |
 | `--field` `[ALIAS:]FIELD` |  | Output only this field, optionally renamed. Repeatable. |
 | `--header` |  | Write a CSV header row, which is the default. `--no-header` omits it. |
-| `--id` `VALUE` |  | Only logs with this id. Repeat to match any of several. |
-| `--address` `VALUE` |  | Only logs with this address. Repeat to match any of several. |
 | `--root` `VALUE` |  | Resolve relative address selectors against this address. |
-| `--timestamp` `VALUE` |  | Only logs with this timestamp. Repeat to match any of several. |
 | `--after` `VALUE` |  | Only logs recorded at or after this time. |
 | `--before` `VALUE` |  | Only logs recorded before this time. |
-| `--timespan` `VALUE` |  | Only logs inside this span, as two times or a time and a duration. |
-| `--max-age` `VALUE` |  | Only logs newer than this, as a duration like `2h` or `P1D`. |
-| `--min-age` `VALUE` |  | Only logs older than this, as a duration like `2h` or `P1D`. |
-| `--after-hour` `VALUE` |  | Only logs recorded at or after this hour of the day, whatever the date. |
-| `--before-hour` `VALUE` |  | Only logs recorded before this hour of the day, whatever the date. |
-| `--after-minute` `VALUE` |  | Only logs recorded at or after this minute of the day, whatever the date. |
-| `--before-minute` `VALUE` |  | Only logs recorded before this minute of the day, whatever the date. |
-| `--subsample-every` `VALUE` |  | Thin the result, keeping one row per interval. |
-| `--subsample` `VALUE` |  | Thin the result, keeping one row per interval. |
-| `--subsample-select` `VALUE` |  | Thin the result, keeping one row per interval. |
-| `--level` `VALUE` |  | Only logs with this level. Repeat to match any of several. |
-| `--min-level` `VALUE` |  | Only logs whose level is at or above this. |
-| `--max-level` `VALUE` |  | Only logs whose level is at or below this. |
-| `--content` `VALUE` |  | Only logs with this content. Repeat to match any of several. |
-| `--contains` `VALUE` |  | Only logs whose content contains this. |
-| `--prefix` `VALUE` |  | Only logs whose content starts with this. |
-| `--suffix` `VALUE` |  | Only logs whose content ends with this. |
-| `--order` `VALUE` |  | Sort by this field, `field:desc` to reverse. Repeatable. |
-| `--limit` `VALUE` |  | Return at most this many logs. |
-| `--offset` `VALUE` |  | Skip this many logs before returning any. |
-| `--or` `VALUE` |  | Only logs matching any of these subfilters, as a JSON or YAML list. |
-| `--and` `VALUE` |  | Only logs matching all of these subfilters, as a JSON or YAML list. |
+| `--where` `VALUE` |  | Only logs meeting this condition, `field operator value` such as `data.depth > 10` or a YAML tree such as `{or: [{level: {ge: warning}}]}`. Repeatable. |
 
 ### `ceres messages`
 
@@ -808,36 +514,16 @@ Retrieve messages.
 | `-f`, `--format` `FORMAT` |  | Render as JSON lines, CSV, or a table. JSON lines unless --output names a file the shape can be read from. |
 | `--field` `[ALIAS:]FIELD` |  | Output only this field, optionally renamed. Repeatable. |
 | `--header` |  | Write a CSV header row, which is the default. `--no-header` omits it. |
-| `--id` `VALUE` |  | Only messages with this id. Repeat to match any of several. |
-| `--address` `VALUE` |  | Only messages with this address. Repeat to match any of several. |
 | `--root` `VALUE` |  | Resolve relative address selectors against this address. |
-| `--timestamp` `VALUE` |  | Only messages with this timestamp. Repeat to match any of several. |
 | `--after` `VALUE` |  | Only messages recorded at or after this time. |
 | `--before` `VALUE` |  | Only messages recorded before this time. |
-| `--timespan` `VALUE` |  | Only messages inside this span, as two times or a time and a duration. |
-| `--max-age` `VALUE` |  | Only messages newer than this, as a duration like `2h` or `P1D`. |
-| `--min-age` `VALUE` |  | Only messages older than this, as a duration like `2h` or `P1D`. |
-| `--after-hour` `VALUE` |  | Only messages recorded at or after this hour of the day, whatever the date. |
-| `--before-hour` `VALUE` |  | Only messages recorded before this hour of the day, whatever the date. |
-| `--after-minute` `VALUE` |  | Only messages recorded at or after this minute of the day, whatever the date. |
-| `--before-minute` `VALUE` |  | Only messages recorded before this minute of the day, whatever the date. |
 | `--subsample-every` `VALUE` |  | Thin the result, keeping one row per interval. |
 | `--subsample` `VALUE` |  | Thin the result, keeping one row per interval. |
 | `--subsample-select` `VALUE` |  | Thin the result, keeping one row per interval. |
-| `--connection` `VALUE` |  | Only messages with this connection. Repeat to match any of several. |
-| `--connection-contains` `VALUE` |  | Only messages whose connection contains this. |
-| `--connection-prefix` `VALUE` |  | Only messages whose connection starts with this. |
-| `--connection-suffix` `VALUE` |  | Only messages whose connection ends with this. |
-| `--direction` `VALUE` |  | Only messages with this direction. Repeat to match any of several. |
-| `--data` `VALUE` |  | Only messages with this data. Repeat to match any of several. |
-| `--contains` `VALUE` |  | Only messages whose data contains this. |
-| `--prefix` `VALUE` |  | Only messages whose data starts with this. |
-| `--suffix` `VALUE` |  | Only messages whose data ends with this. |
+| `--where` `VALUE` |  | Only messages meeting this condition, `field operator value` such as `data.depth > 10` or a YAML tree such as `{or: [{level: {ge: warning}}]}`. Repeatable. |
 | `--order` `VALUE` |  | Sort by this field, `field:desc` to reverse. Repeatable. |
 | `--limit` `VALUE` |  | Return at most this many messages. |
 | `--offset` `VALUE` |  | Skip this many messages before returning any. |
-| `--or` `VALUE` |  | Only messages matching any of these subfilters, as a JSON or YAML list. |
-| `--and` `VALUE` |  | Only messages matching all of these subfilters, as a JSON or YAML list. |
 
 #### `ceres messages count`
 
@@ -846,36 +532,10 @@ Count messages.
 | Option | Required | Description |
 | --- | --- | --- |
 | `-o`, `--output` `PATH` |  | Write to this file rather than standard output. |
-| `--id` `VALUE` |  | Only messages with this id. Repeat to match any of several. |
-| `--address` `VALUE` |  | Only messages with this address. Repeat to match any of several. |
 | `--root` `VALUE` |  | Resolve relative address selectors against this address. |
-| `--timestamp` `VALUE` |  | Only messages with this timestamp. Repeat to match any of several. |
 | `--after` `VALUE` |  | Only messages recorded at or after this time. |
 | `--before` `VALUE` |  | Only messages recorded before this time. |
-| `--timespan` `VALUE` |  | Only messages inside this span, as two times or a time and a duration. |
-| `--max-age` `VALUE` |  | Only messages newer than this, as a duration like `2h` or `P1D`. |
-| `--min-age` `VALUE` |  | Only messages older than this, as a duration like `2h` or `P1D`. |
-| `--after-hour` `VALUE` |  | Only messages recorded at or after this hour of the day, whatever the date. |
-| `--before-hour` `VALUE` |  | Only messages recorded before this hour of the day, whatever the date. |
-| `--after-minute` `VALUE` |  | Only messages recorded at or after this minute of the day, whatever the date. |
-| `--before-minute` `VALUE` |  | Only messages recorded before this minute of the day, whatever the date. |
-| `--subsample-every` `VALUE` |  | Thin the result, keeping one row per interval. |
-| `--subsample` `VALUE` |  | Thin the result, keeping one row per interval. |
-| `--subsample-select` `VALUE` |  | Thin the result, keeping one row per interval. |
-| `--connection` `VALUE` |  | Only messages with this connection. Repeat to match any of several. |
-| `--connection-contains` `VALUE` |  | Only messages whose connection contains this. |
-| `--connection-prefix` `VALUE` |  | Only messages whose connection starts with this. |
-| `--connection-suffix` `VALUE` |  | Only messages whose connection ends with this. |
-| `--direction` `VALUE` |  | Only messages with this direction. Repeat to match any of several. |
-| `--data` `VALUE` |  | Only messages with this data. Repeat to match any of several. |
-| `--contains` `VALUE` |  | Only messages whose data contains this. |
-| `--prefix` `VALUE` |  | Only messages whose data starts with this. |
-| `--suffix` `VALUE` |  | Only messages whose data ends with this. |
-| `--order` `VALUE` |  | Sort by this field, `field:desc` to reverse. Repeatable. |
-| `--limit` `VALUE` |  | Return at most this many messages. |
-| `--offset` `VALUE` |  | Skip this many messages before returning any. |
-| `--or` `VALUE` |  | Only messages matching any of these subfilters, as a JSON or YAML list. |
-| `--and` `VALUE` |  | Only messages matching all of these subfilters, as a JSON or YAML list. |
+| `--where` `VALUE` |  | Only messages meeting this condition, `field operator value` such as `data.depth > 10` or a YAML tree such as `{or: [{level: {ge: warning}}]}`. Repeatable. |
 | `--every` `SPAN` |  | Count per hour, day or month in UTC rather than in total. |
 
 #### `ceres messages any`
@@ -885,36 +545,10 @@ Check whether any messages match, reporting through the exit status.
 | Option | Required | Description |
 | --- | --- | --- |
 | `-o`, `--output` `PATH` |  | Write to this file rather than standard output. |
-| `--id` `VALUE` |  | Only messages with this id. Repeat to match any of several. |
-| `--address` `VALUE` |  | Only messages with this address. Repeat to match any of several. |
 | `--root` `VALUE` |  | Resolve relative address selectors against this address. |
-| `--timestamp` `VALUE` |  | Only messages with this timestamp. Repeat to match any of several. |
 | `--after` `VALUE` |  | Only messages recorded at or after this time. |
 | `--before` `VALUE` |  | Only messages recorded before this time. |
-| `--timespan` `VALUE` |  | Only messages inside this span, as two times or a time and a duration. |
-| `--max-age` `VALUE` |  | Only messages newer than this, as a duration like `2h` or `P1D`. |
-| `--min-age` `VALUE` |  | Only messages older than this, as a duration like `2h` or `P1D`. |
-| `--after-hour` `VALUE` |  | Only messages recorded at or after this hour of the day, whatever the date. |
-| `--before-hour` `VALUE` |  | Only messages recorded before this hour of the day, whatever the date. |
-| `--after-minute` `VALUE` |  | Only messages recorded at or after this minute of the day, whatever the date. |
-| `--before-minute` `VALUE` |  | Only messages recorded before this minute of the day, whatever the date. |
-| `--subsample-every` `VALUE` |  | Thin the result, keeping one row per interval. |
-| `--subsample` `VALUE` |  | Thin the result, keeping one row per interval. |
-| `--subsample-select` `VALUE` |  | Thin the result, keeping one row per interval. |
-| `--connection` `VALUE` |  | Only messages with this connection. Repeat to match any of several. |
-| `--connection-contains` `VALUE` |  | Only messages whose connection contains this. |
-| `--connection-prefix` `VALUE` |  | Only messages whose connection starts with this. |
-| `--connection-suffix` `VALUE` |  | Only messages whose connection ends with this. |
-| `--direction` `VALUE` |  | Only messages with this direction. Repeat to match any of several. |
-| `--data` `VALUE` |  | Only messages with this data. Repeat to match any of several. |
-| `--contains` `VALUE` |  | Only messages whose data contains this. |
-| `--prefix` `VALUE` |  | Only messages whose data starts with this. |
-| `--suffix` `VALUE` |  | Only messages whose data ends with this. |
-| `--order` `VALUE` |  | Sort by this field, `field:desc` to reverse. Repeatable. |
-| `--limit` `VALUE` |  | Return at most this many messages. |
-| `--offset` `VALUE` |  | Skip this many messages before returning any. |
-| `--or` `VALUE` |  | Only messages matching any of these subfilters, as a JSON or YAML list. |
-| `--and` `VALUE` |  | Only messages matching all of these subfilters, as a JSON or YAML list. |
+| `--where` `VALUE` |  | Only messages meeting this condition, `field operator value` such as `data.depth > 10` or a YAML tree such as `{or: [{level: {ge: warning}}]}`. Repeatable. |
 
 #### `ceres messages create`
 
@@ -947,36 +581,10 @@ Update messages, reporting how many changed.
 | `-f`, `--format` `FORMAT` |  | Render as JSON lines, CSV, or a table. JSON lines unless --output names a file the shape can be read from. |
 | `--field` `[ALIAS:]FIELD` |  | Output only this field, optionally renamed. Repeatable. |
 | `--header` |  | Write a CSV header row, which is the default. `--no-header` omits it. |
-| `--id` `VALUE` |  | Only messages with this id. Repeat to match any of several. |
-| `--address` `VALUE` |  | Only messages with this address. Repeat to match any of several. |
 | `--root` `VALUE` |  | Resolve relative address selectors against this address. |
-| `--timestamp` `VALUE` |  | Only messages with this timestamp. Repeat to match any of several. |
 | `--after` `VALUE` |  | Only messages recorded at or after this time. |
 | `--before` `VALUE` |  | Only messages recorded before this time. |
-| `--timespan` `VALUE` |  | Only messages inside this span, as two times or a time and a duration. |
-| `--max-age` `VALUE` |  | Only messages newer than this, as a duration like `2h` or `P1D`. |
-| `--min-age` `VALUE` |  | Only messages older than this, as a duration like `2h` or `P1D`. |
-| `--after-hour` `VALUE` |  | Only messages recorded at or after this hour of the day, whatever the date. |
-| `--before-hour` `VALUE` |  | Only messages recorded before this hour of the day, whatever the date. |
-| `--after-minute` `VALUE` |  | Only messages recorded at or after this minute of the day, whatever the date. |
-| `--before-minute` `VALUE` |  | Only messages recorded before this minute of the day, whatever the date. |
-| `--subsample-every` `VALUE` |  | Thin the result, keeping one row per interval. |
-| `--subsample` `VALUE` |  | Thin the result, keeping one row per interval. |
-| `--subsample-select` `VALUE` |  | Thin the result, keeping one row per interval. |
-| `--connection` `VALUE` |  | Only messages with this connection. Repeat to match any of several. |
-| `--connection-contains` `VALUE` |  | Only messages whose connection contains this. |
-| `--connection-prefix` `VALUE` |  | Only messages whose connection starts with this. |
-| `--connection-suffix` `VALUE` |  | Only messages whose connection ends with this. |
-| `--direction` `VALUE` |  | Only messages with this direction. Repeat to match any of several. |
-| `--data` `VALUE` |  | Only messages with this data. Repeat to match any of several. |
-| `--contains` `VALUE` |  | Only messages whose data contains this. |
-| `--prefix` `VALUE` |  | Only messages whose data starts with this. |
-| `--suffix` `VALUE` |  | Only messages whose data ends with this. |
-| `--order` `VALUE` |  | Sort by this field, `field:desc` to reverse. Repeatable. |
-| `--limit` `VALUE` |  | Return at most this many messages. |
-| `--offset` `VALUE` |  | Skip this many messages before returning any. |
-| `--or` `VALUE` |  | Only messages matching any of these subfilters, as a JSON or YAML list. |
-| `--and` `VALUE` |  | Only messages matching all of these subfilters, as a JSON or YAML list. |
+| `--where` `VALUE` |  | Only messages meeting this condition, `field operator value` such as `data.depth > 10` or a YAML tree such as `{or: [{level: {ge: warning}}]}`. Repeatable. |
 
 #### `ceres messages delete`
 
@@ -991,36 +599,10 @@ Delete messages, reporting how many were removed.
 | `-f`, `--format` `FORMAT` |  | Render as JSON lines, CSV, or a table. JSON lines unless --output names a file the shape can be read from. |
 | `--field` `[ALIAS:]FIELD` |  | Output only this field, optionally renamed. Repeatable. |
 | `--header` |  | Write a CSV header row, which is the default. `--no-header` omits it. |
-| `--id` `VALUE` |  | Only messages with this id. Repeat to match any of several. |
-| `--address` `VALUE` |  | Only messages with this address. Repeat to match any of several. |
 | `--root` `VALUE` |  | Resolve relative address selectors against this address. |
-| `--timestamp` `VALUE` |  | Only messages with this timestamp. Repeat to match any of several. |
 | `--after` `VALUE` |  | Only messages recorded at or after this time. |
 | `--before` `VALUE` |  | Only messages recorded before this time. |
-| `--timespan` `VALUE` |  | Only messages inside this span, as two times or a time and a duration. |
-| `--max-age` `VALUE` |  | Only messages newer than this, as a duration like `2h` or `P1D`. |
-| `--min-age` `VALUE` |  | Only messages older than this, as a duration like `2h` or `P1D`. |
-| `--after-hour` `VALUE` |  | Only messages recorded at or after this hour of the day, whatever the date. |
-| `--before-hour` `VALUE` |  | Only messages recorded before this hour of the day, whatever the date. |
-| `--after-minute` `VALUE` |  | Only messages recorded at or after this minute of the day, whatever the date. |
-| `--before-minute` `VALUE` |  | Only messages recorded before this minute of the day, whatever the date. |
-| `--subsample-every` `VALUE` |  | Thin the result, keeping one row per interval. |
-| `--subsample` `VALUE` |  | Thin the result, keeping one row per interval. |
-| `--subsample-select` `VALUE` |  | Thin the result, keeping one row per interval. |
-| `--connection` `VALUE` |  | Only messages with this connection. Repeat to match any of several. |
-| `--connection-contains` `VALUE` |  | Only messages whose connection contains this. |
-| `--connection-prefix` `VALUE` |  | Only messages whose connection starts with this. |
-| `--connection-suffix` `VALUE` |  | Only messages whose connection ends with this. |
-| `--direction` `VALUE` |  | Only messages with this direction. Repeat to match any of several. |
-| `--data` `VALUE` |  | Only messages with this data. Repeat to match any of several. |
-| `--contains` `VALUE` |  | Only messages whose data contains this. |
-| `--prefix` `VALUE` |  | Only messages whose data starts with this. |
-| `--suffix` `VALUE` |  | Only messages whose data ends with this. |
-| `--order` `VALUE` |  | Sort by this field, `field:desc` to reverse. Repeatable. |
-| `--limit` `VALUE` |  | Return at most this many messages. |
-| `--offset` `VALUE` |  | Skip this many messages before returning any. |
-| `--or` `VALUE` |  | Only messages matching any of these subfilters, as a JSON or YAML list. |
-| `--and` `VALUE` |  | Only messages matching all of these subfilters, as a JSON or YAML list. |
+| `--where` `VALUE` |  | Only messages meeting this condition, `field operator value` such as `data.depth > 10` or a YAML tree such as `{or: [{level: {ge: warning}}]}`. Repeatable. |
 
 #### `ceres messages load`
 
@@ -1046,36 +628,10 @@ Follow new messages as they arrive.
 | `-f`, `--format` `FORMAT` |  | Render as JSON lines, CSV, or a table. JSON lines unless --output names a file the shape can be read from. |
 | `--field` `[ALIAS:]FIELD` |  | Output only this field, optionally renamed. Repeatable. |
 | `--header` |  | Write a CSV header row, which is the default. `--no-header` omits it. |
-| `--id` `VALUE` |  | Only messages with this id. Repeat to match any of several. |
-| `--address` `VALUE` |  | Only messages with this address. Repeat to match any of several. |
 | `--root` `VALUE` |  | Resolve relative address selectors against this address. |
-| `--timestamp` `VALUE` |  | Only messages with this timestamp. Repeat to match any of several. |
 | `--after` `VALUE` |  | Only messages recorded at or after this time. |
 | `--before` `VALUE` |  | Only messages recorded before this time. |
-| `--timespan` `VALUE` |  | Only messages inside this span, as two times or a time and a duration. |
-| `--max-age` `VALUE` |  | Only messages newer than this, as a duration like `2h` or `P1D`. |
-| `--min-age` `VALUE` |  | Only messages older than this, as a duration like `2h` or `P1D`. |
-| `--after-hour` `VALUE` |  | Only messages recorded at or after this hour of the day, whatever the date. |
-| `--before-hour` `VALUE` |  | Only messages recorded before this hour of the day, whatever the date. |
-| `--after-minute` `VALUE` |  | Only messages recorded at or after this minute of the day, whatever the date. |
-| `--before-minute` `VALUE` |  | Only messages recorded before this minute of the day, whatever the date. |
-| `--subsample-every` `VALUE` |  | Thin the result, keeping one row per interval. |
-| `--subsample` `VALUE` |  | Thin the result, keeping one row per interval. |
-| `--subsample-select` `VALUE` |  | Thin the result, keeping one row per interval. |
-| `--connection` `VALUE` |  | Only messages with this connection. Repeat to match any of several. |
-| `--connection-contains` `VALUE` |  | Only messages whose connection contains this. |
-| `--connection-prefix` `VALUE` |  | Only messages whose connection starts with this. |
-| `--connection-suffix` `VALUE` |  | Only messages whose connection ends with this. |
-| `--direction` `VALUE` |  | Only messages with this direction. Repeat to match any of several. |
-| `--data` `VALUE` |  | Only messages with this data. Repeat to match any of several. |
-| `--contains` `VALUE` |  | Only messages whose data contains this. |
-| `--prefix` `VALUE` |  | Only messages whose data starts with this. |
-| `--suffix` `VALUE` |  | Only messages whose data ends with this. |
-| `--order` `VALUE` |  | Sort by this field, `field:desc` to reverse. Repeatable. |
-| `--limit` `VALUE` |  | Return at most this many messages. |
-| `--offset` `VALUE` |  | Skip this many messages before returning any. |
-| `--or` `VALUE` |  | Only messages matching any of these subfilters, as a JSON or YAML list. |
-| `--and` `VALUE` |  | Only messages matching all of these subfilters, as a JSON or YAML list. |
+| `--where` `VALUE` |  | Only messages meeting this condition, `field operator value` such as `data.depth > 10` or a YAML tree such as `{or: [{level: {ge: warning}}]}`. Repeatable. |
 
 ### `ceres particles`
 
@@ -1092,38 +648,16 @@ Retrieve particles.
 | `-f`, `--format` `FORMAT` |  | Render as JSON lines, CSV, or a table. JSON lines unless --output names a file the shape can be read from. |
 | `--field` `[ALIAS:]FIELD` |  | Output only this field, optionally renamed. Repeatable. |
 | `--header` |  | Write a CSV header row, which is the default. `--no-header` omits it. |
-| `--id` `VALUE` |  | Only particles with this id. Repeat to match any of several. |
-| `--address` `VALUE` |  | Only particles with this address. Repeat to match any of several. |
 | `--root` `VALUE` |  | Resolve relative address selectors against this address. |
-| `--timestamp` `VALUE` |  | Only particles with this timestamp. Repeat to match any of several. |
 | `--after` `VALUE` |  | Only particles recorded at or after this time. |
 | `--before` `VALUE` |  | Only particles recorded before this time. |
-| `--timespan` `VALUE` |  | Only particles inside this span, as two times or a time and a duration. |
-| `--max-age` `VALUE` |  | Only particles newer than this, as a duration like `2h` or `P1D`. |
-| `--min-age` `VALUE` |  | Only particles older than this, as a duration like `2h` or `P1D`. |
-| `--after-hour` `VALUE` |  | Only particles recorded at or after this hour of the day, whatever the date. |
-| `--before-hour` `VALUE` |  | Only particles recorded before this hour of the day, whatever the date. |
-| `--after-minute` `VALUE` |  | Only particles recorded at or after this minute of the day, whatever the date. |
-| `--before-minute` `VALUE` |  | Only particles recorded before this minute of the day, whatever the date. |
 | `--subsample-every` `VALUE` |  | Thin the result, keeping one row per interval. |
 | `--subsample` `VALUE` |  | Thin the result, keeping one row per interval. |
 | `--subsample-select` `VALUE` |  | Thin the result, keeping one row per interval. |
-| `--connection` `VALUE` |  | Only particles with this connection. Repeat to match any of several. |
-| `--connection-contains` `VALUE` |  | Only particles whose connection contains this. |
-| `--connection-prefix` `VALUE` |  | Only particles whose connection starts with this. |
-| `--connection-suffix` `VALUE` |  | Only particles whose connection ends with this. |
-| `--type` `VALUE` |  | Only particles with this type. Repeat to match any of several. |
-| `--type-contains` `VALUE` |  | Only particles whose type contains this. |
-| `--type-prefix` `VALUE` |  | Only particles whose type starts with this. |
-| `--type-suffix` `VALUE` |  | Only particles whose type ends with this. |
-| `--data-contains` `VALUE` |  | Only particles whose data contains this. |
-| `--data-prefix` `VALUE` |  | Only particles whose data starts with this. |
-| `--data-suffix` `VALUE` |  | Only particles whose data ends with this. |
+| `--where` `VALUE` |  | Only particles meeting this condition, `field operator value` such as `data.depth > 10` or a YAML tree such as `{or: [{level: {ge: warning}}]}`. Repeatable. |
 | `--order` `VALUE` |  | Sort by this field, `field:desc` to reverse. Repeatable. |
 | `--limit` `VALUE` |  | Return at most this many particles. |
 | `--offset` `VALUE` |  | Skip this many particles before returning any. |
-| `--or` `VALUE` |  | Only particles matching any of these subfilters, as a JSON or YAML list. |
-| `--and` `VALUE` |  | Only particles matching all of these subfilters, as a JSON or YAML list. |
 
 #### `ceres particles count`
 
@@ -1132,38 +666,10 @@ Count particles.
 | Option | Required | Description |
 | --- | --- | --- |
 | `-o`, `--output` `PATH` |  | Write to this file rather than standard output. |
-| `--id` `VALUE` |  | Only particles with this id. Repeat to match any of several. |
-| `--address` `VALUE` |  | Only particles with this address. Repeat to match any of several. |
 | `--root` `VALUE` |  | Resolve relative address selectors against this address. |
-| `--timestamp` `VALUE` |  | Only particles with this timestamp. Repeat to match any of several. |
 | `--after` `VALUE` |  | Only particles recorded at or after this time. |
 | `--before` `VALUE` |  | Only particles recorded before this time. |
-| `--timespan` `VALUE` |  | Only particles inside this span, as two times or a time and a duration. |
-| `--max-age` `VALUE` |  | Only particles newer than this, as a duration like `2h` or `P1D`. |
-| `--min-age` `VALUE` |  | Only particles older than this, as a duration like `2h` or `P1D`. |
-| `--after-hour` `VALUE` |  | Only particles recorded at or after this hour of the day, whatever the date. |
-| `--before-hour` `VALUE` |  | Only particles recorded before this hour of the day, whatever the date. |
-| `--after-minute` `VALUE` |  | Only particles recorded at or after this minute of the day, whatever the date. |
-| `--before-minute` `VALUE` |  | Only particles recorded before this minute of the day, whatever the date. |
-| `--subsample-every` `VALUE` |  | Thin the result, keeping one row per interval. |
-| `--subsample` `VALUE` |  | Thin the result, keeping one row per interval. |
-| `--subsample-select` `VALUE` |  | Thin the result, keeping one row per interval. |
-| `--connection` `VALUE` |  | Only particles with this connection. Repeat to match any of several. |
-| `--connection-contains` `VALUE` |  | Only particles whose connection contains this. |
-| `--connection-prefix` `VALUE` |  | Only particles whose connection starts with this. |
-| `--connection-suffix` `VALUE` |  | Only particles whose connection ends with this. |
-| `--type` `VALUE` |  | Only particles with this type. Repeat to match any of several. |
-| `--type-contains` `VALUE` |  | Only particles whose type contains this. |
-| `--type-prefix` `VALUE` |  | Only particles whose type starts with this. |
-| `--type-suffix` `VALUE` |  | Only particles whose type ends with this. |
-| `--data-contains` `VALUE` |  | Only particles whose data contains this. |
-| `--data-prefix` `VALUE` |  | Only particles whose data starts with this. |
-| `--data-suffix` `VALUE` |  | Only particles whose data ends with this. |
-| `--order` `VALUE` |  | Sort by this field, `field:desc` to reverse. Repeatable. |
-| `--limit` `VALUE` |  | Return at most this many particles. |
-| `--offset` `VALUE` |  | Skip this many particles before returning any. |
-| `--or` `VALUE` |  | Only particles matching any of these subfilters, as a JSON or YAML list. |
-| `--and` `VALUE` |  | Only particles matching all of these subfilters, as a JSON or YAML list. |
+| `--where` `VALUE` |  | Only particles meeting this condition, `field operator value` such as `data.depth > 10` or a YAML tree such as `{or: [{level: {ge: warning}}]}`. Repeatable. |
 | `--every` `SPAN` |  | Count per hour, day or month in UTC rather than in total. |
 
 #### `ceres particles any`
@@ -1173,38 +679,10 @@ Check whether any particles match, reporting through the exit status.
 | Option | Required | Description |
 | --- | --- | --- |
 | `-o`, `--output` `PATH` |  | Write to this file rather than standard output. |
-| `--id` `VALUE` |  | Only particles with this id. Repeat to match any of several. |
-| `--address` `VALUE` |  | Only particles with this address. Repeat to match any of several. |
 | `--root` `VALUE` |  | Resolve relative address selectors against this address. |
-| `--timestamp` `VALUE` |  | Only particles with this timestamp. Repeat to match any of several. |
 | `--after` `VALUE` |  | Only particles recorded at or after this time. |
 | `--before` `VALUE` |  | Only particles recorded before this time. |
-| `--timespan` `VALUE` |  | Only particles inside this span, as two times or a time and a duration. |
-| `--max-age` `VALUE` |  | Only particles newer than this, as a duration like `2h` or `P1D`. |
-| `--min-age` `VALUE` |  | Only particles older than this, as a duration like `2h` or `P1D`. |
-| `--after-hour` `VALUE` |  | Only particles recorded at or after this hour of the day, whatever the date. |
-| `--before-hour` `VALUE` |  | Only particles recorded before this hour of the day, whatever the date. |
-| `--after-minute` `VALUE` |  | Only particles recorded at or after this minute of the day, whatever the date. |
-| `--before-minute` `VALUE` |  | Only particles recorded before this minute of the day, whatever the date. |
-| `--subsample-every` `VALUE` |  | Thin the result, keeping one row per interval. |
-| `--subsample` `VALUE` |  | Thin the result, keeping one row per interval. |
-| `--subsample-select` `VALUE` |  | Thin the result, keeping one row per interval. |
-| `--connection` `VALUE` |  | Only particles with this connection. Repeat to match any of several. |
-| `--connection-contains` `VALUE` |  | Only particles whose connection contains this. |
-| `--connection-prefix` `VALUE` |  | Only particles whose connection starts with this. |
-| `--connection-suffix` `VALUE` |  | Only particles whose connection ends with this. |
-| `--type` `VALUE` |  | Only particles with this type. Repeat to match any of several. |
-| `--type-contains` `VALUE` |  | Only particles whose type contains this. |
-| `--type-prefix` `VALUE` |  | Only particles whose type starts with this. |
-| `--type-suffix` `VALUE` |  | Only particles whose type ends with this. |
-| `--data-contains` `VALUE` |  | Only particles whose data contains this. |
-| `--data-prefix` `VALUE` |  | Only particles whose data starts with this. |
-| `--data-suffix` `VALUE` |  | Only particles whose data ends with this. |
-| `--order` `VALUE` |  | Sort by this field, `field:desc` to reverse. Repeatable. |
-| `--limit` `VALUE` |  | Return at most this many particles. |
-| `--offset` `VALUE` |  | Skip this many particles before returning any. |
-| `--or` `VALUE` |  | Only particles matching any of these subfilters, as a JSON or YAML list. |
-| `--and` `VALUE` |  | Only particles matching all of these subfilters, as a JSON or YAML list. |
+| `--where` `VALUE` |  | Only particles meeting this condition, `field operator value` such as `data.depth > 10` or a YAML tree such as `{or: [{level: {ge: warning}}]}`. Repeatable. |
 
 #### `ceres particles create`
 
@@ -1237,38 +715,10 @@ Update particles, reporting how many changed.
 | `-f`, `--format` `FORMAT` |  | Render as JSON lines, CSV, or a table. JSON lines unless --output names a file the shape can be read from. |
 | `--field` `[ALIAS:]FIELD` |  | Output only this field, optionally renamed. Repeatable. |
 | `--header` |  | Write a CSV header row, which is the default. `--no-header` omits it. |
-| `--id` `VALUE` |  | Only particles with this id. Repeat to match any of several. |
-| `--address` `VALUE` |  | Only particles with this address. Repeat to match any of several. |
 | `--root` `VALUE` |  | Resolve relative address selectors against this address. |
-| `--timestamp` `VALUE` |  | Only particles with this timestamp. Repeat to match any of several. |
 | `--after` `VALUE` |  | Only particles recorded at or after this time. |
 | `--before` `VALUE` |  | Only particles recorded before this time. |
-| `--timespan` `VALUE` |  | Only particles inside this span, as two times or a time and a duration. |
-| `--max-age` `VALUE` |  | Only particles newer than this, as a duration like `2h` or `P1D`. |
-| `--min-age` `VALUE` |  | Only particles older than this, as a duration like `2h` or `P1D`. |
-| `--after-hour` `VALUE` |  | Only particles recorded at or after this hour of the day, whatever the date. |
-| `--before-hour` `VALUE` |  | Only particles recorded before this hour of the day, whatever the date. |
-| `--after-minute` `VALUE` |  | Only particles recorded at or after this minute of the day, whatever the date. |
-| `--before-minute` `VALUE` |  | Only particles recorded before this minute of the day, whatever the date. |
-| `--subsample-every` `VALUE` |  | Thin the result, keeping one row per interval. |
-| `--subsample` `VALUE` |  | Thin the result, keeping one row per interval. |
-| `--subsample-select` `VALUE` |  | Thin the result, keeping one row per interval. |
-| `--connection` `VALUE` |  | Only particles with this connection. Repeat to match any of several. |
-| `--connection-contains` `VALUE` |  | Only particles whose connection contains this. |
-| `--connection-prefix` `VALUE` |  | Only particles whose connection starts with this. |
-| `--connection-suffix` `VALUE` |  | Only particles whose connection ends with this. |
-| `--type` `VALUE` |  | Only particles with this type. Repeat to match any of several. |
-| `--type-contains` `VALUE` |  | Only particles whose type contains this. |
-| `--type-prefix` `VALUE` |  | Only particles whose type starts with this. |
-| `--type-suffix` `VALUE` |  | Only particles whose type ends with this. |
-| `--data-contains` `VALUE` |  | Only particles whose data contains this. |
-| `--data-prefix` `VALUE` |  | Only particles whose data starts with this. |
-| `--data-suffix` `VALUE` |  | Only particles whose data ends with this. |
-| `--order` `VALUE` |  | Sort by this field, `field:desc` to reverse. Repeatable. |
-| `--limit` `VALUE` |  | Return at most this many particles. |
-| `--offset` `VALUE` |  | Skip this many particles before returning any. |
-| `--or` `VALUE` |  | Only particles matching any of these subfilters, as a JSON or YAML list. |
-| `--and` `VALUE` |  | Only particles matching all of these subfilters, as a JSON or YAML list. |
+| `--where` `VALUE` |  | Only particles meeting this condition, `field operator value` such as `data.depth > 10` or a YAML tree such as `{or: [{level: {ge: warning}}]}`. Repeatable. |
 
 #### `ceres particles delete`
 
@@ -1283,38 +733,10 @@ Delete particles, reporting how many were removed.
 | `-f`, `--format` `FORMAT` |  | Render as JSON lines, CSV, or a table. JSON lines unless --output names a file the shape can be read from. |
 | `--field` `[ALIAS:]FIELD` |  | Output only this field, optionally renamed. Repeatable. |
 | `--header` |  | Write a CSV header row, which is the default. `--no-header` omits it. |
-| `--id` `VALUE` |  | Only particles with this id. Repeat to match any of several. |
-| `--address` `VALUE` |  | Only particles with this address. Repeat to match any of several. |
 | `--root` `VALUE` |  | Resolve relative address selectors against this address. |
-| `--timestamp` `VALUE` |  | Only particles with this timestamp. Repeat to match any of several. |
 | `--after` `VALUE` |  | Only particles recorded at or after this time. |
 | `--before` `VALUE` |  | Only particles recorded before this time. |
-| `--timespan` `VALUE` |  | Only particles inside this span, as two times or a time and a duration. |
-| `--max-age` `VALUE` |  | Only particles newer than this, as a duration like `2h` or `P1D`. |
-| `--min-age` `VALUE` |  | Only particles older than this, as a duration like `2h` or `P1D`. |
-| `--after-hour` `VALUE` |  | Only particles recorded at or after this hour of the day, whatever the date. |
-| `--before-hour` `VALUE` |  | Only particles recorded before this hour of the day, whatever the date. |
-| `--after-minute` `VALUE` |  | Only particles recorded at or after this minute of the day, whatever the date. |
-| `--before-minute` `VALUE` |  | Only particles recorded before this minute of the day, whatever the date. |
-| `--subsample-every` `VALUE` |  | Thin the result, keeping one row per interval. |
-| `--subsample` `VALUE` |  | Thin the result, keeping one row per interval. |
-| `--subsample-select` `VALUE` |  | Thin the result, keeping one row per interval. |
-| `--connection` `VALUE` |  | Only particles with this connection. Repeat to match any of several. |
-| `--connection-contains` `VALUE` |  | Only particles whose connection contains this. |
-| `--connection-prefix` `VALUE` |  | Only particles whose connection starts with this. |
-| `--connection-suffix` `VALUE` |  | Only particles whose connection ends with this. |
-| `--type` `VALUE` |  | Only particles with this type. Repeat to match any of several. |
-| `--type-contains` `VALUE` |  | Only particles whose type contains this. |
-| `--type-prefix` `VALUE` |  | Only particles whose type starts with this. |
-| `--type-suffix` `VALUE` |  | Only particles whose type ends with this. |
-| `--data-contains` `VALUE` |  | Only particles whose data contains this. |
-| `--data-prefix` `VALUE` |  | Only particles whose data starts with this. |
-| `--data-suffix` `VALUE` |  | Only particles whose data ends with this. |
-| `--order` `VALUE` |  | Sort by this field, `field:desc` to reverse. Repeatable. |
-| `--limit` `VALUE` |  | Return at most this many particles. |
-| `--offset` `VALUE` |  | Skip this many particles before returning any. |
-| `--or` `VALUE` |  | Only particles matching any of these subfilters, as a JSON or YAML list. |
-| `--and` `VALUE` |  | Only particles matching all of these subfilters, as a JSON or YAML list. |
+| `--where` `VALUE` |  | Only particles meeting this condition, `field operator value` such as `data.depth > 10` or a YAML tree such as `{or: [{level: {ge: warning}}]}`. Repeatable. |
 
 #### `ceres particles load`
 
@@ -1340,38 +762,10 @@ Follow new particles as they arrive.
 | `-f`, `--format` `FORMAT` |  | Render as JSON lines, CSV, or a table. JSON lines unless --output names a file the shape can be read from. |
 | `--field` `[ALIAS:]FIELD` |  | Output only this field, optionally renamed. Repeatable. |
 | `--header` |  | Write a CSV header row, which is the default. `--no-header` omits it. |
-| `--id` `VALUE` |  | Only particles with this id. Repeat to match any of several. |
-| `--address` `VALUE` |  | Only particles with this address. Repeat to match any of several. |
 | `--root` `VALUE` |  | Resolve relative address selectors against this address. |
-| `--timestamp` `VALUE` |  | Only particles with this timestamp. Repeat to match any of several. |
 | `--after` `VALUE` |  | Only particles recorded at or after this time. |
 | `--before` `VALUE` |  | Only particles recorded before this time. |
-| `--timespan` `VALUE` |  | Only particles inside this span, as two times or a time and a duration. |
-| `--max-age` `VALUE` |  | Only particles newer than this, as a duration like `2h` or `P1D`. |
-| `--min-age` `VALUE` |  | Only particles older than this, as a duration like `2h` or `P1D`. |
-| `--after-hour` `VALUE` |  | Only particles recorded at or after this hour of the day, whatever the date. |
-| `--before-hour` `VALUE` |  | Only particles recorded before this hour of the day, whatever the date. |
-| `--after-minute` `VALUE` |  | Only particles recorded at or after this minute of the day, whatever the date. |
-| `--before-minute` `VALUE` |  | Only particles recorded before this minute of the day, whatever the date. |
-| `--subsample-every` `VALUE` |  | Thin the result, keeping one row per interval. |
-| `--subsample` `VALUE` |  | Thin the result, keeping one row per interval. |
-| `--subsample-select` `VALUE` |  | Thin the result, keeping one row per interval. |
-| `--connection` `VALUE` |  | Only particles with this connection. Repeat to match any of several. |
-| `--connection-contains` `VALUE` |  | Only particles whose connection contains this. |
-| `--connection-prefix` `VALUE` |  | Only particles whose connection starts with this. |
-| `--connection-suffix` `VALUE` |  | Only particles whose connection ends with this. |
-| `--type` `VALUE` |  | Only particles with this type. Repeat to match any of several. |
-| `--type-contains` `VALUE` |  | Only particles whose type contains this. |
-| `--type-prefix` `VALUE` |  | Only particles whose type starts with this. |
-| `--type-suffix` `VALUE` |  | Only particles whose type ends with this. |
-| `--data-contains` `VALUE` |  | Only particles whose data contains this. |
-| `--data-prefix` `VALUE` |  | Only particles whose data starts with this. |
-| `--data-suffix` `VALUE` |  | Only particles whose data ends with this. |
-| `--order` `VALUE` |  | Sort by this field, `field:desc` to reverse. Repeatable. |
-| `--limit` `VALUE` |  | Return at most this many particles. |
-| `--offset` `VALUE` |  | Skip this many particles before returning any. |
-| `--or` `VALUE` |  | Only particles matching any of these subfilters, as a JSON or YAML list. |
-| `--and` `VALUE` |  | Only particles matching all of these subfilters, as a JSON or YAML list. |
+| `--where` `VALUE` |  | Only particles meeting this condition, `field operator value` such as `data.depth > 10` or a YAML tree such as `{or: [{level: {ge: warning}}]}`. Repeatable. |
 
 ### `ceres user-variables`
 
@@ -1388,16 +782,10 @@ Retrieve user-variables.
 | `-f`, `--format` `FORMAT` |  | Render as JSON lines, CSV, or a table. JSON lines unless --output names a file the shape can be read from. |
 | `--field` `[ALIAS:]FIELD` |  | Output only this field, optionally renamed. Repeatable. |
 | `--header` |  | Write a CSV header row, which is the default. `--no-header` omits it. |
-| `--user-id` `VALUE` |  | Only user-variables with this user-id. Repeat to match any of several. |
-| `--name` `VALUE` |  | Only user-variables with this name. Repeat to match any of several. |
-| `--name-contains` `VALUE` |  | Only user-variables whose name contains this. |
-| `--name-prefix` `VALUE` |  | Only user-variables whose name starts with this. |
-| `--name-suffix` `VALUE` |  | Only user-variables whose name ends with this. |
+| `--where` `VALUE` |  | Only user-variables meeting this condition, `field operator value` such as `data.depth > 10` or a YAML tree such as `{or: [{level: {ge: warning}}]}`. Repeatable. |
 | `--order` `VALUE` |  | Sort by this field, `field:desc` to reverse. Repeatable. |
 | `--limit` `VALUE` |  | Return at most this many user-variables. |
 | `--offset` `VALUE` |  | Skip this many user-variables before returning any. |
-| `--or` `VALUE` |  | Only user-variables matching any of these subfilters, as a JSON or YAML list. |
-| `--and` `VALUE` |  | Only user-variables matching all of these subfilters, as a JSON or YAML list. |
 
 #### `ceres user-variables count`
 
@@ -1406,16 +794,7 @@ Count user-variables.
 | Option | Required | Description |
 | --- | --- | --- |
 | `-o`, `--output` `PATH` |  | Write to this file rather than standard output. |
-| `--user-id` `VALUE` |  | Only user-variables with this user-id. Repeat to match any of several. |
-| `--name` `VALUE` |  | Only user-variables with this name. Repeat to match any of several. |
-| `--name-contains` `VALUE` |  | Only user-variables whose name contains this. |
-| `--name-prefix` `VALUE` |  | Only user-variables whose name starts with this. |
-| `--name-suffix` `VALUE` |  | Only user-variables whose name ends with this. |
-| `--order` `VALUE` |  | Sort by this field, `field:desc` to reverse. Repeatable. |
-| `--limit` `VALUE` |  | Return at most this many user-variables. |
-| `--offset` `VALUE` |  | Skip this many user-variables before returning any. |
-| `--or` `VALUE` |  | Only user-variables matching any of these subfilters, as a JSON or YAML list. |
-| `--and` `VALUE` |  | Only user-variables matching all of these subfilters, as a JSON or YAML list. |
+| `--where` `VALUE` |  | Only user-variables meeting this condition, `field operator value` such as `data.depth > 10` or a YAML tree such as `{or: [{level: {ge: warning}}]}`. Repeatable. |
 
 #### `ceres user-variables any`
 
@@ -1424,16 +803,7 @@ Check whether any user-variables match, reporting through the exit status.
 | Option | Required | Description |
 | --- | --- | --- |
 | `-o`, `--output` `PATH` |  | Write to this file rather than standard output. |
-| `--user-id` `VALUE` |  | Only user-variables with this user-id. Repeat to match any of several. |
-| `--name` `VALUE` |  | Only user-variables with this name. Repeat to match any of several. |
-| `--name-contains` `VALUE` |  | Only user-variables whose name contains this. |
-| `--name-prefix` `VALUE` |  | Only user-variables whose name starts with this. |
-| `--name-suffix` `VALUE` |  | Only user-variables whose name ends with this. |
-| `--order` `VALUE` |  | Sort by this field, `field:desc` to reverse. Repeatable. |
-| `--limit` `VALUE` |  | Return at most this many user-variables. |
-| `--offset` `VALUE` |  | Skip this many user-variables before returning any. |
-| `--or` `VALUE` |  | Only user-variables matching any of these subfilters, as a JSON or YAML list. |
-| `--and` `VALUE` |  | Only user-variables matching all of these subfilters, as a JSON or YAML list. |
+| `--where` `VALUE` |  | Only user-variables meeting this condition, `field operator value` such as `data.depth > 10` or a YAML tree such as `{or: [{level: {ge: warning}}]}`. Repeatable. |
 
 #### `ceres user-variables create`
 
@@ -1463,16 +833,7 @@ Update user-variables, reporting how many changed.
 | `-f`, `--format` `FORMAT` |  | Render as JSON lines, CSV, or a table. JSON lines unless --output names a file the shape can be read from. |
 | `--field` `[ALIAS:]FIELD` |  | Output only this field, optionally renamed. Repeatable. |
 | `--header` |  | Write a CSV header row, which is the default. `--no-header` omits it. |
-| `--user-id` `VALUE` |  | Only user-variables with this user-id. Repeat to match any of several. |
-| `--name` `VALUE` |  | Only user-variables with this name. Repeat to match any of several. |
-| `--name-contains` `VALUE` |  | Only user-variables whose name contains this. |
-| `--name-prefix` `VALUE` |  | Only user-variables whose name starts with this. |
-| `--name-suffix` `VALUE` |  | Only user-variables whose name ends with this. |
-| `--order` `VALUE` |  | Sort by this field, `field:desc` to reverse. Repeatable. |
-| `--limit` `VALUE` |  | Return at most this many user-variables. |
-| `--offset` `VALUE` |  | Skip this many user-variables before returning any. |
-| `--or` `VALUE` |  | Only user-variables matching any of these subfilters, as a JSON or YAML list. |
-| `--and` `VALUE` |  | Only user-variables matching all of these subfilters, as a JSON or YAML list. |
+| `--where` `VALUE` |  | Only user-variables meeting this condition, `field operator value` such as `data.depth > 10` or a YAML tree such as `{or: [{level: {ge: warning}}]}`. Repeatable. |
 
 #### `ceres user-variables delete`
 
@@ -1487,16 +848,7 @@ Delete user-variables, reporting how many were removed.
 | `-f`, `--format` `FORMAT` |  | Render as JSON lines, CSV, or a table. JSON lines unless --output names a file the shape can be read from. |
 | `--field` `[ALIAS:]FIELD` |  | Output only this field, optionally renamed. Repeatable. |
 | `--header` |  | Write a CSV header row, which is the default. `--no-header` omits it. |
-| `--user-id` `VALUE` |  | Only user-variables with this user-id. Repeat to match any of several. |
-| `--name` `VALUE` |  | Only user-variables with this name. Repeat to match any of several. |
-| `--name-contains` `VALUE` |  | Only user-variables whose name contains this. |
-| `--name-prefix` `VALUE` |  | Only user-variables whose name starts with this. |
-| `--name-suffix` `VALUE` |  | Only user-variables whose name ends with this. |
-| `--order` `VALUE` |  | Sort by this field, `field:desc` to reverse. Repeatable. |
-| `--limit` `VALUE` |  | Return at most this many user-variables. |
-| `--offset` `VALUE` |  | Skip this many user-variables before returning any. |
-| `--or` `VALUE` |  | Only user-variables matching any of these subfilters, as a JSON or YAML list. |
-| `--and` `VALUE` |  | Only user-variables matching all of these subfilters, as a JSON or YAML list. |
+| `--where` `VALUE` |  | Only user-variables meeting this condition, `field operator value` such as `data.depth > 10` or a YAML tree such as `{or: [{level: {ge: warning}}]}`. Repeatable. |
 
 #### `ceres user-variables load`
 
@@ -1523,22 +875,10 @@ Retrieve users.
 | `-f`, `--format` `FORMAT` |  | Render as JSON lines, CSV, or a table. JSON lines unless --output names a file the shape can be read from. |
 | `--field` `[ALIAS:]FIELD` |  | Output only this field, optionally renamed. Repeatable. |
 | `--header` |  | Write a CSV header row, which is the default. `--no-header` omits it. |
-| `--id` `VALUE` |  | Only users with this id. Repeat to match any of several. |
-| `--username` `VALUE` |  | Only users with this username. Repeat to match any of several. |
-| `--username-contains` `VALUE` |  | Only users whose username contains this. |
-| `--username-prefix` `VALUE` |  | Only users whose username starts with this. |
-| `--username-suffix` `VALUE` |  | Only users whose username ends with this. |
-| `--email` `VALUE` |  | Only users with this email. Repeat to match any of several. |
-| `--email-contains` `VALUE` |  | Only users whose email contains this. |
-| `--email-prefix` `VALUE` |  | Only users whose email starts with this. |
-| `--email-suffix` `VALUE` |  | Only users whose email ends with this. |
-| `--admin` |  | Only users whose admin is set. Pass `--no-admin` for the opposite. |
-| `--disabled` |  | Only users whose disabled is set. Pass `--no-disabled` for the opposite. |
+| `--where` `VALUE` |  | Only users meeting this condition, `field operator value` such as `data.depth > 10` or a YAML tree such as `{or: [{level: {ge: warning}}]}`. Repeatable. |
 | `--order` `VALUE` |  | Sort by this field, `field:desc` to reverse. Repeatable. |
 | `--limit` `VALUE` |  | Return at most this many users. |
 | `--offset` `VALUE` |  | Skip this many users before returning any. |
-| `--or` `VALUE` |  | Only users matching any of these subfilters, as a JSON or YAML list. |
-| `--and` `VALUE` |  | Only users matching all of these subfilters, as a JSON or YAML list. |
 
 #### `ceres users count`
 
@@ -1547,22 +887,7 @@ Count users.
 | Option | Required | Description |
 | --- | --- | --- |
 | `-o`, `--output` `PATH` |  | Write to this file rather than standard output. |
-| `--id` `VALUE` |  | Only users with this id. Repeat to match any of several. |
-| `--username` `VALUE` |  | Only users with this username. Repeat to match any of several. |
-| `--username-contains` `VALUE` |  | Only users whose username contains this. |
-| `--username-prefix` `VALUE` |  | Only users whose username starts with this. |
-| `--username-suffix` `VALUE` |  | Only users whose username ends with this. |
-| `--email` `VALUE` |  | Only users with this email. Repeat to match any of several. |
-| `--email-contains` `VALUE` |  | Only users whose email contains this. |
-| `--email-prefix` `VALUE` |  | Only users whose email starts with this. |
-| `--email-suffix` `VALUE` |  | Only users whose email ends with this. |
-| `--admin` |  | Only users whose admin is set. Pass `--no-admin` for the opposite. |
-| `--disabled` |  | Only users whose disabled is set. Pass `--no-disabled` for the opposite. |
-| `--order` `VALUE` |  | Sort by this field, `field:desc` to reverse. Repeatable. |
-| `--limit` `VALUE` |  | Return at most this many users. |
-| `--offset` `VALUE` |  | Skip this many users before returning any. |
-| `--or` `VALUE` |  | Only users matching any of these subfilters, as a JSON or YAML list. |
-| `--and` `VALUE` |  | Only users matching all of these subfilters, as a JSON or YAML list. |
+| `--where` `VALUE` |  | Only users meeting this condition, `field operator value` such as `data.depth > 10` or a YAML tree such as `{or: [{level: {ge: warning}}]}`. Repeatable. |
 
 #### `ceres users any`
 
@@ -1571,22 +896,7 @@ Check whether any users match, reporting through the exit status.
 | Option | Required | Description |
 | --- | --- | --- |
 | `-o`, `--output` `PATH` |  | Write to this file rather than standard output. |
-| `--id` `VALUE` |  | Only users with this id. Repeat to match any of several. |
-| `--username` `VALUE` |  | Only users with this username. Repeat to match any of several. |
-| `--username-contains` `VALUE` |  | Only users whose username contains this. |
-| `--username-prefix` `VALUE` |  | Only users whose username starts with this. |
-| `--username-suffix` `VALUE` |  | Only users whose username ends with this. |
-| `--email` `VALUE` |  | Only users with this email. Repeat to match any of several. |
-| `--email-contains` `VALUE` |  | Only users whose email contains this. |
-| `--email-prefix` `VALUE` |  | Only users whose email starts with this. |
-| `--email-suffix` `VALUE` |  | Only users whose email ends with this. |
-| `--admin` |  | Only users whose admin is set. Pass `--no-admin` for the opposite. |
-| `--disabled` |  | Only users whose disabled is set. Pass `--no-disabled` for the opposite. |
-| `--order` `VALUE` |  | Sort by this field, `field:desc` to reverse. Repeatable. |
-| `--limit` `VALUE` |  | Return at most this many users. |
-| `--offset` `VALUE` |  | Skip this many users before returning any. |
-| `--or` `VALUE` |  | Only users matching any of these subfilters, as a JSON or YAML list. |
-| `--and` `VALUE` |  | Only users matching all of these subfilters, as a JSON or YAML list. |
+| `--where` `VALUE` |  | Only users meeting this condition, `field operator value` such as `data.depth > 10` or a YAML tree such as `{or: [{level: {ge: warning}}]}`. Repeatable. |
 
 #### `ceres users create`
 
@@ -1619,22 +929,7 @@ Update users, reporting how many changed.
 | `-f`, `--format` `FORMAT` |  | Render as JSON lines, CSV, or a table. JSON lines unless --output names a file the shape can be read from. |
 | `--field` `[ALIAS:]FIELD` |  | Output only this field, optionally renamed. Repeatable. |
 | `--header` |  | Write a CSV header row, which is the default. `--no-header` omits it. |
-| `--id` `VALUE` |  | Only users with this id. Repeat to match any of several. |
-| `--username` `VALUE` |  | Only users with this username. Repeat to match any of several. |
-| `--username-contains` `VALUE` |  | Only users whose username contains this. |
-| `--username-prefix` `VALUE` |  | Only users whose username starts with this. |
-| `--username-suffix` `VALUE` |  | Only users whose username ends with this. |
-| `--email` `VALUE` |  | Only users with this email. Repeat to match any of several. |
-| `--email-contains` `VALUE` |  | Only users whose email contains this. |
-| `--email-prefix` `VALUE` |  | Only users whose email starts with this. |
-| `--email-suffix` `VALUE` |  | Only users whose email ends with this. |
-| `--admin` |  | Only users whose admin is set. Pass `--no-admin` for the opposite. |
-| `--disabled` |  | Only users whose disabled is set. Pass `--no-disabled` for the opposite. |
-| `--order` `VALUE` |  | Sort by this field, `field:desc` to reverse. Repeatable. |
-| `--limit` `VALUE` |  | Return at most this many users. |
-| `--offset` `VALUE` |  | Skip this many users before returning any. |
-| `--or` `VALUE` |  | Only users matching any of these subfilters, as a JSON or YAML list. |
-| `--and` `VALUE` |  | Only users matching all of these subfilters, as a JSON or YAML list. |
+| `--where` `VALUE` |  | Only users meeting this condition, `field operator value` such as `data.depth > 10` or a YAML tree such as `{or: [{level: {ge: warning}}]}`. Repeatable. |
 
 #### `ceres users delete`
 
@@ -1649,22 +944,7 @@ Delete users, reporting how many were removed.
 | `-f`, `--format` `FORMAT` |  | Render as JSON lines, CSV, or a table. JSON lines unless --output names a file the shape can be read from. |
 | `--field` `[ALIAS:]FIELD` |  | Output only this field, optionally renamed. Repeatable. |
 | `--header` |  | Write a CSV header row, which is the default. `--no-header` omits it. |
-| `--id` `VALUE` |  | Only users with this id. Repeat to match any of several. |
-| `--username` `VALUE` |  | Only users with this username. Repeat to match any of several. |
-| `--username-contains` `VALUE` |  | Only users whose username contains this. |
-| `--username-prefix` `VALUE` |  | Only users whose username starts with this. |
-| `--username-suffix` `VALUE` |  | Only users whose username ends with this. |
-| `--email` `VALUE` |  | Only users with this email. Repeat to match any of several. |
-| `--email-contains` `VALUE` |  | Only users whose email contains this. |
-| `--email-prefix` `VALUE` |  | Only users whose email starts with this. |
-| `--email-suffix` `VALUE` |  | Only users whose email ends with this. |
-| `--admin` |  | Only users whose admin is set. Pass `--no-admin` for the opposite. |
-| `--disabled` |  | Only users whose disabled is set. Pass `--no-disabled` for the opposite. |
-| `--order` `VALUE` |  | Sort by this field, `field:desc` to reverse. Repeatable. |
-| `--limit` `VALUE` |  | Return at most this many users. |
-| `--offset` `VALUE` |  | Skip this many users before returning any. |
-| `--or` `VALUE` |  | Only users matching any of these subfilters, as a JSON or YAML list. |
-| `--and` `VALUE` |  | Only users matching all of these subfilters, as a JSON or YAML list. |
+| `--where` `VALUE` |  | Only users meeting this condition, `field operator value` such as `data.depth > 10` or a YAML tree such as `{or: [{level: {ge: warning}}]}`. Repeatable. |
 
 #### `ceres users load`
 
@@ -1691,19 +971,11 @@ Retrieve variables.
 | `-f`, `--format` `FORMAT` |  | Render as JSON lines, CSV, or a table. JSON lines unless --output names a file the shape can be read from. |
 | `--field` `[ALIAS:]FIELD` |  | Output only this field, optionally renamed. Repeatable. |
 | `--header` |  | Write a CSV header row, which is the default. `--no-header` omits it. |
-| `--address` `VALUE` |  | Only variables with this address. Repeat to match any of several. |
 | `--root` `VALUE` |  | Resolve relative address selectors against this address. |
-| `--name` `VALUE` |  | Only variables with this name. Repeat to match any of several. |
-| `--name-contains` `VALUE` |  | Only variables whose name contains this. |
-| `--name-prefix` `VALUE` |  | Only variables whose name starts with this. |
-| `--name-suffix` `VALUE` |  | Only variables whose name ends with this. |
-| `--value` `VALUE` |  | Only variables with this value. Repeat to match any of several. |
-| `--internal` |  | Only variables that are internal. Pass `--no-internal` for the opposite. |
+| `--where` `VALUE` |  | Only variables meeting this condition, `field operator value` such as `data.depth > 10` or a YAML tree such as `{or: [{level: {ge: warning}}]}`. Repeatable. |
 | `--order` `VALUE` |  | Sort by this field, `field:desc` to reverse. Repeatable. |
 | `--limit` `VALUE` |  | Return at most this many variables. |
 | `--offset` `VALUE` |  | Skip this many variables before returning any. |
-| `--or` `VALUE` |  | Only variables matching any of these subfilters, as a JSON or YAML list. |
-| `--and` `VALUE` |  | Only variables matching all of these subfilters, as a JSON or YAML list. |
 
 #### `ceres variables count`
 
@@ -1712,19 +984,8 @@ Count variables.
 | Option | Required | Description |
 | --- | --- | --- |
 | `-o`, `--output` `PATH` |  | Write to this file rather than standard output. |
-| `--address` `VALUE` |  | Only variables with this address. Repeat to match any of several. |
 | `--root` `VALUE` |  | Resolve relative address selectors against this address. |
-| `--name` `VALUE` |  | Only variables with this name. Repeat to match any of several. |
-| `--name-contains` `VALUE` |  | Only variables whose name contains this. |
-| `--name-prefix` `VALUE` |  | Only variables whose name starts with this. |
-| `--name-suffix` `VALUE` |  | Only variables whose name ends with this. |
-| `--value` `VALUE` |  | Only variables with this value. Repeat to match any of several. |
-| `--internal` |  | Only variables that are internal. Pass `--no-internal` for the opposite. |
-| `--order` `VALUE` |  | Sort by this field, `field:desc` to reverse. Repeatable. |
-| `--limit` `VALUE` |  | Return at most this many variables. |
-| `--offset` `VALUE` |  | Skip this many variables before returning any. |
-| `--or` `VALUE` |  | Only variables matching any of these subfilters, as a JSON or YAML list. |
-| `--and` `VALUE` |  | Only variables matching all of these subfilters, as a JSON or YAML list. |
+| `--where` `VALUE` |  | Only variables meeting this condition, `field operator value` such as `data.depth > 10` or a YAML tree such as `{or: [{level: {ge: warning}}]}`. Repeatable. |
 
 #### `ceres variables any`
 
@@ -1733,19 +994,8 @@ Check whether any variables match, reporting through the exit status.
 | Option | Required | Description |
 | --- | --- | --- |
 | `-o`, `--output` `PATH` |  | Write to this file rather than standard output. |
-| `--address` `VALUE` |  | Only variables with this address. Repeat to match any of several. |
 | `--root` `VALUE` |  | Resolve relative address selectors against this address. |
-| `--name` `VALUE` |  | Only variables with this name. Repeat to match any of several. |
-| `--name-contains` `VALUE` |  | Only variables whose name contains this. |
-| `--name-prefix` `VALUE` |  | Only variables whose name starts with this. |
-| `--name-suffix` `VALUE` |  | Only variables whose name ends with this. |
-| `--value` `VALUE` |  | Only variables with this value. Repeat to match any of several. |
-| `--internal` |  | Only variables that are internal. Pass `--no-internal` for the opposite. |
-| `--order` `VALUE` |  | Sort by this field, `field:desc` to reverse. Repeatable. |
-| `--limit` `VALUE` |  | Return at most this many variables. |
-| `--offset` `VALUE` |  | Skip this many variables before returning any. |
-| `--or` `VALUE` |  | Only variables matching any of these subfilters, as a JSON or YAML list. |
-| `--and` `VALUE` |  | Only variables matching all of these subfilters, as a JSON or YAML list. |
+| `--where` `VALUE` |  | Only variables meeting this condition, `field operator value` such as `data.depth > 10` or a YAML tree such as `{or: [{level: {ge: warning}}]}`. Repeatable. |
 
 #### `ceres variables create`
 
@@ -1775,19 +1025,8 @@ Update variables, reporting how many changed.
 | `-f`, `--format` `FORMAT` |  | Render as JSON lines, CSV, or a table. JSON lines unless --output names a file the shape can be read from. |
 | `--field` `[ALIAS:]FIELD` |  | Output only this field, optionally renamed. Repeatable. |
 | `--header` |  | Write a CSV header row, which is the default. `--no-header` omits it. |
-| `--address` `VALUE` |  | Only variables with this address. Repeat to match any of several. |
 | `--root` `VALUE` |  | Resolve relative address selectors against this address. |
-| `--name` `VALUE` |  | Only variables with this name. Repeat to match any of several. |
-| `--name-contains` `VALUE` |  | Only variables whose name contains this. |
-| `--name-prefix` `VALUE` |  | Only variables whose name starts with this. |
-| `--name-suffix` `VALUE` |  | Only variables whose name ends with this. |
-| `--value` `VALUE` |  | Only variables with this value. Repeat to match any of several. |
-| `--internal` |  | Only variables that are internal. Pass `--no-internal` for the opposite. |
-| `--order` `VALUE` |  | Sort by this field, `field:desc` to reverse. Repeatable. |
-| `--limit` `VALUE` |  | Return at most this many variables. |
-| `--offset` `VALUE` |  | Skip this many variables before returning any. |
-| `--or` `VALUE` |  | Only variables matching any of these subfilters, as a JSON or YAML list. |
-| `--and` `VALUE` |  | Only variables matching all of these subfilters, as a JSON or YAML list. |
+| `--where` `VALUE` |  | Only variables meeting this condition, `field operator value` such as `data.depth > 10` or a YAML tree such as `{or: [{level: {ge: warning}}]}`. Repeatable. |
 
 #### `ceres variables delete`
 
@@ -1802,19 +1041,8 @@ Delete variables, reporting how many were removed.
 | `-f`, `--format` `FORMAT` |  | Render as JSON lines, CSV, or a table. JSON lines unless --output names a file the shape can be read from. |
 | `--field` `[ALIAS:]FIELD` |  | Output only this field, optionally renamed. Repeatable. |
 | `--header` |  | Write a CSV header row, which is the default. `--no-header` omits it. |
-| `--address` `VALUE` |  | Only variables with this address. Repeat to match any of several. |
 | `--root` `VALUE` |  | Resolve relative address selectors against this address. |
-| `--name` `VALUE` |  | Only variables with this name. Repeat to match any of several. |
-| `--name-contains` `VALUE` |  | Only variables whose name contains this. |
-| `--name-prefix` `VALUE` |  | Only variables whose name starts with this. |
-| `--name-suffix` `VALUE` |  | Only variables whose name ends with this. |
-| `--value` `VALUE` |  | Only variables with this value. Repeat to match any of several. |
-| `--internal` |  | Only variables that are internal. Pass `--no-internal` for the opposite. |
-| `--order` `VALUE` |  | Sort by this field, `field:desc` to reverse. Repeatable. |
-| `--limit` `VALUE` |  | Return at most this many variables. |
-| `--offset` `VALUE` |  | Skip this many variables before returning any. |
-| `--or` `VALUE` |  | Only variables matching any of these subfilters, as a JSON or YAML list. |
-| `--and` `VALUE` |  | Only variables matching all of these subfilters, as a JSON or YAML list. |
+| `--where` `VALUE` |  | Only variables meeting this condition, `field operator value` such as `data.depth > 10` or a YAML tree such as `{or: [{level: {ge: warning}}]}`. Repeatable. |
 
 #### `ceres variables load`
 
@@ -1841,21 +1069,10 @@ Retrieve workspaces.
 | `-f`, `--format` `FORMAT` |  | Render as JSON lines, CSV, or a table. JSON lines unless --output names a file the shape can be read from. |
 | `--field` `[ALIAS:]FIELD` |  | Output only this field, optionally renamed. Repeatable. |
 | `--header` |  | Write a CSV header row, which is the default. `--no-header` omits it. |
-| `--id` `VALUE` |  | Only workspaces with this id. Repeat to match any of several. |
-| `--name` `VALUE` |  | Only workspaces with this name. Repeat to match any of several. |
-| `--name-contains` `VALUE` |  | Only workspaces whose name contains this. |
-| `--name-prefix` `VALUE` |  | Only workspaces whose name starts with this. |
-| `--name-suffix` `VALUE` |  | Only workspaces whose name ends with this. |
-| `--scope` `VALUE` |  | Only workspaces with this scope. Repeat to match any of several. |
-| `--owner-id` `VALUE` |  | Only workspaces with this owner-id. Repeat to match any of several. |
-| `--show-when-logged-out` |  | Only workspaces whose show-when-logged-out is set. Pass `--no-show-when-logged-out` for the opposite. |
-| `--placed-on-engine` |  | Only workspaces that are placed on engine. Pass `--no-placed-on-engine` for the opposite. |
-| `--owned` |  | Only workspaces that are owned. Pass `--no-owned` for the opposite. |
+| `--where` `VALUE` |  | Only workspaces meeting this condition, `field operator value` such as `data.depth > 10` or a YAML tree such as `{or: [{level: {ge: warning}}]}`. Repeatable. |
 | `--order` `VALUE` |  | Sort by this field, `field:desc` to reverse. Repeatable. |
 | `--limit` `VALUE` |  | Return at most this many workspaces. |
 | `--offset` `VALUE` |  | Skip this many workspaces before returning any. |
-| `--or` `VALUE` |  | Only workspaces matching any of these subfilters, as a JSON or YAML list. |
-| `--and` `VALUE` |  | Only workspaces matching all of these subfilters, as a JSON or YAML list. |
 
 #### `ceres workspaces count`
 
@@ -1864,21 +1081,7 @@ Count workspaces.
 | Option | Required | Description |
 | --- | --- | --- |
 | `-o`, `--output` `PATH` |  | Write to this file rather than standard output. |
-| `--id` `VALUE` |  | Only workspaces with this id. Repeat to match any of several. |
-| `--name` `VALUE` |  | Only workspaces with this name. Repeat to match any of several. |
-| `--name-contains` `VALUE` |  | Only workspaces whose name contains this. |
-| `--name-prefix` `VALUE` |  | Only workspaces whose name starts with this. |
-| `--name-suffix` `VALUE` |  | Only workspaces whose name ends with this. |
-| `--scope` `VALUE` |  | Only workspaces with this scope. Repeat to match any of several. |
-| `--owner-id` `VALUE` |  | Only workspaces with this owner-id. Repeat to match any of several. |
-| `--show-when-logged-out` |  | Only workspaces whose show-when-logged-out is set. Pass `--no-show-when-logged-out` for the opposite. |
-| `--placed-on-engine` |  | Only workspaces that are placed on engine. Pass `--no-placed-on-engine` for the opposite. |
-| `--owned` |  | Only workspaces that are owned. Pass `--no-owned` for the opposite. |
-| `--order` `VALUE` |  | Sort by this field, `field:desc` to reverse. Repeatable. |
-| `--limit` `VALUE` |  | Return at most this many workspaces. |
-| `--offset` `VALUE` |  | Skip this many workspaces before returning any. |
-| `--or` `VALUE` |  | Only workspaces matching any of these subfilters, as a JSON or YAML list. |
-| `--and` `VALUE` |  | Only workspaces matching all of these subfilters, as a JSON or YAML list. |
+| `--where` `VALUE` |  | Only workspaces meeting this condition, `field operator value` such as `data.depth > 10` or a YAML tree such as `{or: [{level: {ge: warning}}]}`. Repeatable. |
 
 #### `ceres workspaces any`
 
@@ -1887,21 +1090,7 @@ Check whether any workspaces match, reporting through the exit status.
 | Option | Required | Description |
 | --- | --- | --- |
 | `-o`, `--output` `PATH` |  | Write to this file rather than standard output. |
-| `--id` `VALUE` |  | Only workspaces with this id. Repeat to match any of several. |
-| `--name` `VALUE` |  | Only workspaces with this name. Repeat to match any of several. |
-| `--name-contains` `VALUE` |  | Only workspaces whose name contains this. |
-| `--name-prefix` `VALUE` |  | Only workspaces whose name starts with this. |
-| `--name-suffix` `VALUE` |  | Only workspaces whose name ends with this. |
-| `--scope` `VALUE` |  | Only workspaces with this scope. Repeat to match any of several. |
-| `--owner-id` `VALUE` |  | Only workspaces with this owner-id. Repeat to match any of several. |
-| `--show-when-logged-out` |  | Only workspaces whose show-when-logged-out is set. Pass `--no-show-when-logged-out` for the opposite. |
-| `--placed-on-engine` |  | Only workspaces that are placed on engine. Pass `--no-placed-on-engine` for the opposite. |
-| `--owned` |  | Only workspaces that are owned. Pass `--no-owned` for the opposite. |
-| `--order` `VALUE` |  | Sort by this field, `field:desc` to reverse. Repeatable. |
-| `--limit` `VALUE` |  | Return at most this many workspaces. |
-| `--offset` `VALUE` |  | Skip this many workspaces before returning any. |
-| `--or` `VALUE` |  | Only workspaces matching any of these subfilters, as a JSON or YAML list. |
-| `--and` `VALUE` |  | Only workspaces matching all of these subfilters, as a JSON or YAML list. |
+| `--where` `VALUE` |  | Only workspaces meeting this condition, `field operator value` such as `data.depth > 10` or a YAML tree such as `{or: [{level: {ge: warning}}]}`. Repeatable. |
 
 #### `ceres workspaces create`
 
@@ -1934,21 +1123,7 @@ Update workspaces, reporting how many changed.
 | `-f`, `--format` `FORMAT` |  | Render as JSON lines, CSV, or a table. JSON lines unless --output names a file the shape can be read from. |
 | `--field` `[ALIAS:]FIELD` |  | Output only this field, optionally renamed. Repeatable. |
 | `--header` |  | Write a CSV header row, which is the default. `--no-header` omits it. |
-| `--id` `VALUE` |  | Only workspaces with this id. Repeat to match any of several. |
-| `--name` `VALUE` |  | Only workspaces with this name. Repeat to match any of several. |
-| `--name-contains` `VALUE` |  | Only workspaces whose name contains this. |
-| `--name-prefix` `VALUE` |  | Only workspaces whose name starts with this. |
-| `--name-suffix` `VALUE` |  | Only workspaces whose name ends with this. |
-| `--scope` `VALUE` |  | Only workspaces with this scope. Repeat to match any of several. |
-| `--owner-id` `VALUE` |  | Only workspaces with this owner-id. Repeat to match any of several. |
-| `--show-when-logged-out` |  | Only workspaces whose show-when-logged-out is set. Pass `--no-show-when-logged-out` for the opposite. |
-| `--placed-on-engine` |  | Only workspaces that are placed on engine. Pass `--no-placed-on-engine` for the opposite. |
-| `--owned` |  | Only workspaces that are owned. Pass `--no-owned` for the opposite. |
-| `--order` `VALUE` |  | Sort by this field, `field:desc` to reverse. Repeatable. |
-| `--limit` `VALUE` |  | Return at most this many workspaces. |
-| `--offset` `VALUE` |  | Skip this many workspaces before returning any. |
-| `--or` `VALUE` |  | Only workspaces matching any of these subfilters, as a JSON or YAML list. |
-| `--and` `VALUE` |  | Only workspaces matching all of these subfilters, as a JSON or YAML list. |
+| `--where` `VALUE` |  | Only workspaces meeting this condition, `field operator value` such as `data.depth > 10` or a YAML tree such as `{or: [{level: {ge: warning}}]}`. Repeatable. |
 
 #### `ceres workspaces delete`
 
@@ -1963,21 +1138,7 @@ Delete workspaces, reporting how many were removed.
 | `-f`, `--format` `FORMAT` |  | Render as JSON lines, CSV, or a table. JSON lines unless --output names a file the shape can be read from. |
 | `--field` `[ALIAS:]FIELD` |  | Output only this field, optionally renamed. Repeatable. |
 | `--header` |  | Write a CSV header row, which is the default. `--no-header` omits it. |
-| `--id` `VALUE` |  | Only workspaces with this id. Repeat to match any of several. |
-| `--name` `VALUE` |  | Only workspaces with this name. Repeat to match any of several. |
-| `--name-contains` `VALUE` |  | Only workspaces whose name contains this. |
-| `--name-prefix` `VALUE` |  | Only workspaces whose name starts with this. |
-| `--name-suffix` `VALUE` |  | Only workspaces whose name ends with this. |
-| `--scope` `VALUE` |  | Only workspaces with this scope. Repeat to match any of several. |
-| `--owner-id` `VALUE` |  | Only workspaces with this owner-id. Repeat to match any of several. |
-| `--show-when-logged-out` |  | Only workspaces whose show-when-logged-out is set. Pass `--no-show-when-logged-out` for the opposite. |
-| `--placed-on-engine` |  | Only workspaces that are placed on engine. Pass `--no-placed-on-engine` for the opposite. |
-| `--owned` |  | Only workspaces that are owned. Pass `--no-owned` for the opposite. |
-| `--order` `VALUE` |  | Sort by this field, `field:desc` to reverse. Repeatable. |
-| `--limit` `VALUE` |  | Return at most this many workspaces. |
-| `--offset` `VALUE` |  | Skip this many workspaces before returning any. |
-| `--or` `VALUE` |  | Only workspaces matching any of these subfilters, as a JSON or YAML list. |
-| `--and` `VALUE` |  | Only workspaces matching all of these subfilters, as a JSON or YAML list. |
+| `--where` `VALUE` |  | Only workspaces meeting this condition, `field operator value` such as `data.depth > 10` or a YAML tree such as `{or: [{level: {ge: warning}}]}`. Repeatable. |
 
 #### `ceres workspaces load`
 
@@ -2004,13 +1165,10 @@ Retrieve workspace-edits.
 | `-f`, `--format` `FORMAT` |  | Render as JSON lines, CSV, or a table. JSON lines unless --output names a file the shape can be read from. |
 | `--field` `[ALIAS:]FIELD` |  | Output only this field, optionally renamed. Repeatable. |
 | `--header` |  | Write a CSV header row, which is the default. `--no-header` omits it. |
-| `--user-id` `VALUE` |  | Only workspace-edits with this user-id. Repeat to match any of several. |
-| `--workspace-id` `VALUE` |  | Only workspace-edits with this workspace-id. Repeat to match any of several. |
+| `--where` `VALUE` |  | Only workspace-edits meeting this condition, `field operator value` such as `data.depth > 10` or a YAML tree such as `{or: [{level: {ge: warning}}]}`. Repeatable. |
 | `--order` `VALUE` |  | Sort by this field, `field:desc` to reverse. Repeatable. |
 | `--limit` `VALUE` |  | Return at most this many workspace-edits. |
 | `--offset` `VALUE` |  | Skip this many workspace-edits before returning any. |
-| `--or` `VALUE` |  | Only workspace-edits matching any of these subfilters, as a JSON or YAML list. |
-| `--and` `VALUE` |  | Only workspace-edits matching all of these subfilters, as a JSON or YAML list. |
 
 #### `ceres workspace-edits count`
 
@@ -2019,13 +1177,7 @@ Count workspace-edits.
 | Option | Required | Description |
 | --- | --- | --- |
 | `-o`, `--output` `PATH` |  | Write to this file rather than standard output. |
-| `--user-id` `VALUE` |  | Only workspace-edits with this user-id. Repeat to match any of several. |
-| `--workspace-id` `VALUE` |  | Only workspace-edits with this workspace-id. Repeat to match any of several. |
-| `--order` `VALUE` |  | Sort by this field, `field:desc` to reverse. Repeatable. |
-| `--limit` `VALUE` |  | Return at most this many workspace-edits. |
-| `--offset` `VALUE` |  | Skip this many workspace-edits before returning any. |
-| `--or` `VALUE` |  | Only workspace-edits matching any of these subfilters, as a JSON or YAML list. |
-| `--and` `VALUE` |  | Only workspace-edits matching all of these subfilters, as a JSON or YAML list. |
+| `--where` `VALUE` |  | Only workspace-edits meeting this condition, `field operator value` such as `data.depth > 10` or a YAML tree such as `{or: [{level: {ge: warning}}]}`. Repeatable. |
 
 #### `ceres workspace-edits any`
 
@@ -2034,13 +1186,7 @@ Check whether any workspace-edits match, reporting through the exit status.
 | Option | Required | Description |
 | --- | --- | --- |
 | `-o`, `--output` `PATH` |  | Write to this file rather than standard output. |
-| `--user-id` `VALUE` |  | Only workspace-edits with this user-id. Repeat to match any of several. |
-| `--workspace-id` `VALUE` |  | Only workspace-edits with this workspace-id. Repeat to match any of several. |
-| `--order` `VALUE` |  | Sort by this field, `field:desc` to reverse. Repeatable. |
-| `--limit` `VALUE` |  | Return at most this many workspace-edits. |
-| `--offset` `VALUE` |  | Skip this many workspace-edits before returning any. |
-| `--or` `VALUE` |  | Only workspace-edits matching any of these subfilters, as a JSON or YAML list. |
-| `--and` `VALUE` |  | Only workspace-edits matching all of these subfilters, as a JSON or YAML list. |
+| `--where` `VALUE` |  | Only workspace-edits meeting this condition, `field operator value` such as `data.depth > 10` or a YAML tree such as `{or: [{level: {ge: warning}}]}`. Repeatable. |
 
 #### `ceres workspace-edits create`
 
@@ -2070,13 +1216,7 @@ Update workspace-edits, reporting how many changed.
 | `-f`, `--format` `FORMAT` |  | Render as JSON lines, CSV, or a table. JSON lines unless --output names a file the shape can be read from. |
 | `--field` `[ALIAS:]FIELD` |  | Output only this field, optionally renamed. Repeatable. |
 | `--header` |  | Write a CSV header row, which is the default. `--no-header` omits it. |
-| `--user-id` `VALUE` |  | Only workspace-edits with this user-id. Repeat to match any of several. |
-| `--workspace-id` `VALUE` |  | Only workspace-edits with this workspace-id. Repeat to match any of several. |
-| `--order` `VALUE` |  | Sort by this field, `field:desc` to reverse. Repeatable. |
-| `--limit` `VALUE` |  | Return at most this many workspace-edits. |
-| `--offset` `VALUE` |  | Skip this many workspace-edits before returning any. |
-| `--or` `VALUE` |  | Only workspace-edits matching any of these subfilters, as a JSON or YAML list. |
-| `--and` `VALUE` |  | Only workspace-edits matching all of these subfilters, as a JSON or YAML list. |
+| `--where` `VALUE` |  | Only workspace-edits meeting this condition, `field operator value` such as `data.depth > 10` or a YAML tree such as `{or: [{level: {ge: warning}}]}`. Repeatable. |
 
 #### `ceres workspace-edits delete`
 
@@ -2091,13 +1231,7 @@ Delete workspace-edits, reporting how many were removed.
 | `-f`, `--format` `FORMAT` |  | Render as JSON lines, CSV, or a table. JSON lines unless --output names a file the shape can be read from. |
 | `--field` `[ALIAS:]FIELD` |  | Output only this field, optionally renamed. Repeatable. |
 | `--header` |  | Write a CSV header row, which is the default. `--no-header` omits it. |
-| `--user-id` `VALUE` |  | Only workspace-edits with this user-id. Repeat to match any of several. |
-| `--workspace-id` `VALUE` |  | Only workspace-edits with this workspace-id. Repeat to match any of several. |
-| `--order` `VALUE` |  | Sort by this field, `field:desc` to reverse. Repeatable. |
-| `--limit` `VALUE` |  | Return at most this many workspace-edits. |
-| `--offset` `VALUE` |  | Skip this many workspace-edits before returning any. |
-| `--or` `VALUE` |  | Only workspace-edits matching any of these subfilters, as a JSON or YAML list. |
-| `--and` `VALUE` |  | Only workspace-edits matching all of these subfilters, as a JSON or YAML list. |
+| `--where` `VALUE` |  | Only workspace-edits meeting this condition, `field operator value` such as `data.depth > 10` or a YAML tree such as `{or: [{level: {ge: warning}}]}`. Repeatable. |
 
 #### `ceres workspace-edits load`
 
@@ -2124,16 +1258,10 @@ Retrieve groups.
 | `-f`, `--format` `FORMAT` |  | Render as JSON lines, CSV, or a table. JSON lines unless --output names a file the shape can be read from. |
 | `--field` `[ALIAS:]FIELD` |  | Output only this field, optionally renamed. Repeatable. |
 | `--header` |  | Write a CSV header row, which is the default. `--no-header` omits it. |
-| `--id` `VALUE` |  | Only groups with this id. Repeat to match any of several. |
-| `--name` `VALUE` |  | Only groups with this name. Repeat to match any of several. |
-| `--name-contains` `VALUE` |  | Only groups whose name contains this. |
-| `--name-prefix` `VALUE` |  | Only groups whose name starts with this. |
-| `--name-suffix` `VALUE` |  | Only groups whose name ends with this. |
+| `--where` `VALUE` |  | Only groups meeting this condition, `field operator value` such as `data.depth > 10` or a YAML tree such as `{or: [{level: {ge: warning}}]}`. Repeatable. |
 | `--order` `VALUE` |  | Sort by this field, `field:desc` to reverse. Repeatable. |
 | `--limit` `VALUE` |  | Return at most this many groups. |
 | `--offset` `VALUE` |  | Skip this many groups before returning any. |
-| `--or` `VALUE` |  | Only groups matching any of these subfilters, as a JSON or YAML list. |
-| `--and` `VALUE` |  | Only groups matching all of these subfilters, as a JSON or YAML list. |
 
 #### `ceres groups count`
 
@@ -2142,16 +1270,7 @@ Count groups.
 | Option | Required | Description |
 | --- | --- | --- |
 | `-o`, `--output` `PATH` |  | Write to this file rather than standard output. |
-| `--id` `VALUE` |  | Only groups with this id. Repeat to match any of several. |
-| `--name` `VALUE` |  | Only groups with this name. Repeat to match any of several. |
-| `--name-contains` `VALUE` |  | Only groups whose name contains this. |
-| `--name-prefix` `VALUE` |  | Only groups whose name starts with this. |
-| `--name-suffix` `VALUE` |  | Only groups whose name ends with this. |
-| `--order` `VALUE` |  | Sort by this field, `field:desc` to reverse. Repeatable. |
-| `--limit` `VALUE` |  | Return at most this many groups. |
-| `--offset` `VALUE` |  | Skip this many groups before returning any. |
-| `--or` `VALUE` |  | Only groups matching any of these subfilters, as a JSON or YAML list. |
-| `--and` `VALUE` |  | Only groups matching all of these subfilters, as a JSON or YAML list. |
+| `--where` `VALUE` |  | Only groups meeting this condition, `field operator value` such as `data.depth > 10` or a YAML tree such as `{or: [{level: {ge: warning}}]}`. Repeatable. |
 
 #### `ceres groups any`
 
@@ -2160,16 +1279,7 @@ Check whether any groups match, reporting through the exit status.
 | Option | Required | Description |
 | --- | --- | --- |
 | `-o`, `--output` `PATH` |  | Write to this file rather than standard output. |
-| `--id` `VALUE` |  | Only groups with this id. Repeat to match any of several. |
-| `--name` `VALUE` |  | Only groups with this name. Repeat to match any of several. |
-| `--name-contains` `VALUE` |  | Only groups whose name contains this. |
-| `--name-prefix` `VALUE` |  | Only groups whose name starts with this. |
-| `--name-suffix` `VALUE` |  | Only groups whose name ends with this. |
-| `--order` `VALUE` |  | Sort by this field, `field:desc` to reverse. Repeatable. |
-| `--limit` `VALUE` |  | Return at most this many groups. |
-| `--offset` `VALUE` |  | Skip this many groups before returning any. |
-| `--or` `VALUE` |  | Only groups matching any of these subfilters, as a JSON or YAML list. |
-| `--and` `VALUE` |  | Only groups matching all of these subfilters, as a JSON or YAML list. |
+| `--where` `VALUE` |  | Only groups meeting this condition, `field operator value` such as `data.depth > 10` or a YAML tree such as `{or: [{level: {ge: warning}}]}`. Repeatable. |
 
 #### `ceres groups create`
 
@@ -2199,16 +1309,7 @@ Update groups, reporting how many changed.
 | `-f`, `--format` `FORMAT` |  | Render as JSON lines, CSV, or a table. JSON lines unless --output names a file the shape can be read from. |
 | `--field` `[ALIAS:]FIELD` |  | Output only this field, optionally renamed. Repeatable. |
 | `--header` |  | Write a CSV header row, which is the default. `--no-header` omits it. |
-| `--id` `VALUE` |  | Only groups with this id. Repeat to match any of several. |
-| `--name` `VALUE` |  | Only groups with this name. Repeat to match any of several. |
-| `--name-contains` `VALUE` |  | Only groups whose name contains this. |
-| `--name-prefix` `VALUE` |  | Only groups whose name starts with this. |
-| `--name-suffix` `VALUE` |  | Only groups whose name ends with this. |
-| `--order` `VALUE` |  | Sort by this field, `field:desc` to reverse. Repeatable. |
-| `--limit` `VALUE` |  | Return at most this many groups. |
-| `--offset` `VALUE` |  | Skip this many groups before returning any. |
-| `--or` `VALUE` |  | Only groups matching any of these subfilters, as a JSON or YAML list. |
-| `--and` `VALUE` |  | Only groups matching all of these subfilters, as a JSON or YAML list. |
+| `--where` `VALUE` |  | Only groups meeting this condition, `field operator value` such as `data.depth > 10` or a YAML tree such as `{or: [{level: {ge: warning}}]}`. Repeatable. |
 
 #### `ceres groups delete`
 
@@ -2223,16 +1324,7 @@ Delete groups, reporting how many were removed.
 | `-f`, `--format` `FORMAT` |  | Render as JSON lines, CSV, or a table. JSON lines unless --output names a file the shape can be read from. |
 | `--field` `[ALIAS:]FIELD` |  | Output only this field, optionally renamed. Repeatable. |
 | `--header` |  | Write a CSV header row, which is the default. `--no-header` omits it. |
-| `--id` `VALUE` |  | Only groups with this id. Repeat to match any of several. |
-| `--name` `VALUE` |  | Only groups with this name. Repeat to match any of several. |
-| `--name-contains` `VALUE` |  | Only groups whose name contains this. |
-| `--name-prefix` `VALUE` |  | Only groups whose name starts with this. |
-| `--name-suffix` `VALUE` |  | Only groups whose name ends with this. |
-| `--order` `VALUE` |  | Sort by this field, `field:desc` to reverse. Repeatable. |
-| `--limit` `VALUE` |  | Return at most this many groups. |
-| `--offset` `VALUE` |  | Skip this many groups before returning any. |
-| `--or` `VALUE` |  | Only groups matching any of these subfilters, as a JSON or YAML list. |
-| `--and` `VALUE` |  | Only groups matching all of these subfilters, as a JSON or YAML list. |
+| `--where` `VALUE` |  | Only groups meeting this condition, `field operator value` such as `data.depth > 10` or a YAML tree such as `{or: [{level: {ge: warning}}]}`. Repeatable. |
 
 #### `ceres groups load`
 
@@ -2259,13 +1351,10 @@ Retrieve group-memberships.
 | `-f`, `--format` `FORMAT` |  | Render as JSON lines, CSV, or a table. JSON lines unless --output names a file the shape can be read from. |
 | `--field` `[ALIAS:]FIELD` |  | Output only this field, optionally renamed. Repeatable. |
 | `--header` |  | Write a CSV header row, which is the default. `--no-header` omits it. |
-| `--user-id` `VALUE` |  | Only group-memberships with this user-id. Repeat to match any of several. |
-| `--group-id` `VALUE` |  | Only group-memberships with this group-id. Repeat to match any of several. |
+| `--where` `VALUE` |  | Only group-memberships meeting this condition, `field operator value` such as `data.depth > 10` or a YAML tree such as `{or: [{level: {ge: warning}}]}`. Repeatable. |
 | `--order` `VALUE` |  | Sort by this field, `field:desc` to reverse. Repeatable. |
 | `--limit` `VALUE` |  | Return at most this many group-memberships. |
 | `--offset` `VALUE` |  | Skip this many group-memberships before returning any. |
-| `--or` `VALUE` |  | Only group-memberships matching any of these subfilters, as a JSON or YAML list. |
-| `--and` `VALUE` |  | Only group-memberships matching all of these subfilters, as a JSON or YAML list. |
 
 #### `ceres group-memberships count`
 
@@ -2274,13 +1363,7 @@ Count group-memberships.
 | Option | Required | Description |
 | --- | --- | --- |
 | `-o`, `--output` `PATH` |  | Write to this file rather than standard output. |
-| `--user-id` `VALUE` |  | Only group-memberships with this user-id. Repeat to match any of several. |
-| `--group-id` `VALUE` |  | Only group-memberships with this group-id. Repeat to match any of several. |
-| `--order` `VALUE` |  | Sort by this field, `field:desc` to reverse. Repeatable. |
-| `--limit` `VALUE` |  | Return at most this many group-memberships. |
-| `--offset` `VALUE` |  | Skip this many group-memberships before returning any. |
-| `--or` `VALUE` |  | Only group-memberships matching any of these subfilters, as a JSON or YAML list. |
-| `--and` `VALUE` |  | Only group-memberships matching all of these subfilters, as a JSON or YAML list. |
+| `--where` `VALUE` |  | Only group-memberships meeting this condition, `field operator value` such as `data.depth > 10` or a YAML tree such as `{or: [{level: {ge: warning}}]}`. Repeatable. |
 
 #### `ceres group-memberships any`
 
@@ -2289,13 +1372,7 @@ Check whether any group-memberships match, reporting through the exit status.
 | Option | Required | Description |
 | --- | --- | --- |
 | `-o`, `--output` `PATH` |  | Write to this file rather than standard output. |
-| `--user-id` `VALUE` |  | Only group-memberships with this user-id. Repeat to match any of several. |
-| `--group-id` `VALUE` |  | Only group-memberships with this group-id. Repeat to match any of several. |
-| `--order` `VALUE` |  | Sort by this field, `field:desc` to reverse. Repeatable. |
-| `--limit` `VALUE` |  | Return at most this many group-memberships. |
-| `--offset` `VALUE` |  | Skip this many group-memberships before returning any. |
-| `--or` `VALUE` |  | Only group-memberships matching any of these subfilters, as a JSON or YAML list. |
-| `--and` `VALUE` |  | Only group-memberships matching all of these subfilters, as a JSON or YAML list. |
+| `--where` `VALUE` |  | Only group-memberships meeting this condition, `field operator value` such as `data.depth > 10` or a YAML tree such as `{or: [{level: {ge: warning}}]}`. Repeatable. |
 
 #### `ceres group-memberships create`
 
@@ -2324,13 +1401,7 @@ Update group-memberships, reporting how many changed.
 | `-f`, `--format` `FORMAT` |  | Render as JSON lines, CSV, or a table. JSON lines unless --output names a file the shape can be read from. |
 | `--field` `[ALIAS:]FIELD` |  | Output only this field, optionally renamed. Repeatable. |
 | `--header` |  | Write a CSV header row, which is the default. `--no-header` omits it. |
-| `--user-id` `VALUE` |  | Only group-memberships with this user-id. Repeat to match any of several. |
-| `--group-id` `VALUE` |  | Only group-memberships with this group-id. Repeat to match any of several. |
-| `--order` `VALUE` |  | Sort by this field, `field:desc` to reverse. Repeatable. |
-| `--limit` `VALUE` |  | Return at most this many group-memberships. |
-| `--offset` `VALUE` |  | Skip this many group-memberships before returning any. |
-| `--or` `VALUE` |  | Only group-memberships matching any of these subfilters, as a JSON or YAML list. |
-| `--and` `VALUE` |  | Only group-memberships matching all of these subfilters, as a JSON or YAML list. |
+| `--where` `VALUE` |  | Only group-memberships meeting this condition, `field operator value` such as `data.depth > 10` or a YAML tree such as `{or: [{level: {ge: warning}}]}`. Repeatable. |
 
 #### `ceres group-memberships delete`
 
@@ -2345,13 +1416,7 @@ Delete group-memberships, reporting how many were removed.
 | `-f`, `--format` `FORMAT` |  | Render as JSON lines, CSV, or a table. JSON lines unless --output names a file the shape can be read from. |
 | `--field` `[ALIAS:]FIELD` |  | Output only this field, optionally renamed. Repeatable. |
 | `--header` |  | Write a CSV header row, which is the default. `--no-header` omits it. |
-| `--user-id` `VALUE` |  | Only group-memberships with this user-id. Repeat to match any of several. |
-| `--group-id` `VALUE` |  | Only group-memberships with this group-id. Repeat to match any of several. |
-| `--order` `VALUE` |  | Sort by this field, `field:desc` to reverse. Repeatable. |
-| `--limit` `VALUE` |  | Return at most this many group-memberships. |
-| `--offset` `VALUE` |  | Skip this many group-memberships before returning any. |
-| `--or` `VALUE` |  | Only group-memberships matching any of these subfilters, as a JSON or YAML list. |
-| `--and` `VALUE` |  | Only group-memberships matching all of these subfilters, as a JSON or YAML list. |
+| `--where` `VALUE` |  | Only group-memberships meeting this condition, `field operator value` such as `data.depth > 10` or a YAML tree such as `{or: [{level: {ge: warning}}]}`. Repeatable. |
 
 #### `ceres group-memberships load`
 
@@ -2378,15 +1443,10 @@ Retrieve user-permissions.
 | `-f`, `--format` `FORMAT` |  | Render as JSON lines, CSV, or a table. JSON lines unless --output names a file the shape can be read from. |
 | `--field` `[ALIAS:]FIELD` |  | Output only this field, optionally renamed. Repeatable. |
 | `--header` |  | Write a CSV header row, which is the default. `--no-header` omits it. |
-| `--user-id` `VALUE` |  | Only user-permissions with this user-id. Repeat to match any of several. |
-| `--target-type` `VALUE` |  | Only user-permissions with this target-type. Repeat to match any of several. |
-| `--target` `VALUE` |  | Only user-permissions with this target. Repeat to match any of several. |
-| `--level` `VALUE` |  | Only user-permissions with this level. Repeat to match any of several. |
+| `--where` `VALUE` |  | Only user-permissions meeting this condition, `field operator value` such as `data.depth > 10` or a YAML tree such as `{or: [{level: {ge: warning}}]}`. Repeatable. |
 | `--order` `VALUE` |  | Sort by this field, `field:desc` to reverse. Repeatable. |
 | `--limit` `VALUE` |  | Return at most this many user-permissions. |
 | `--offset` `VALUE` |  | Skip this many user-permissions before returning any. |
-| `--or` `VALUE` |  | Only user-permissions matching any of these subfilters, as a JSON or YAML list. |
-| `--and` `VALUE` |  | Only user-permissions matching all of these subfilters, as a JSON or YAML list. |
 
 #### `ceres user-permissions count`
 
@@ -2395,15 +1455,7 @@ Count user-permissions.
 | Option | Required | Description |
 | --- | --- | --- |
 | `-o`, `--output` `PATH` |  | Write to this file rather than standard output. |
-| `--user-id` `VALUE` |  | Only user-permissions with this user-id. Repeat to match any of several. |
-| `--target-type` `VALUE` |  | Only user-permissions with this target-type. Repeat to match any of several. |
-| `--target` `VALUE` |  | Only user-permissions with this target. Repeat to match any of several. |
-| `--level` `VALUE` |  | Only user-permissions with this level. Repeat to match any of several. |
-| `--order` `VALUE` |  | Sort by this field, `field:desc` to reverse. Repeatable. |
-| `--limit` `VALUE` |  | Return at most this many user-permissions. |
-| `--offset` `VALUE` |  | Skip this many user-permissions before returning any. |
-| `--or` `VALUE` |  | Only user-permissions matching any of these subfilters, as a JSON or YAML list. |
-| `--and` `VALUE` |  | Only user-permissions matching all of these subfilters, as a JSON or YAML list. |
+| `--where` `VALUE` |  | Only user-permissions meeting this condition, `field operator value` such as `data.depth > 10` or a YAML tree such as `{or: [{level: {ge: warning}}]}`. Repeatable. |
 
 #### `ceres user-permissions any`
 
@@ -2412,15 +1464,7 @@ Check whether any user-permissions match, reporting through the exit status.
 | Option | Required | Description |
 | --- | --- | --- |
 | `-o`, `--output` `PATH` |  | Write to this file rather than standard output. |
-| `--user-id` `VALUE` |  | Only user-permissions with this user-id. Repeat to match any of several. |
-| `--target-type` `VALUE` |  | Only user-permissions with this target-type. Repeat to match any of several. |
-| `--target` `VALUE` |  | Only user-permissions with this target. Repeat to match any of several. |
-| `--level` `VALUE` |  | Only user-permissions with this level. Repeat to match any of several. |
-| `--order` `VALUE` |  | Sort by this field, `field:desc` to reverse. Repeatable. |
-| `--limit` `VALUE` |  | Return at most this many user-permissions. |
-| `--offset` `VALUE` |  | Skip this many user-permissions before returning any. |
-| `--or` `VALUE` |  | Only user-permissions matching any of these subfilters, as a JSON or YAML list. |
-| `--and` `VALUE` |  | Only user-permissions matching all of these subfilters, as a JSON or YAML list. |
+| `--where` `VALUE` |  | Only user-permissions meeting this condition, `field operator value` such as `data.depth > 10` or a YAML tree such as `{or: [{level: {ge: warning}}]}`. Repeatable. |
 
 #### `ceres user-permissions create`
 
@@ -2451,15 +1495,7 @@ Update user-permissions, reporting how many changed.
 | `-f`, `--format` `FORMAT` |  | Render as JSON lines, CSV, or a table. JSON lines unless --output names a file the shape can be read from. |
 | `--field` `[ALIAS:]FIELD` |  | Output only this field, optionally renamed. Repeatable. |
 | `--header` |  | Write a CSV header row, which is the default. `--no-header` omits it. |
-| `--user-id` `VALUE` |  | Only user-permissions with this user-id. Repeat to match any of several. |
-| `--target-type` `VALUE` |  | Only user-permissions with this target-type. Repeat to match any of several. |
-| `--target` `VALUE` |  | Only user-permissions with this target. Repeat to match any of several. |
-| `--level` `VALUE` |  | Only user-permissions with this level. Repeat to match any of several. |
-| `--order` `VALUE` |  | Sort by this field, `field:desc` to reverse. Repeatable. |
-| `--limit` `VALUE` |  | Return at most this many user-permissions. |
-| `--offset` `VALUE` |  | Skip this many user-permissions before returning any. |
-| `--or` `VALUE` |  | Only user-permissions matching any of these subfilters, as a JSON or YAML list. |
-| `--and` `VALUE` |  | Only user-permissions matching all of these subfilters, as a JSON or YAML list. |
+| `--where` `VALUE` |  | Only user-permissions meeting this condition, `field operator value` such as `data.depth > 10` or a YAML tree such as `{or: [{level: {ge: warning}}]}`. Repeatable. |
 
 #### `ceres user-permissions delete`
 
@@ -2474,15 +1510,7 @@ Delete user-permissions, reporting how many were removed.
 | `-f`, `--format` `FORMAT` |  | Render as JSON lines, CSV, or a table. JSON lines unless --output names a file the shape can be read from. |
 | `--field` `[ALIAS:]FIELD` |  | Output only this field, optionally renamed. Repeatable. |
 | `--header` |  | Write a CSV header row, which is the default. `--no-header` omits it. |
-| `--user-id` `VALUE` |  | Only user-permissions with this user-id. Repeat to match any of several. |
-| `--target-type` `VALUE` |  | Only user-permissions with this target-type. Repeat to match any of several. |
-| `--target` `VALUE` |  | Only user-permissions with this target. Repeat to match any of several. |
-| `--level` `VALUE` |  | Only user-permissions with this level. Repeat to match any of several. |
-| `--order` `VALUE` |  | Sort by this field, `field:desc` to reverse. Repeatable. |
-| `--limit` `VALUE` |  | Return at most this many user-permissions. |
-| `--offset` `VALUE` |  | Skip this many user-permissions before returning any. |
-| `--or` `VALUE` |  | Only user-permissions matching any of these subfilters, as a JSON or YAML list. |
-| `--and` `VALUE` |  | Only user-permissions matching all of these subfilters, as a JSON or YAML list. |
+| `--where` `VALUE` |  | Only user-permissions meeting this condition, `field operator value` such as `data.depth > 10` or a YAML tree such as `{or: [{level: {ge: warning}}]}`. Repeatable. |
 
 #### `ceres user-permissions load`
 
@@ -2509,15 +1537,10 @@ Retrieve group-permissions.
 | `-f`, `--format` `FORMAT` |  | Render as JSON lines, CSV, or a table. JSON lines unless --output names a file the shape can be read from. |
 | `--field` `[ALIAS:]FIELD` |  | Output only this field, optionally renamed. Repeatable. |
 | `--header` |  | Write a CSV header row, which is the default. `--no-header` omits it. |
-| `--group-id` `VALUE` |  | Only group-permissions with this group-id. Repeat to match any of several. |
-| `--target-type` `VALUE` |  | Only group-permissions with this target-type. Repeat to match any of several. |
-| `--target` `VALUE` |  | Only group-permissions with this target. Repeat to match any of several. |
-| `--level` `VALUE` |  | Only group-permissions with this level. Repeat to match any of several. |
+| `--where` `VALUE` |  | Only group-permissions meeting this condition, `field operator value` such as `data.depth > 10` or a YAML tree such as `{or: [{level: {ge: warning}}]}`. Repeatable. |
 | `--order` `VALUE` |  | Sort by this field, `field:desc` to reverse. Repeatable. |
 | `--limit` `VALUE` |  | Return at most this many group-permissions. |
 | `--offset` `VALUE` |  | Skip this many group-permissions before returning any. |
-| `--or` `VALUE` |  | Only group-permissions matching any of these subfilters, as a JSON or YAML list. |
-| `--and` `VALUE` |  | Only group-permissions matching all of these subfilters, as a JSON or YAML list. |
 
 #### `ceres group-permissions count`
 
@@ -2526,15 +1549,7 @@ Count group-permissions.
 | Option | Required | Description |
 | --- | --- | --- |
 | `-o`, `--output` `PATH` |  | Write to this file rather than standard output. |
-| `--group-id` `VALUE` |  | Only group-permissions with this group-id. Repeat to match any of several. |
-| `--target-type` `VALUE` |  | Only group-permissions with this target-type. Repeat to match any of several. |
-| `--target` `VALUE` |  | Only group-permissions with this target. Repeat to match any of several. |
-| `--level` `VALUE` |  | Only group-permissions with this level. Repeat to match any of several. |
-| `--order` `VALUE` |  | Sort by this field, `field:desc` to reverse. Repeatable. |
-| `--limit` `VALUE` |  | Return at most this many group-permissions. |
-| `--offset` `VALUE` |  | Skip this many group-permissions before returning any. |
-| `--or` `VALUE` |  | Only group-permissions matching any of these subfilters, as a JSON or YAML list. |
-| `--and` `VALUE` |  | Only group-permissions matching all of these subfilters, as a JSON or YAML list. |
+| `--where` `VALUE` |  | Only group-permissions meeting this condition, `field operator value` such as `data.depth > 10` or a YAML tree such as `{or: [{level: {ge: warning}}]}`. Repeatable. |
 
 #### `ceres group-permissions any`
 
@@ -2543,15 +1558,7 @@ Check whether any group-permissions match, reporting through the exit status.
 | Option | Required | Description |
 | --- | --- | --- |
 | `-o`, `--output` `PATH` |  | Write to this file rather than standard output. |
-| `--group-id` `VALUE` |  | Only group-permissions with this group-id. Repeat to match any of several. |
-| `--target-type` `VALUE` |  | Only group-permissions with this target-type. Repeat to match any of several. |
-| `--target` `VALUE` |  | Only group-permissions with this target. Repeat to match any of several. |
-| `--level` `VALUE` |  | Only group-permissions with this level. Repeat to match any of several. |
-| `--order` `VALUE` |  | Sort by this field, `field:desc` to reverse. Repeatable. |
-| `--limit` `VALUE` |  | Return at most this many group-permissions. |
-| `--offset` `VALUE` |  | Skip this many group-permissions before returning any. |
-| `--or` `VALUE` |  | Only group-permissions matching any of these subfilters, as a JSON or YAML list. |
-| `--and` `VALUE` |  | Only group-permissions matching all of these subfilters, as a JSON or YAML list. |
+| `--where` `VALUE` |  | Only group-permissions meeting this condition, `field operator value` such as `data.depth > 10` or a YAML tree such as `{or: [{level: {ge: warning}}]}`. Repeatable. |
 
 #### `ceres group-permissions create`
 
@@ -2582,15 +1589,7 @@ Update group-permissions, reporting how many changed.
 | `-f`, `--format` `FORMAT` |  | Render as JSON lines, CSV, or a table. JSON lines unless --output names a file the shape can be read from. |
 | `--field` `[ALIAS:]FIELD` |  | Output only this field, optionally renamed. Repeatable. |
 | `--header` |  | Write a CSV header row, which is the default. `--no-header` omits it. |
-| `--group-id` `VALUE` |  | Only group-permissions with this group-id. Repeat to match any of several. |
-| `--target-type` `VALUE` |  | Only group-permissions with this target-type. Repeat to match any of several. |
-| `--target` `VALUE` |  | Only group-permissions with this target. Repeat to match any of several. |
-| `--level` `VALUE` |  | Only group-permissions with this level. Repeat to match any of several. |
-| `--order` `VALUE` |  | Sort by this field, `field:desc` to reverse. Repeatable. |
-| `--limit` `VALUE` |  | Return at most this many group-permissions. |
-| `--offset` `VALUE` |  | Skip this many group-permissions before returning any. |
-| `--or` `VALUE` |  | Only group-permissions matching any of these subfilters, as a JSON or YAML list. |
-| `--and` `VALUE` |  | Only group-permissions matching all of these subfilters, as a JSON or YAML list. |
+| `--where` `VALUE` |  | Only group-permissions meeting this condition, `field operator value` such as `data.depth > 10` or a YAML tree such as `{or: [{level: {ge: warning}}]}`. Repeatable. |
 
 #### `ceres group-permissions delete`
 
@@ -2605,15 +1604,7 @@ Delete group-permissions, reporting how many were removed.
 | `-f`, `--format` `FORMAT` |  | Render as JSON lines, CSV, or a table. JSON lines unless --output names a file the shape can be read from. |
 | `--field` `[ALIAS:]FIELD` |  | Output only this field, optionally renamed. Repeatable. |
 | `--header` |  | Write a CSV header row, which is the default. `--no-header` omits it. |
-| `--group-id` `VALUE` |  | Only group-permissions with this group-id. Repeat to match any of several. |
-| `--target-type` `VALUE` |  | Only group-permissions with this target-type. Repeat to match any of several. |
-| `--target` `VALUE` |  | Only group-permissions with this target. Repeat to match any of several. |
-| `--level` `VALUE` |  | Only group-permissions with this level. Repeat to match any of several. |
-| `--order` `VALUE` |  | Sort by this field, `field:desc` to reverse. Repeatable. |
-| `--limit` `VALUE` |  | Return at most this many group-permissions. |
-| `--offset` `VALUE` |  | Skip this many group-permissions before returning any. |
-| `--or` `VALUE` |  | Only group-permissions matching any of these subfilters, as a JSON or YAML list. |
-| `--and` `VALUE` |  | Only group-permissions matching all of these subfilters, as a JSON or YAML list. |
+| `--where` `VALUE` |  | Only group-permissions meeting this condition, `field operator value` such as `data.depth > 10` or a YAML tree such as `{or: [{level: {ge: warning}}]}`. Repeatable. |
 
 #### `ceres group-permissions load`
 

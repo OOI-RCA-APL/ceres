@@ -319,7 +319,7 @@ Sieve configuration that instantiates a `Sieve` subclass directly.
 | `stored` | boolean | `True` |  |
 | `retries` | integer |  |  |
 | `retry-delay` | string | `'PT5S'` |  |
-| `filter` | [`MessageFilter`](#messagefilter) |  |  |
+| `where` | object or list of object |  |  |
 
 ### `MethodSieveConfig`
 
@@ -334,7 +334,7 @@ Sieve configuration that wraps a method on the owning component as a `FunctionSi
 | `stored` | boolean | `True` |  |
 | `retries` | integer |  |  |
 | `retry-delay` | string | `'PT5S'` |  |
-| `filter` | [`MessageFilter`](#messagefilter) |  |  |
+| `where` | object or list of object |  |  |
 | `method` | string | required | Name of the method on the component to wrap. |
 | `connections` | list of string |  | Connections whose buffer settings should influence this sieve's buffering. |
 
@@ -361,7 +361,7 @@ Pruner configuration that periodically deletes matching `Message` records.
 | `name` | string | required |  |
 | `prunes` | string | `'message'` |  |
 | `schedule` | [`CronSchedule`](#cronschedule) or [`IntervalSchedule`](#intervalschedule) or [`OrSchedule`](#orschedule) | required |  |
-| `filter` | [`MessageFilter`](#messagefilter) | required |  |
+| `where` | object or list of object | required |  |
 | `grace` | string |  |  |
 
 ### `ParticlePrunerConfig`
@@ -373,7 +373,7 @@ Pruner configuration that periodically deletes matching `Particle` records.
 | `name` | string | required |  |
 | `prunes` | string | `'particle'` |  |
 | `schedule` | [`CronSchedule`](#cronschedule) or [`IntervalSchedule`](#intervalschedule) or [`OrSchedule`](#orschedule) | required |  |
-| `filter` | [`ParticleFilter`](#particlefilter) | required |  |
+| `where` | object or list of object | required |  |
 | `grace` | string |  |  |
 
 ### `AlertPrunerConfig`
@@ -385,7 +385,7 @@ Pruner configuration that periodically deletes matching `Alert` records.
 | `name` | string | required |  |
 | `prunes` | string | `'alert'` |  |
 | `schedule` | [`CronSchedule`](#cronschedule) or [`IntervalSchedule`](#intervalschedule) or [`OrSchedule`](#orschedule) | required |  |
-| `filter` | [`AlertFilter`](#alertfilter) | required |  |
+| `where` | object or list of object | required |  |
 | `grace` | string |  |  |
 
 ### `LogEntryPrunerConfig`
@@ -397,7 +397,7 @@ Pruner configuration that periodically deletes matching `LogEntry` records.
 | `name` | string | required |  |
 | `prunes` | string | `'log-entry'` |  |
 | `schedule` | [`CronSchedule`](#cronschedule) or [`IntervalSchedule`](#intervalschedule) or [`OrSchedule`](#orschedule) | required |  |
-| `filter` | [`LogEntryFilter`](#logentryfilter) | required |  |
+| `where` | object or list of object | required |  |
 | `grace` | string |  |  |
 
 ### `MessageExporterConfig`
@@ -409,7 +409,7 @@ Exporter configuration that writes stored `Message` records to files.
 | `interval` | string | `'PT5S'` |  |
 | `name` | string | required |  |
 | `exports` | string | `'message'` |  |
-| `filter` | [`MessageFilter`](#messagefilter) |  | Records to export, every record of the kind at the component when omitted. |
+| `where` | object or list of object |  |  |
 | `format` | `csv` or `jsonl` or `netcdf` or `raw` or [`ExporterFormatConfig`](#exporterformatconfig) | required |  |
 | `fields` | string or list of string or object |  |  |
 | `mount` | string | `'output'` |  |
@@ -429,7 +429,7 @@ Exporter configuration that writes stored `Particle` records to files.
 | `interval` | string | `'PT5S'` |  |
 | `name` | string | required |  |
 | `exports` | string | `'particle'` |  |
-| `filter` | [`ParticleFilter`](#particlefilter) |  | Records to export, every record of the kind at the component when omitted. |
+| `where` | object or list of object |  |  |
 | `format` | `csv` or `jsonl` or `netcdf` or `raw` or [`ExporterFormatConfig`](#exporterformatconfig) | required |  |
 | `fields` | string or list of string or object |  |  |
 | `mount` | string | `'output'` |  |
@@ -450,7 +450,7 @@ Exporter configuration that writes stored `Alert` records to files.
 | `interval` | string | `'PT5S'` |  |
 | `name` | string | required |  |
 | `exports` | string | `'alert'` |  |
-| `filter` | [`AlertFilter`](#alertfilter) |  | Records to export, every record of the kind at the component when omitted. |
+| `where` | object or list of object |  |  |
 | `format` | `csv` or `jsonl` or `netcdf` or `raw` or [`ExporterFormatConfig`](#exporterformatconfig) | required |  |
 | `fields` | string or list of string or object |  |  |
 | `mount` | string | `'output'` |  |
@@ -470,7 +470,7 @@ Exporter configuration that writes stored `LogEntry` records to files.
 | `interval` | string | `'PT5S'` |  |
 | `name` | string | required |  |
 | `exports` | string | `'log-entry'` |  |
-| `filter` | [`LogEntryFilter`](#logentryfilter) |  | Records to export, every record of the kind at the component when omitted. |
+| `where` | object or list of object |  |  |
 | `format` | `csv` or `jsonl` or `netcdf` or `raw` or [`ExporterFormatConfig`](#exporterformatconfig) | required |  |
 | `fields` | string or list of string or object |  |  |
 | `mount` | string | `'output'` |  |
@@ -500,43 +500,6 @@ Configuration tree for a single component and any nested child components. A `Co
 | `logging` | object |  | Per-component logging overrides, falls back to the engine config when omitted. |
 | `scheduling` | object |  | Scheduling options of this component and its children, the container's when omitted. |
 | `access` | `deny` or `view` or `operate` or `manage` |  | Default access level for this component, inherited by children when not overridden. |
-
-### `MessageFilter`
-
-Filter for selecting `Message` records.
-
-| Key | Type | Default | Description |
-| --- | --- | --- | --- |
-| `order` | `id` or `id:asc` or `id:desc` or `address` or `address:asc` or `address:desc` or `timestamp` or `timestamp:asc` or `timestamp:desc` or `connection` or `connection:asc` or `connection:desc` or `direction` or `direction:asc` or `direction:desc` or `data` or `data:asc` or `data:desc` or list of `id` or `id:asc` or `id:desc` or `address` or `address:asc` or `address:desc` or `timestamp` or `timestamp:asc` or `timestamp:desc` or `connection` or `connection:asc` or `connection:desc` or `direction` or `direction:asc` or `direction:desc` or `data` or `data:asc` or `data:desc` |  | Specify ordering of results by field. Suffix a field name with ':desc' for descending order, or with ':asc' for ascending order, which is also the default. If `and__` subfilters are defined, and `order` is unspecified in this root `order` argument, the last `order` defined in `and__` will be used instead. |
-| `limit` | integer |  | Limit the number of returned results. If any `and__` subfilters are defined, and any of them specify a `limit` which is lower than this root `limit` argument, the lowest defined `limit` value in `and__` will be used instead. |
-| `offset` | integer |  | Skip over a given number of results. If any `and__` subfilters are defined, and any of them specify an `offset` which is higher than this root `offset` argument, the highest defined `offset` value in `and__` will be used instead. |
-| `or` | [`MessageFilter`](#messagefilter) or list of [`MessageFilter`](#messagefilter) |  | One or more subfilters, where in the case any match the queried value, the overall filter should match. This is a logical OR operation, and can be added to using the `|` operator. If both `or__` and `and__` are defined within the same filter object, `and__` is evaluated first, meaning whether or not all conditions in `and__` are matched, if any condition in `or__` is matched, the overall filter will match. |
-| `and` | [`MessageFilter`](#messagefilter) or list of [`MessageFilter`](#messagefilter) |  | One or more subfilters, where in the case all of them they match the queried value, the overall filter should match. This is a logical AND operation, and can be added to using the `&` operator. If both `or__` and `and__` are defined within the same filter object, `and__` is evaluated first, meaning whether or not all conditions in `and__` are matched, if any condition in `or__` is matched, the overall filter will match. |
-| `id` | string or list of string |  | Filter by `id` being equal to one or more given UUIDs. |
-| `address` | any |  | Filter by `address` matching one or more address selectors. |
-| `root` | any |  | The address which relative address selectors in `address` are relative to, `None` means all components. |
-| `timestamp` | string or list of string |  | Filter by `timestamp` being exactly equal to one or more given datetimes. |
-| `after` | string |  | Filter by `timestamp` being greater than or equal to a given datetime. |
-| `before` | string |  | Filter by `timestamp` being less than a given datetime. |
-| `timespan` | string |  | Filter by maximum age relative to `after`, or minimum age relative to `before` if `after` is `None`. If both `after` and `before` are `None`, filter by maximum age relative to the current time. |
-| `min-age` | string |  | Filter by the age of `timestamp`, relative to the current time, being greater than or equal to a given threshold. |
-| `max-age` | string |  | Filter by the age of `timestamp`, relative to the current time, being less than a given threshold. |
-| `after-hour` | integer |  | Filter by the hour value of `timestamp` being greater than or equal to a given value. |
-| `before-hour` | integer |  | Filter by the hour value of `timestamp` being less than a given value. |
-| `after-minute` | integer |  | Filter by the minute value of `timestamp` being greater than or equal to a given value. |
-| `before-minute` | integer |  | Filter by the minute of `timestamp` being less than a given value. |
-| `subsample-every` | string |  | Subsample results, selecting at most one record per this interval of time. For example, setting `timespan` to 1 hour and `subsample_every` to 1 minute will select one record per minute for the last hour, with the total number of time buckets, meaning possible samples, being equal 60. |
-| `subsample` | integer |  | Subsample results, selecting at most one record per `subsample` divisions of the total time range specified by this filter. To use `subsample`, a clear start and end to the filtered time range must be specified using some combination of time range filter fields, including: `after`, `before`, `timespan`, `min_age`, and/or `max_age`. For example, setting `timespan` to 1 hour and `subsample` to 60 will select one record per minute for the last hour, with the total number of time buckets, meaning possible samples, being equal to 60. |
-| `subsample-select` | `first` or `last` |  | Specify which record to choose per subsampled time bucket specified by `subsample_every` and `subsample`. If unspecified or `None`, this will default to `SubsampleSelect.FIRST`. |
-| `connection` | string or list of string |  | Filter by `connection` being equal to one or more given connections. |
-| `connection-contains` | string or list of string |  | Filter by `connection` containing one or more given substrings. |
-| `connection-prefix` | string or list of string |  | Filter by `connection` starting with one or more given prefixes. |
-| `connection-suffix` | string or list of string |  | Filter by `connection` ending with one or more given suffixes. |
-| `direction` | `send` or `receive` or list of `send` or `receive` |  | Filter by `direction` being equal to one or more given values. |
-| `data` | string or list of string |  | Filter by `data` being equal to one or more given byte sequences. |
-| `contains` | string or list of string |  | Filter by `data` containing one or more given byte substrings. |
-| `prefix` | string or list of string |  | Filter by `data` starting with one or more given byte prefixes. |
-| `suffix` | string or list of string |  | Filter by `data` ending with one or more given byte suffixes. |
 
 ### `CronSchedule`
 
@@ -569,119 +532,6 @@ Composite schedule that fires whenever any of its child schedules fires.
 | --- | --- | --- | --- |
 | `type` | string | `'or'` | Schedule type discriminator, always `ScheduleType.OR`. |
 | `schedules` | list of [`CronSchedule`](#cronschedule) or [`IntervalSchedule`](#intervalschedule) or [`OrSchedule`](#orschedule) | required | Child schedules whose fire times are unioned together. |
-
-### `ParticleFilter`
-
-Filter for selecting particles by class, type discriminator, or JSON data content.
-
-| Key | Type | Default | Description |
-| --- | --- | --- | --- |
-| `order` | `id` or `id:asc` or `id:desc` or `address` or `address:asc` or `address:desc` or `timestamp` or `timestamp:asc` or `timestamp:desc` or `connection` or `connection:asc` or `connection:desc` or `type` or `type:asc` or `type:desc` or list of `id` or `id:asc` or `id:desc` or `address` or `address:asc` or `address:desc` or `timestamp` or `timestamp:asc` or `timestamp:desc` or `connection` or `connection:asc` or `connection:desc` or `type` or `type:asc` or `type:desc` |  | Specify ordering of results by field. Suffix a field name with ':desc' for descending order, or with ':asc' for ascending order, which is also the default. If `and__` subfilters are defined, and `order` is unspecified in this root `order` argument, the last `order` defined in `and__` will be used instead. |
-| `limit` | integer |  | Limit the number of returned results. If any `and__` subfilters are defined, and any of them specify a `limit` which is lower than this root `limit` argument, the lowest defined `limit` value in `and__` will be used instead. |
-| `offset` | integer |  | Skip over a given number of results. If any `and__` subfilters are defined, and any of them specify an `offset` which is higher than this root `offset` argument, the highest defined `offset` value in `and__` will be used instead. |
-| `or` | [`ParticleFilter`](#particlefilter) or list of [`ParticleFilter`](#particlefilter) |  | One or more subfilters, where in the case any match the queried value, the overall filter should match. This is a logical OR operation, and can be added to using the `|` operator. If both `or__` and `and__` are defined within the same filter object, `and__` is evaluated first, meaning whether or not all conditions in `and__` are matched, if any condition in `or__` is matched, the overall filter will match. |
-| `and` | [`ParticleFilter`](#particlefilter) or list of [`ParticleFilter`](#particlefilter) |  | One or more subfilters, where in the case all of them they match the queried value, the overall filter should match. This is a logical AND operation, and can be added to using the `&` operator. If both `or__` and `and__` are defined within the same filter object, `and__` is evaluated first, meaning whether or not all conditions in `and__` are matched, if any condition in `or__` is matched, the overall filter will match. |
-| `id` | string or list of string |  | Filter by `id` being equal to one or more given UUIDs. |
-| `address` | any |  | Filter by `address` matching one or more address selectors. |
-| `root` | any |  | The address which relative address selectors in `address` are relative to, `None` means all components. |
-| `timestamp` | string or list of string |  | Filter by `timestamp` being exactly equal to one or more given datetimes. |
-| `after` | string |  | Filter by `timestamp` being greater than or equal to a given datetime. |
-| `before` | string |  | Filter by `timestamp` being less than a given datetime. |
-| `timespan` | string |  | Filter by maximum age relative to `after`, or minimum age relative to `before` if `after` is `None`. If both `after` and `before` are `None`, filter by maximum age relative to the current time. |
-| `min-age` | string |  | Filter by the age of `timestamp`, relative to the current time, being greater than or equal to a given threshold. |
-| `max-age` | string |  | Filter by the age of `timestamp`, relative to the current time, being less than a given threshold. |
-| `after-hour` | integer |  | Filter by the hour value of `timestamp` being greater than or equal to a given value. |
-| `before-hour` | integer |  | Filter by the hour value of `timestamp` being less than a given value. |
-| `after-minute` | integer |  | Filter by the minute value of `timestamp` being greater than or equal to a given value. |
-| `before-minute` | integer |  | Filter by the minute of `timestamp` being less than a given value. |
-| `subsample-every` | string |  | Subsample results, selecting at most one record per this interval of time. For example, setting `timespan` to 1 hour and `subsample_every` to 1 minute will select one record per minute for the last hour, with the total number of time buckets, meaning possible samples, being equal 60. |
-| `subsample` | integer |  | Subsample results, selecting at most one record per `subsample` divisions of the total time range specified by this filter. To use `subsample`, a clear start and end to the filtered time range must be specified using some combination of time range filter fields, including: `after`, `before`, `timespan`, `min_age`, and/or `max_age`. For example, setting `timespan` to 1 hour and `subsample` to 60 will select one record per minute for the last hour, with the total number of time buckets, meaning possible samples, being equal to 60. |
-| `subsample-select` | `first` or `last` |  | Specify which record to choose per subsampled time bucket specified by `subsample_every` and `subsample`. If unspecified or `None`, this will default to `SubsampleSelect.FIRST`. |
-| `class` | string |  | Filter by particles being instances of a specific data class. |
-| `connection` | string or list of string |  | Filter by `connection` being equal to one or more given connections. |
-| `connection-contains` | string or list of string |  | Filter by `connection` containing one or more given substrings. |
-| `connection-prefix` | string or list of string |  | Filter by `connection` starting with one or more given prefixes. |
-| `connection-suffix` | string or list of string |  | Filter by `connection` ending with one or more given suffixes. |
-| `type` | string or list of string |  | Filter by `type` being equal to one or more given types. |
-| `type-contains` | string or list of string |  | Filter by `type` containing one or more given substrings. |
-| `type-prefix` | string or list of string |  | Filter by `type` starting with one or more given prefixes. |
-| `type-suffix` | string or list of string |  | Filter by `type` ending with one or more given suffixes. |
-| `data-contains` | string or list of string |  | Filter by whether or not the JSON text of `data` contains one or more given substrings. |
-| `data-prefix` | string or list of string |  | Filter by whether or not the JSON text of `data` starts with one or more given prefixes. |
-| `data-suffix` | string or list of string |  | Filter by whether or not the JSON text of `data` ends with one or more given suffixes. |
-
-### `AlertFilter`
-
-Filter for selecting `Alert` records.
-
-| Key | Type | Default | Description |
-| --- | --- | --- | --- |
-| `order` | `id` or `id:asc` or `id:desc` or `address` or `address:asc` or `address:desc` or `timestamp` or `timestamp:asc` or `timestamp:desc` or `level` or `level:asc` or `level:desc` or `type` or `type:asc` or `type:desc` or list of `id` or `id:asc` or `id:desc` or `address` or `address:asc` or `address:desc` or `timestamp` or `timestamp:asc` or `timestamp:desc` or `level` or `level:asc` or `level:desc` or `type` or `type:asc` or `type:desc` |  | Specify ordering of results by field. Suffix a field name with ':desc' for descending order, or with ':asc' for ascending order, which is also the default. If `and__` subfilters are defined, and `order` is unspecified in this root `order` argument, the last `order` defined in `and__` will be used instead. |
-| `limit` | integer |  | Limit the number of returned results. If any `and__` subfilters are defined, and any of them specify a `limit` which is lower than this root `limit` argument, the lowest defined `limit` value in `and__` will be used instead. |
-| `offset` | integer |  | Skip over a given number of results. If any `and__` subfilters are defined, and any of them specify an `offset` which is higher than this root `offset` argument, the highest defined `offset` value in `and__` will be used instead. |
-| `or` | [`AlertFilter`](#alertfilter) or list of [`AlertFilter`](#alertfilter) |  | One or more subfilters, where in the case any match the queried value, the overall filter should match. This is a logical OR operation, and can be added to using the `|` operator. If both `or__` and `and__` are defined within the same filter object, `and__` is evaluated first, meaning whether or not all conditions in `and__` are matched, if any condition in `or__` is matched, the overall filter will match. |
-| `and` | [`AlertFilter`](#alertfilter) or list of [`AlertFilter`](#alertfilter) |  | One or more subfilters, where in the case all of them they match the queried value, the overall filter should match. This is a logical AND operation, and can be added to using the `&` operator. If both `or__` and `and__` are defined within the same filter object, `and__` is evaluated first, meaning whether or not all conditions in `and__` are matched, if any condition in `or__` is matched, the overall filter will match. |
-| `id` | string or list of string |  | Filter by `id` being equal to one or more given UUIDs. |
-| `address` | any |  | Filter by `address` matching one or more address selectors. |
-| `root` | any |  | The address which relative address selectors in `address` are relative to, `None` means all components. |
-| `timestamp` | string or list of string |  | Filter by `timestamp` being exactly equal to one or more given datetimes. |
-| `after` | string |  | Filter by `timestamp` being greater than or equal to a given datetime. |
-| `before` | string |  | Filter by `timestamp` being less than a given datetime. |
-| `timespan` | string |  | Filter by maximum age relative to `after`, or minimum age relative to `before` if `after` is `None`. If both `after` and `before` are `None`, filter by maximum age relative to the current time. |
-| `min-age` | string |  | Filter by the age of `timestamp`, relative to the current time, being greater than or equal to a given threshold. |
-| `max-age` | string |  | Filter by the age of `timestamp`, relative to the current time, being less than a given threshold. |
-| `after-hour` | integer |  | Filter by the hour value of `timestamp` being greater than or equal to a given value. |
-| `before-hour` | integer |  | Filter by the hour value of `timestamp` being less than a given value. |
-| `after-minute` | integer |  | Filter by the minute value of `timestamp` being greater than or equal to a given value. |
-| `before-minute` | integer |  | Filter by the minute of `timestamp` being less than a given value. |
-| `subsample-every` | string |  | Subsample results, selecting at most one record per this interval of time. For example, setting `timespan` to 1 hour and `subsample_every` to 1 minute will select one record per minute for the last hour, with the total number of time buckets, meaning possible samples, being equal 60. |
-| `subsample` | integer |  | Subsample results, selecting at most one record per `subsample` divisions of the total time range specified by this filter. To use `subsample`, a clear start and end to the filtered time range must be specified using some combination of time range filter fields, including: `after`, `before`, `timespan`, `min_age`, and/or `max_age`. For example, setting `timespan` to 1 hour and `subsample` to 60 will select one record per minute for the last hour, with the total number of time buckets, meaning possible samples, being equal to 60. |
-| `subsample-select` | `first` or `last` |  | Specify which record to choose per subsampled time bucket specified by `subsample_every` and `subsample`. If unspecified or `None`, this will default to `SubsampleSelect.FIRST`. |
-| `level` | `debug` or `info` or `warning` or `error` or `critical` or list of `debug` or `info` or `warning` or `error` or `critical` |  | Filter by `level` being equal to one or more given levels. |
-| `min-level` | `debug` or `info` or `warning` or `error` or `critical` |  | Filter by `level` being greater than or equal to the given level value. |
-| `max-level` | `debug` or `info` or `warning` or `error` or `critical` |  | Filter by `level` being less than or equal to the given level value. |
-| `type` | string or list of string |  | Filter by `type` being equal to one or more given types. |
-| `type-contains` | string or list of string |  | Filter by `type` containing one or more given substrings. |
-| `type-prefix` | string or list of string |  | Filter by `type` starting with one or more given prefixes. |
-| `type-suffix` | string or list of string |  | Filter by `type` ending with one or more given suffixes. |
-| `data-contains` | string or list of string |  | Filter by whether or not the JSON text of `data` contains one or more given substrings. |
-| `data-prefix` | string or list of string |  | Filter by whether or not the JSON text of `data` starts with one or more given prefixes. |
-| `data-suffix` | string or list of string |  | Filter by whether or not the JSON text of `data` ends with one or more given suffixes. |
-
-### `LogEntryFilter`
-
-Filter for selecting `LogEntry` records.
-
-| Key | Type | Default | Description |
-| --- | --- | --- | --- |
-| `order` | `id` or `id:asc` or `id:desc` or `address` or `address:asc` or `address:desc` or `timestamp` or `timestamp:asc` or `timestamp:desc` or `level` or `level:asc` or `level:desc` or `content` or `content:asc` or `content:desc` or list of `id` or `id:asc` or `id:desc` or `address` or `address:asc` or `address:desc` or `timestamp` or `timestamp:asc` or `timestamp:desc` or `level` or `level:asc` or `level:desc` or `content` or `content:asc` or `content:desc` |  | Specify ordering of results by field. Suffix a field name with ':desc' for descending order, or with ':asc' for ascending order, which is also the default. If `and__` subfilters are defined, and `order` is unspecified in this root `order` argument, the last `order` defined in `and__` will be used instead. |
-| `limit` | integer |  | Limit the number of returned results. If any `and__` subfilters are defined, and any of them specify a `limit` which is lower than this root `limit` argument, the lowest defined `limit` value in `and__` will be used instead. |
-| `offset` | integer |  | Skip over a given number of results. If any `and__` subfilters are defined, and any of them specify an `offset` which is higher than this root `offset` argument, the highest defined `offset` value in `and__` will be used instead. |
-| `or` | [`LogEntryFilter`](#logentryfilter) or list of [`LogEntryFilter`](#logentryfilter) |  | One or more subfilters, where in the case any match the queried value, the overall filter should match. This is a logical OR operation, and can be added to using the `|` operator. If both `or__` and `and__` are defined within the same filter object, `and__` is evaluated first, meaning whether or not all conditions in `and__` are matched, if any condition in `or__` is matched, the overall filter will match. |
-| `and` | [`LogEntryFilter`](#logentryfilter) or list of [`LogEntryFilter`](#logentryfilter) |  | One or more subfilters, where in the case all of them they match the queried value, the overall filter should match. This is a logical AND operation, and can be added to using the `&` operator. If both `or__` and `and__` are defined within the same filter object, `and__` is evaluated first, meaning whether or not all conditions in `and__` are matched, if any condition in `or__` is matched, the overall filter will match. |
-| `id` | string or list of string |  | Filter by `id` being equal to one or more given UUIDs. |
-| `address` | any |  | Filter by `address` matching one or more address selectors. |
-| `root` | any |  | The address which relative address selectors in `address` are relative to, `None` means all components. |
-| `timestamp` | string or list of string |  | Filter by `timestamp` being exactly equal to one or more given datetimes. |
-| `after` | string |  | Filter by `timestamp` being greater than or equal to a given datetime. |
-| `before` | string |  | Filter by `timestamp` being less than a given datetime. |
-| `timespan` | string |  | Filter by maximum age relative to `after`, or minimum age relative to `before` if `after` is `None`. If both `after` and `before` are `None`, filter by maximum age relative to the current time. |
-| `min-age` | string |  | Filter by the age of `timestamp`, relative to the current time, being greater than or equal to a given threshold. |
-| `max-age` | string |  | Filter by the age of `timestamp`, relative to the current time, being less than a given threshold. |
-| `after-hour` | integer |  | Filter by the hour value of `timestamp` being greater than or equal to a given value. |
-| `before-hour` | integer |  | Filter by the hour value of `timestamp` being less than a given value. |
-| `after-minute` | integer |  | Filter by the minute value of `timestamp` being greater than or equal to a given value. |
-| `before-minute` | integer |  | Filter by the minute of `timestamp` being less than a given value. |
-| `subsample-every` | string |  | Subsample results, selecting at most one record per this interval of time. For example, setting `timespan` to 1 hour and `subsample_every` to 1 minute will select one record per minute for the last hour, with the total number of time buckets, meaning possible samples, being equal 60. |
-| `subsample` | integer |  | Subsample results, selecting at most one record per `subsample` divisions of the total time range specified by this filter. To use `subsample`, a clear start and end to the filtered time range must be specified using some combination of time range filter fields, including: `after`, `before`, `timespan`, `min_age`, and/or `max_age`. For example, setting `timespan` to 1 hour and `subsample` to 60 will select one record per minute for the last hour, with the total number of time buckets, meaning possible samples, being equal to 60. |
-| `subsample-select` | `first` or `last` |  | Specify which record to choose per subsampled time bucket specified by `subsample_every` and `subsample`. If unspecified or `None`, this will default to `SubsampleSelect.FIRST`. |
-| `level` | `debug` or `info` or `warning` or `error` or `critical` or list of `debug` or `info` or `warning` or `error` or `critical` |  | Filter by `level` being equal to one or more given levels. |
-| `min-level` | `debug` or `info` or `warning` or `error` or `critical` |  | Filter by `level` being greater than or equal to the given level value. |
-| `max-level` | `debug` or `info` or `warning` or `error` or `critical` |  | Filter by `level` being less than or equal to the given level value. |
-| `content` | string or list of string |  | Filter by `content` being equal to one or more given strings. |
-| `contains` | string or list of string |  | Filter by `content` containing one or more given substrings. |
-| `prefix` | string or list of string |  | Filter by `content` starting with one or more given prefixes. |
-| `suffix` | string or list of string |  | Filter by `content` ending with one or more given suffixes. |
 
 ### `ExporterFormatConfig`
 

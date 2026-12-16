@@ -419,14 +419,19 @@ components:
       - name: clean-messages
         prunes: message
         schedule: "0 0 * * *"
-        filter:
-          max-age: 30d
+        where:
+          age: {gt: 30d}
       - name: clean-logs
         prunes: log-entry
         schedule: "0 0 * * *"
-        filter:
-          max-age: 7d
+        where:
+          age: {gt: 7d}
+          level: {le: info}
 ```
+
+`where` holds the conditions a record must meet to be deleted. A
+pruner deletes records at its component unless the condition names an `address`, such as
+`address: "@:all"` for every record of the engine.
 
 ### Write Backlog
 

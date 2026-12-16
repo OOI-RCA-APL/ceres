@@ -84,6 +84,7 @@ from ceres.__internal__.utilities.validation import (
 )
 from ceres.address import Address, AddressSelector, DynamicAddress
 from ceres.concurrency import awaitify, concurrently, sleep
+from ceres.condition import Condition, ConditionInput
 from ceres.config import ComponentAccessLevel as ComponentAccessLevel
 from ceres.config import ComponentAccessLevelInput as ComponentAccessLevelInput
 from ceres.config import (
@@ -135,7 +136,7 @@ from ceres.event import (
     StoppingEvent,
     WillDetachEvent,
 )
-from ceres.message import Message, MessageData, MessageDirectionInput, MessageFilter
+from ceres.message import Message, MessageDirectionInput
 from ceres.mount import Mount, MountAccess, MountAccessInput, MountPath, StrPath
 from ceres.node import Node
 from ceres.paths import PathLayout, PathTemplate, resolve_zone
@@ -1446,8 +1447,8 @@ class SieveBinding(DataObject.Frozen):
     retry_delay: PositiveTimeDelta
     """Delay between retry attempts."""
 
-    filter: MessageFilter | None
-    """Optional filter restricting which messages reach the sieve."""
+    where: Condition | None
+    """Condition restricting which messages reach the sieve."""
 
     connections: tuple[ConnectionField, ...] | None
     """Specific connections the sieve subscribes to, or `None` to subscribe to all."""
@@ -1478,9 +1479,7 @@ def sieve[S, T: Particle](
     stored: bool = True,
     retries: NonNegativeInt | None = None,
     retry_delay: PositiveTimeDelta = timedelta(seconds=5),
-    contains: MaybeSequence[MessageData] | None = None,
-    prefix: MaybeSequence[MessageData] | None = None,
-    suffix: MaybeSequence[MessageData] | None = None,
+    where: ConditionInput[Message] | None = None,
     buffer_size: int | str | None = None,
     buffer_drop: int | str | None = None,
 ) -> Callable[[SieveMethod[S, T]], SieveMethod[S, T]]: ...
@@ -1493,9 +1492,7 @@ def sieve[S, T: Particle](
     stored: bool = True,
     retries: NonNegativeInt | None = None,
     retry_delay: PositiveTimeDelta = timedelta(seconds=5),
-    contains: MaybeSequence[MessageData] | None = None,
-    prefix: MaybeSequence[MessageData] | None = None,
-    suffix: MaybeSequence[MessageData] | None = None,
+    where: ConditionInput[Message] | None = None,
     buffer_size: int | str | None = None,
     buffer_drop: int | str | None = None,
 ) -> SieveMethod[S, T] | Callable[[SieveMethod[S, T]], SieveMethod[S, T]]:
@@ -1512,9 +1509,8 @@ def sieve[S, T: Particle](
         stored: Whether produced particles should be persisted to the database.
         retries: Maximum retries for failed messages, or `None` for unlimited.
         retry_delay: Delay between retries.
-        contains: Filter accepting only messages whose data contains the given bytes.
-        prefix: Filter accepting only messages whose data starts with the given bytes.
-        suffix: Filter accepting only messages whose data ends with the given bytes.
+        where: Condition a message must meet to reach the sieve, such as
+            `Message.data.startswith(b"$GP")`.
         buffer_size: Optional cap on the in-memory buffer this sieve receives.
         buffer_drop: Optional threshold at which oldest data is dropped from the buffer.
 
@@ -1535,20 +1531,11 @@ def sieve[S, T: Particle](
 
     from ceres.message import Message
 
-    filtering = Message.FilterArgs()
+    conditions: list[Condition] = []
     if direction is not None:
-        filtering["direction"] = direction
-    if contains is not None:
-        filtering["contains"] = contains
-    if suffix is not None:
-        filtering["suffix"] = suffix
-    if prefix is not None:
-        filtering["prefix"] = prefix
-
-    if filtering:
-        filter = Message.Filter.model_validate(filtering)
-    else:
-        filter = None
+        conditions.append(Condition({"direction": direction}))
+    if where is not None:
+        conditions.append(Condition.of(where, Message))
 
     def sieve(method: SieveMethod[S, T]) -> SieveMethod[S, T]:
         _add_binding(
@@ -1559,7 +1546,7 @@ def sieve[S, T: Particle](
                 stored=stored,
                 retries=retries,
                 retry_delay=retry_delay,
-                filter=filter,
+                where=Condition.of(conditions) if conditions else None,
                 connections=connections,
                 buffer_size=cast("ByteSize | None", buffer_size),
                 buffer_drop=cast("ByteSize | None", buffer_drop),
@@ -1712,12 +1699,10 @@ class ComponentSystem(Node, ComponentSource):
                 field.name for field in seq(binding.connections or ()) if field.name is not None
             ]
 
-            filter = binding.filter
+            where = binding.where
             if connection_names:
-                if filter is not None:
-                    filter = filter.model_copy(update={"connection": connection_names})
-                else:
-                    filter = MessageFilter(connection=connection_names)
+                bound = Condition({"connection": connection_names})
+                where = bound if where is None else where & bound
 
             sieves[binding.name] = MethodSieveConfig(
                 name=binding.name,
@@ -1725,7 +1710,7 @@ class ComponentSystem(Node, ComponentSource):
                 stored=binding.stored,
                 retries=binding.retries,
                 retry_delay=binding.retry_delay,
-                filter=filter,
+                where=where,
                 connections=connection_names,
                 buffer_size=binding.buffer_size,
                 buffer_drop=binding.buffer_drop,
