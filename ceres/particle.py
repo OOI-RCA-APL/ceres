@@ -1,4 +1,5 @@
 import builtins
+import inspect
 from abc import abstractmethod
 from collections.abc import (
     Callable,
@@ -53,6 +54,7 @@ from ceres.__internal__.record import (
 from ceres.__internal__.utilities.classes import fields_cached_class_property
 from ceres.__internal__.utilities.typing import extract_annotation
 from ceres.__internal__.utilities.undefined import Undefined
+from ceres.condition import Condition, ConditionField
 from ceres.data import (
     DataObject,
     DateTime,
@@ -587,6 +589,17 @@ class Particle(
 
     @classmethod
     @override
+    def __condition_field__(cls, name: str, /) -> ConditionField:
+        # A concrete particle class's fields select its own particles, so a condition on
+        # `Reading.data.depth` holds only for readings.
+        particle_type = _get_cls_particle_type(cls)
+        if particle_type is None:
+            return ConditionField(name)
+
+        return ConditionField(name, implied=Condition({"type": particle_type}))
+
+    @classmethod
+    @override
     def __data_object_init_subclass__(cls, **kwargs: Any) -> None:
         super().__data_object_init_subclass__(**kwargs)
         # Skip validation while the base `Particle` class itself is being constructed,
@@ -674,7 +687,8 @@ def _get_cls_particle_type(cls: type) -> str | None:
     if isinstance(default, str):
         return default
 
-    attribute = getattr(cls, "type", None)
+    # Read statically because the field itself reads as a condition on the class.
+    attribute = inspect.getattr_static(cls, "type", None)
     return attribute if isinstance(attribute, str) else None
 
 

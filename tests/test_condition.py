@@ -1,10 +1,14 @@
+import copy
 import json
+import pickle
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from typing import Literal
 
 import pytest
 import yaml
 
+from ceres import Address, Alert, Level, LogEntry, Message, Particle, ParticleData
 from ceres.__internal__.core import canonical_condition
 from ceres.condition import Condition, ConditionField
 from ceres.data import to_json
@@ -113,3 +117,38 @@ def test_a_condition_refuses_a_truth_value(misuse) -> None:
 def test_case_folding_refuses_an_ordering() -> None:
     with pytest.raises(TypeError, match="without regard to case"):
         _ = NAME.lower() > "a"
+
+
+class SampleData(ParticleData):
+    depth: float
+
+
+class Sample(Particle[SampleData]):
+    type: Literal["sample"] = "sample"
+
+
+@pytest.mark.parametrize(
+    ("built", "expected"),
+    [
+        (Message.direction == MessageDirection.RECEIVE, {"direction": {"eq": "receive"}}),
+        (LogEntry.level >= Level.WARNING, {"level": {"ge": "warning"}}),
+        (Alert.age < timedelta(hours=1), {"age": {"lt": "PT1H"}}),
+        (Particle.timestamp.hour >= 6, {"timestamp.hour": {"ge": 6}}),
+        (
+            Sample.data.depth > 10,
+            {"and": [{"type": "sample"}, {"data.depth": {"gt": 10}}]},
+        ),
+    ],
+)
+def test_a_record_class_reads_its_fields_as_conditions(built: Condition, expected: dict) -> None:
+    assert built.to_json() == expected
+
+
+def test_a_record_reads_its_own_values() -> None:
+    sample = Sample(address=Address("@a"), data=SampleData(depth=3))
+
+    assert sample.address == Address("@a")
+    assert sample.data.depth == 3
+    assert sample.age >= timedelta(0)
+    assert pickle.loads(pickle.dumps(sample)) == sample
+    assert copy.deepcopy(sample) == sample

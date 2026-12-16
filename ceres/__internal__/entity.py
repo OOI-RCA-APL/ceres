@@ -7,8 +7,9 @@ from collections.abc import (
     Generator,
     Mapping,
 )
-from datetime import datetime
+from datetime import datetime, timedelta
 from functools import cache, lru_cache
+from types import MemberDescriptorType
 from typing import (
     TYPE_CHECKING,
     Any,
@@ -21,11 +22,13 @@ from typing import (
     cast,
     final,
     is_typeddict,
+    overload,
     override,
 )
 from uuid import UUID
 
 from pydantic import Field, NonNegativeInt, model_validator
+from pydantic.fields import FieldInfo
 
 from ceres.__internal__.database.errors import wrap_database_errors
 from ceres.__internal__.filter import BaseFilter, BaseFilterArgs
@@ -37,6 +40,7 @@ from ceres.__internal__.utilities.functions import call_partial
 from ceres.address import Address, AddressSelector
 from ceres.channel import OutputChannel
 from ceres.concurrency import sleep
+from ceres.condition import ConditionField
 from ceres.data import (
     DataObject,
     DateTime,
@@ -1126,6 +1130,45 @@ def _stored_columns(table: str) -> frozenset[str]:
     raise KeyError(f"No table named `{table}` is stored.")
 
 
+class EntityFieldDescriptor:
+    """A stored field, read on the class as a condition and on an instance as its value.
+
+    `Particle.address == "@sonde"` builds a condition while `particle.address` reads the
+    particle's address, as SQLAlchemy's instrumented attributes do. The value itself stays in
+    the slot this wraps.
+    """
+
+    __slots__ = ("_name", "_stored")
+
+    def __init__(self, name: str, stored: MemberDescriptorType, /) -> None:
+        self._name: Final = name
+        self._stored: Final = stored
+
+    @overload
+    def __get__(self, instance: None, owner: type[BaseEntity], /) -> ConditionField: ...
+
+    @overload
+    def __get__(self, instance: BaseEntity, owner: type[BaseEntity] | None = None, /) -> Any: ...
+
+    def __get__(self, instance: BaseEntity | None, owner: type[BaseEntity] | None = None, /) -> Any:
+        if instance is None:
+            assert owner is not None, "a class read names its class"
+            # Pydantic reads a class's attributes for field defaults while it builds the class,
+            # which has to find the plain slot rather than a condition.
+            if "__entity_conditions__" not in owner.__dict__:
+                return self._stored
+
+            return owner.__condition_field__(self._name)
+
+        return self._stored.__get__(instance, owner)
+
+    def __set__(self, instance: BaseEntity, value: Any, /) -> None:
+        self._stored.__set__(instance, value)
+
+    def __delete__(self, instance: BaseEntity, /) -> None:
+        self._stored.__delete__(instance)
+
+
 class BaseEntity(BaseEntityCreate, abstract=True, slots=True):
     """Abstract base for all entity types, associating a filter and a manager with a table."""
 
@@ -1138,6 +1181,45 @@ class BaseEntity(BaseEntityCreate, abstract=True, slots=True):
     Order = str
 
     __entity_naming__: ClassVar[EntityNaming]
+
+    @classmethod
+    @override
+    def __data_object_init_subclass__(cls, **kwargs: Any) -> None:
+        super().__data_object_init_subclass__(**kwargs)
+        # The slots sit on the create classes an entity derives from, so the entity shadows
+        # each one with a wrapper and the create classes keep reading as plain values. A generic
+        # alias such as `Particle[Data]` sets its field infos as class attributes in front of
+        # an inherited wrapper, so the subclass wraps the slot again.
+        for name in cls.__data_object_fields__:
+            first = next(
+                (base.__dict__[name] for base in cls.__mro__ if name in base.__dict__), None
+            )
+            if not isinstance(first, MemberDescriptorType | FieldInfo):
+                continue
+
+            stored = next(
+                (
+                    attribute._stored if isinstance(attribute, EntityFieldDescriptor) else attribute
+                    for base in cls.__mro__
+                    if isinstance(
+                        attribute := base.__dict__.get(name),
+                        MemberDescriptorType | EntityFieldDescriptor,
+                    )
+                ),
+                None,
+            )
+            if stored is not None:
+                setattr(cls, name, EntityFieldDescriptor(name, stored))
+
+        cls.__entity_conditions__ = True
+
+    __entity_conditions__: ClassVar[bool]
+    """Set on each complete entity class, whose fields then read as conditions on the class."""
+
+    @classmethod
+    def __condition_field__(cls, name: str, /) -> ConditionField:
+        """Return the condition field `name` reads as on this class."""
+        return ConditionField(name)
 
     @cached_class_property
     @classmethod
@@ -1429,10 +1511,34 @@ class BaseTimestampEntityUpdate(BaseEntityUpdate, total=False):
     timestamp: DateTime
 
 
+class EntityAge:
+    """The time since an entity's timestamp, a condition field when read on the class."""
+
+    __slots__ = ()
+
+    @overload
+    def __get__(self, instance: None, owner: type[BaseEntity], /) -> ConditionField: ...
+
+    @overload
+    def __get__(
+        self, instance: BaseTimestampEntity, owner: type[BaseEntity] | None = None, /
+    ) -> timedelta: ...
+
+    def __get__(
+        self, instance: BaseTimestampEntity | None, owner: type[BaseEntity] | None = None, /
+    ) -> Any:
+        if instance is None:
+            assert owner is not None, "a class read names its class"
+            return owner.__condition_field__("age")
+
+        return utc() - instance.timestamp
+
+
 class BaseTimestampEntity(BaseEntity, BaseTimestampEntityCreate, abstract=True, slots=True):
     """Abstract entity with a ``timestamp`` field."""
 
-    pass
+    age: ClassVar[EntityAge] = EntityAge()
+    """The time since `timestamp`, which conditions compare against durations."""
 
 
 class EntityOutputChannel[
