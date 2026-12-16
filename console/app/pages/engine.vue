@@ -29,11 +29,11 @@ const snapshot = $computed(() => figures.snapshot.value)
 const metrics = $computed(() => figures.metrics.value)
 const history = $computed(() => figures.history.value)
 
-const databaseCard = $ref<{ showChart: () => void } | null>(null)
+let databaseView = $ref<TableChartView>('table')
 const recordChart = $ref<{ show: (shown: string) => Promise<void> } | null>(null)
 
 async function chartKind(series: string) {
-  databaseCard?.showChart()
+  databaseView = 'chart'
   await recordChart?.show(series)
 }
 </script>
@@ -69,7 +69,7 @@ async function chartKind(series: string) {
       />
 
       <c-engine-card
-        ref="databaseCard"
+        v-model="databaseView"
         class="col-span-12 lg:col-span-7"
         title="Database"
         :widgets="engineDatabaseWidgets"

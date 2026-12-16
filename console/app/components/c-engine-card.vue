@@ -13,11 +13,11 @@ const { title, widgets = null } = defineProps<{
 
 const deliveries = useWidgetDeliveries()
 
-let view = $ref<TableChartView>('table')
+const view = defineModel<TableChartView>({ default: 'table' })
 
 defineExpose({
   showChart() {
-    view = 'chart'
+    view.value = 'chart'
   },
 })
 </script>
