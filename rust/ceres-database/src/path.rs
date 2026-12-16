@@ -5,19 +5,11 @@
 //! answer with one extraction, so each path compiles to one canonical expression per
 //! dialect and the in-memory matcher walks the same steps.
 
+use ceres_entities::PathStep;
 use sea_query::{Alias, Expr, ExprTrait, Func, SimpleExpr};
 use serde_json::Value;
 
 use crate::filter::SqlDialect;
-
-/// One step from a JSON value into a member of it.
-#[derive(Clone, Debug, PartialEq)]
-pub enum PathStep {
-    /// An object member by key.
-    Key(String),
-    /// An array element by position, from zero.
-    Index(usize),
-}
 
 /// A JSON column and the steps that reach a value inside it.
 #[derive(Clone, Debug, PartialEq)]
@@ -28,53 +20,22 @@ pub struct FieldPath {
 
 impl FieldPath {
     /// Parse the steps that follow a column name: `.depth`, `[0]` or `['odd key']`.
-    pub(crate) fn parse(column: &'static str, mut text: &str) -> Result<Self, String> {
-        let mut steps = Vec::new();
-        while !text.is_empty() {
-            if let Some(after) = text.strip_prefix('.') {
-                let (key, rest) = identifier(after)
-                    .ok_or_else(|| "a `.` must be followed by a field name".to_string())?;
-                steps.push(PathStep::Key(key.to_string()));
-                text = rest;
-            } else if let Some(after) = text.strip_prefix('[') {
-                let (step, rest) = bracketed(after)?;
-                steps.push(step);
-                text = rest;
-            } else {
-                return Err(format!("unexpected {text:?} in a field path"));
-            }
-        }
-
-        Ok(Self { column, steps })
+    pub(crate) fn parse(column: &'static str, text: &str) -> Result<Self, String> {
+        Ok(Self {
+            column,
+            steps: PathStep::parse_all(text)?,
+        })
     }
 
     /// The value the steps reach inside a column's value.
     pub fn walk<'a>(&self, column: &'a Value) -> Option<&'a Value> {
-        self.steps
-            .iter()
-            .try_fold(column, |value, step| match step {
-                PathStep::Key(key) => value.as_object()?.get(key),
-                PathStep::Index(index) => value.as_array()?.get(*index),
-            })
+        PathStep::walk(&self.steps, column)
     }
 
     /// The path as it is written, plain keys after a dot and the rest quoted.
     pub fn text(&self) -> String {
         let mut text = self.column.to_string();
-        for step in &self.steps {
-            match step {
-                PathStep::Key(key) if identifier(key).is_some_and(|(_, rest)| rest.is_empty()) => {
-                    text.push('.');
-                    text.push_str(key);
-                }
-                PathStep::Key(key) => {
-                    let escaped = key.replace('\\', "\\\\").replace('\'', "\\'");
-                    text.push_str(&format!("['{escaped}']"));
-                }
-                PathStep::Index(index) => text.push_str(&format!("[{index}]")),
-            }
-        }
-
+        PathStep::write_all(&self.steps, &mut text);
         text
     }
 
@@ -95,55 +56,6 @@ impl FieldPath {
             dialect,
         }
     }
-}
-
-/// A field name: letters, digits, underscores and hyphens.
-pub(crate) fn identifier(text: &str) -> Option<(&str, &str)> {
-    let end = text
-        .find(|character: char| {
-            !(character.is_ascii_alphanumeric() || character == '_' || character == '-')
-        })
-        .unwrap_or(text.len());
-    (end > 0).then(|| text.split_at(end))
-}
-
-/// A bracketed step after its `[`: a position or a single-quoted key.
-fn bracketed(text: &str) -> Result<(PathStep, &str), String> {
-    if let Some(quoted) = text.strip_prefix('\'') {
-        let mut key = String::new();
-        let mut characters = quoted.char_indices();
-        while let Some((index, character)) = characters.next() {
-            match character {
-                '\\' => match characters.next() {
-                    Some((_, escaped @ ('\'' | '\\'))) => key.push(escaped),
-                    _ => return Err("only `\\'` and `\\\\` escape inside a quoted key".into()),
-                },
-                '\'' => {
-                    let rest = quoted[index + 1..]
-                        .strip_prefix(']')
-                        .ok_or_else(|| "a quoted key must be followed by `]`".to_string())?;
-                    // The SQLite path form quotes keys with double quotes and has no escape
-                    // for one inside.
-                    if key.contains('"') {
-                        return Err("a key cannot hold a double quote".into());
-                    }
-
-                    return Ok((PathStep::Key(key), rest));
-                }
-                other => key.push(other),
-            }
-        }
-
-        return Err("a quoted key is missing its closing quote".into());
-    }
-
-    let end = text
-        .find(']')
-        .ok_or_else(|| "a `[` is missing its `]`".to_string())?;
-    let index = text[..end]
-        .parse()
-        .map_err(|_| format!("{:?} is not an array position", &text[..end]))?;
-    Ok((PathStep::Index(index), &text[end + 1..]))
 }
 
 /// A kind of JSON value as the backends report it.

@@ -728,7 +728,10 @@ fn field_positional() -> Arg {
     Arg::new("fields")
         .action(ArgAction::Append)
         .value_name("FIELDS")
-        .help("Output only these fields, each optionally renamed as `alias:field`.")
+        .help(
+            "Output only these fields, each optionally renamed as `alias:field`. A field may be \
+             a path into data, such as `depth:data.depth`.",
+        )
 }
 
 /// The confirmation and collection controls a filtered write takes.

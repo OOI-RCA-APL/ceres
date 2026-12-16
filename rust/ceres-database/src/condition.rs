@@ -14,7 +14,7 @@ use std::cell::RefCell;
 use std::cmp::Ordering;
 use std::collections::HashMap;
 
-use ceres_entities::{Address, FieldFamily, FilterField, OperationKind, latin1};
+use ceres_entities::{Address, FieldFamily, FilterField, OperationKind, latin1, split_field_name};
 use chrono::{Duration, NaiveDateTime, Timelike};
 use sea_query::{Alias, Expr, ExprTrait, Func, SimpleExpr, Value as Bound};
 use serde_json::value::RawValue;
@@ -28,7 +28,7 @@ use crate::filter::{
     match_bytes_patterns, match_text_patterns, parse_duration, parse_timestamp, record_timestamp,
     shape_condition, text_matches, timestamp_value, with_wildcards,
 };
-use crate::path::{FieldPath, JsonKind, identifier};
+use crate::path::{FieldPath, JsonKind};
 use crate::records::{Computed, Schema};
 use crate::selector::AddressSelector;
 
@@ -618,7 +618,7 @@ impl Subject {
         }
 
         let (name, rest) =
-            identifier(key).ok_or_else(|| invalid(format!("{key:?} is not a field")))?;
+            split_field_name(key).ok_or_else(|| invalid(format!("{key:?} is not a field")))?;
         if rest.is_empty()
             && let Some(predicate) = schema
                 .computed

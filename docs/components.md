@@ -516,6 +516,9 @@ On the CLI, `--where` is repeatable and takes one condition written `field opera
 ```sh
 ceres logs count --where 'level >= warning' --after 1h
 ceres particles select --where 'data.depth > 10' --where '{or: [{data.alarm: {exists: true}}]}'
+ceres particles select time:timestamp depth:data.depth --where 'type = reading'
 ```
+
+A selected field takes the same paths, so `depth:data.depth` outputs each reading's depth as its own column.
 
 Records can also be queried from the CLI. See the [CLI reference](reference/cli.md).

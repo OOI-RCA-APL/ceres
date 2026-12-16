@@ -16,6 +16,7 @@ mod filterable;
 // first, so the `Entities` implementation lands in `entities`, where those names
 // resolve.
 mod entities;
+mod path;
 mod records;
 mod timestamp;
 
@@ -28,6 +29,7 @@ pub use entities::{
 pub use filterable::{
     FieldFamily, FieldOperation, FilterField, FilterValues, Filterable, OperationKind,
 };
+pub use path::{PathStep, split_field_name};
 pub use records::{
     Alert, FieldStatistics, LIST_QUERY_KEYS, LogEntry, Message, MessageDirection, Particle,
     RecordAggregate, RecordAggregateBucket, RecordAggregateRequest, RecordCount, RecordCountBucket,

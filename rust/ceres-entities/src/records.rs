@@ -22,6 +22,7 @@ use crate::entities::{
     Variable, Workspace, WorkspaceEdit,
 };
 use crate::filterable::Filterable;
+use crate::path::reach_field;
 use crate::timestamp::Timestamp;
 
 /// Direction of a message on a connection, either outbound or inbound.
@@ -206,8 +207,9 @@ pub(crate) fn to_json_lines<T: Serialize>(records: &[T]) -> serde_json::Result<V
 
 /// One record's projected wire object, aliased keys in projection order.
 ///
-/// A name the wire object lacks, whether unknown or an omitted `span`, projects as
-/// null. One field may fill several aliases.
+/// A field is a wire key or a path into one, such as `data.depth`. A field reaching
+/// nothing, whether unknown or an omitted `span`, projects as null. One field may fill
+/// several aliases.
 fn project<T: Serialize>(
     record: &T,
     fields: &[(String, String)],
@@ -219,7 +221,7 @@ fn project<T: Serialize>(
 
     let mut projected = Map::new();
     for (field, alias) in fields {
-        let value = object.get(field).cloned().unwrap_or(Value::Null);
+        let value = reach_field(&object, field).cloned().unwrap_or(Value::Null);
         projected.insert(alias.clone(), value);
     }
 
@@ -830,6 +832,31 @@ mod tests {
             "kind,id,nonexistent,span\n\
              sample,0198c0de-0000-7000-8000-000000000001,,\n"
         );
+    }
+
+    #[test]
+    fn projections_reach_into_data_by_path() {
+        let mut data = Map::new();
+        data.insert("depth".to_string(), Value::from(4));
+        data.insert("tags".to_string(), Value::from(vec!["a", "b"]));
+
+        let particles = vec![Particle {
+            id: id(),
+            address: address(),
+            timestamp: timestamp(),
+            connection: None,
+            kind: "sample".to_string(),
+            data,
+            span: None,
+        }];
+        let fields = pairs(&[
+            ("data.depth", "depth"),
+            ("data.tags[1]", "tag"),
+            ("data.missing", "missing"),
+        ]);
+
+        let rendered = to_csv_lines_projected(&particles, &fields, true).unwrap();
+        assert_eq!(rendered, "depth,tag,missing\n4,b,\n");
     }
 
     #[test]

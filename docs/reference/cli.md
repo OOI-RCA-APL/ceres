@@ -242,7 +242,7 @@ Retrieve alerts.
 
 | Option | Required | Description |
 | --- | --- | --- |
-| `<FIELDS>` |  | Output only these fields, each optionally renamed as `alias:field`. |
+| `<FIELDS>` |  | Output only these fields, each optionally renamed as `alias:field`. A field may be a path into data, such as `depth:data.depth`. |
 | `-o`, `--output` `PATH` |  | Write to this file rather than standard output. |
 | `-f`, `--format` `FORMAT` |  | Render as JSON lines, CSV, or a table. JSON lines unless --output names a file the shape can be read from. |
 | `--field` `[ALIAS:]FIELD` |  | Output only this field, optionally renamed. Repeatable. |
@@ -356,7 +356,7 @@ Follow new alerts as they arrive.
 
 | Option | Required | Description |
 | --- | --- | --- |
-| `<FIELDS>` |  | Output only these fields, each optionally renamed as `alias:field`. |
+| `<FIELDS>` |  | Output only these fields, each optionally renamed as `alias:field`. A field may be a path into data, such as `depth:data.depth`. |
 | `-o`, `--output` `PATH` |  | Write to this file rather than standard output. |
 | `-f`, `--format` `FORMAT` |  | Render as JSON lines, CSV, or a table. JSON lines unless --output names a file the shape can be read from. |
 | `--field` `[ALIAS:]FIELD` |  | Output only this field, optionally renamed. Repeatable. |
@@ -376,7 +376,7 @@ Retrieve logs.
 
 | Option | Required | Description |
 | --- | --- | --- |
-| `<FIELDS>` |  | Output only these fields, each optionally renamed as `alias:field`. |
+| `<FIELDS>` |  | Output only these fields, each optionally renamed as `alias:field`. A field may be a path into data, such as `depth:data.depth`. |
 | `-o`, `--output` `PATH` |  | Write to this file rather than standard output. |
 | `-f`, `--format` `FORMAT` |  | Render as JSON lines, CSV, or a table. JSON lines unless --output names a file the shape can be read from. |
 | `--field` `[ALIAS:]FIELD` |  | Output only this field, optionally renamed. Repeatable. |
@@ -489,7 +489,7 @@ Follow new logs as they arrive.
 
 | Option | Required | Description |
 | --- | --- | --- |
-| `<FIELDS>` |  | Output only these fields, each optionally renamed as `alias:field`. |
+| `<FIELDS>` |  | Output only these fields, each optionally renamed as `alias:field`. A field may be a path into data, such as `depth:data.depth`. |
 | `-o`, `--output` `PATH` |  | Write to this file rather than standard output. |
 | `-f`, `--format` `FORMAT` |  | Render as JSON lines, CSV, or a table. JSON lines unless --output names a file the shape can be read from. |
 | `--field` `[ALIAS:]FIELD` |  | Output only this field, optionally renamed. Repeatable. |
@@ -509,7 +509,7 @@ Retrieve messages.
 
 | Option | Required | Description |
 | --- | --- | --- |
-| `<FIELDS>` |  | Output only these fields, each optionally renamed as `alias:field`. |
+| `<FIELDS>` |  | Output only these fields, each optionally renamed as `alias:field`. A field may be a path into data, such as `depth:data.depth`. |
 | `-o`, `--output` `PATH` |  | Write to this file rather than standard output. |
 | `-f`, `--format` `FORMAT` |  | Render as JSON lines, CSV, or a table. JSON lines unless --output names a file the shape can be read from. |
 | `--field` `[ALIAS:]FIELD` |  | Output only this field, optionally renamed. Repeatable. |
@@ -623,7 +623,7 @@ Follow new messages as they arrive.
 
 | Option | Required | Description |
 | --- | --- | --- |
-| `<FIELDS>` |  | Output only these fields, each optionally renamed as `alias:field`. |
+| `<FIELDS>` |  | Output only these fields, each optionally renamed as `alias:field`. A field may be a path into data, such as `depth:data.depth`. |
 | `-o`, `--output` `PATH` |  | Write to this file rather than standard output. |
 | `-f`, `--format` `FORMAT` |  | Render as JSON lines, CSV, or a table. JSON lines unless --output names a file the shape can be read from. |
 | `--field` `[ALIAS:]FIELD` |  | Output only this field, optionally renamed. Repeatable. |
@@ -643,7 +643,7 @@ Retrieve particles.
 
 | Option | Required | Description |
 | --- | --- | --- |
-| `<FIELDS>` |  | Output only these fields, each optionally renamed as `alias:field`. |
+| `<FIELDS>` |  | Output only these fields, each optionally renamed as `alias:field`. A field may be a path into data, such as `depth:data.depth`. |
 | `-o`, `--output` `PATH` |  | Write to this file rather than standard output. |
 | `-f`, `--format` `FORMAT` |  | Render as JSON lines, CSV, or a table. JSON lines unless --output names a file the shape can be read from. |
 | `--field` `[ALIAS:]FIELD` |  | Output only this field, optionally renamed. Repeatable. |
@@ -757,7 +757,7 @@ Follow new particles as they arrive.
 
 | Option | Required | Description |
 | --- | --- | --- |
-| `<FIELDS>` |  | Output only these fields, each optionally renamed as `alias:field`. |
+| `<FIELDS>` |  | Output only these fields, each optionally renamed as `alias:field`. A field may be a path into data, such as `depth:data.depth`. |
 | `-o`, `--output` `PATH` |  | Write to this file rather than standard output. |
 | `-f`, `--format` `FORMAT` |  | Render as JSON lines, CSV, or a table. JSON lines unless --output names a file the shape can be read from. |
 | `--field` `[ALIAS:]FIELD` |  | Output only this field, optionally renamed. Repeatable. |
@@ -777,7 +777,7 @@ Retrieve user-variables.
 
 | Option | Required | Description |
 | --- | --- | --- |
-| `<FIELDS>` |  | Output only these fields, each optionally renamed as `alias:field`. |
+| `<FIELDS>` |  | Output only these fields, each optionally renamed as `alias:field`. A field may be a path into data, such as `depth:data.depth`. |
 | `-o`, `--output` `PATH` |  | Write to this file rather than standard output. |
 | `-f`, `--format` `FORMAT` |  | Render as JSON lines, CSV, or a table. JSON lines unless --output names a file the shape can be read from. |
 | `--field` `[ALIAS:]FIELD` |  | Output only this field, optionally renamed. Repeatable. |
@@ -870,7 +870,7 @@ Retrieve users.
 
 | Option | Required | Description |
 | --- | --- | --- |
-| `<FIELDS>` |  | Output only these fields, each optionally renamed as `alias:field`. |
+| `<FIELDS>` |  | Output only these fields, each optionally renamed as `alias:field`. A field may be a path into data, such as `depth:data.depth`. |
 | `-o`, `--output` `PATH` |  | Write to this file rather than standard output. |
 | `-f`, `--format` `FORMAT` |  | Render as JSON lines, CSV, or a table. JSON lines unless --output names a file the shape can be read from. |
 | `--field` `[ALIAS:]FIELD` |  | Output only this field, optionally renamed. Repeatable. |
@@ -966,7 +966,7 @@ Retrieve variables.
 
 | Option | Required | Description |
 | --- | --- | --- |
-| `<FIELDS>` |  | Output only these fields, each optionally renamed as `alias:field`. |
+| `<FIELDS>` |  | Output only these fields, each optionally renamed as `alias:field`. A field may be a path into data, such as `depth:data.depth`. |
 | `-o`, `--output` `PATH` |  | Write to this file rather than standard output. |
 | `-f`, `--format` `FORMAT` |  | Render as JSON lines, CSV, or a table. JSON lines unless --output names a file the shape can be read from. |
 | `--field` `[ALIAS:]FIELD` |  | Output only this field, optionally renamed. Repeatable. |
@@ -1064,7 +1064,7 @@ Retrieve workspaces.
 
 | Option | Required | Description |
 | --- | --- | --- |
-| `<FIELDS>` |  | Output only these fields, each optionally renamed as `alias:field`. |
+| `<FIELDS>` |  | Output only these fields, each optionally renamed as `alias:field`. A field may be a path into data, such as `depth:data.depth`. |
 | `-o`, `--output` `PATH` |  | Write to this file rather than standard output. |
 | `-f`, `--format` `FORMAT` |  | Render as JSON lines, CSV, or a table. JSON lines unless --output names a file the shape can be read from. |
 | `--field` `[ALIAS:]FIELD` |  | Output only this field, optionally renamed. Repeatable. |
@@ -1160,7 +1160,7 @@ Retrieve workspace-edits.
 
 | Option | Required | Description |
 | --- | --- | --- |
-| `<FIELDS>` |  | Output only these fields, each optionally renamed as `alias:field`. |
+| `<FIELDS>` |  | Output only these fields, each optionally renamed as `alias:field`. A field may be a path into data, such as `depth:data.depth`. |
 | `-o`, `--output` `PATH` |  | Write to this file rather than standard output. |
 | `-f`, `--format` `FORMAT` |  | Render as JSON lines, CSV, or a table. JSON lines unless --output names a file the shape can be read from. |
 | `--field` `[ALIAS:]FIELD` |  | Output only this field, optionally renamed. Repeatable. |
@@ -1253,7 +1253,7 @@ Retrieve groups.
 
 | Option | Required | Description |
 | --- | --- | --- |
-| `<FIELDS>` |  | Output only these fields, each optionally renamed as `alias:field`. |
+| `<FIELDS>` |  | Output only these fields, each optionally renamed as `alias:field`. A field may be a path into data, such as `depth:data.depth`. |
 | `-o`, `--output` `PATH` |  | Write to this file rather than standard output. |
 | `-f`, `--format` `FORMAT` |  | Render as JSON lines, CSV, or a table. JSON lines unless --output names a file the shape can be read from. |
 | `--field` `[ALIAS:]FIELD` |  | Output only this field, optionally renamed. Repeatable. |
@@ -1346,7 +1346,7 @@ Retrieve group-memberships.
 
 | Option | Required | Description |
 | --- | --- | --- |
-| `<FIELDS>` |  | Output only these fields, each optionally renamed as `alias:field`. |
+| `<FIELDS>` |  | Output only these fields, each optionally renamed as `alias:field`. A field may be a path into data, such as `depth:data.depth`. |
 | `-o`, `--output` `PATH` |  | Write to this file rather than standard output. |
 | `-f`, `--format` `FORMAT` |  | Render as JSON lines, CSV, or a table. JSON lines unless --output names a file the shape can be read from. |
 | `--field` `[ALIAS:]FIELD` |  | Output only this field, optionally renamed. Repeatable. |
@@ -1438,7 +1438,7 @@ Retrieve user-permissions.
 
 | Option | Required | Description |
 | --- | --- | --- |
-| `<FIELDS>` |  | Output only these fields, each optionally renamed as `alias:field`. |
+| `<FIELDS>` |  | Output only these fields, each optionally renamed as `alias:field`. A field may be a path into data, such as `depth:data.depth`. |
 | `-o`, `--output` `PATH` |  | Write to this file rather than standard output. |
 | `-f`, `--format` `FORMAT` |  | Render as JSON lines, CSV, or a table. JSON lines unless --output names a file the shape can be read from. |
 | `--field` `[ALIAS:]FIELD` |  | Output only this field, optionally renamed. Repeatable. |
@@ -1532,7 +1532,7 @@ Retrieve group-permissions.
 
 | Option | Required | Description |
 | --- | --- | --- |
-| `<FIELDS>` |  | Output only these fields, each optionally renamed as `alias:field`. |
+| `<FIELDS>` |  | Output only these fields, each optionally renamed as `alias:field`. A field may be a path into data, such as `depth:data.depth`. |
 | `-o`, `--output` `PATH` |  | Write to this file rather than standard output. |
 | `-f`, `--format` `FORMAT` |  | Render as JSON lines, CSV, or a table. JSON lines unless --output names a file the shape can be read from. |
 | `--field` `[ALIAS:]FIELD` |  | Output only this field, optionally renamed. Repeatable. |
