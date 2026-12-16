@@ -164,6 +164,8 @@ __all__ = [
     "User",
     # .user_invite
     "UserInvite",
+    # .user_password_reset
+    "UserPasswordReset",
     # .user_variable
     "UserVariable",
     # .variable
@@ -278,6 +280,7 @@ with __lazy_imports__(__name__, export=True):
     from ceres.timing import utc
     from ceres.user import User
     from ceres.user_invite import UserInvite
+    from ceres.user_password_reset import UserPasswordReset
     from ceres.user_variable import UserVariable
     from ceres.variable import Variable
     from ceres.version import __version__

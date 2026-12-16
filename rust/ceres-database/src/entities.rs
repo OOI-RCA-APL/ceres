@@ -9,7 +9,8 @@
 
 use ceres_entities::{
     Address, Entities, GrantLevel, Group, GroupMembership, GroupPermission, PermissionTargetType,
-    User, UserInvite, UserPermission, UserVariable, Variable, Workspace, WorkspaceEdit,
+    User, UserInvite, UserPasswordReset, UserPermission, UserVariable, Variable, Workspace,
+    WorkspaceEdit,
 };
 
 use crate::records::{Computed, FieldRead, FromRow, Schema, Shape, decoded};
@@ -22,6 +23,7 @@ pub enum EntityTable {
     Variables,
     UserVariables,
     UserInvites,
+    UserPasswordResets,
     Workspaces,
     WorkspaceEdits,
     Groups,
@@ -35,11 +37,12 @@ impl EntityTable {
     ///
     /// The order is a deletion contract. Emptying the tables in reverse clears a table
     /// only once nothing points at it, so foreign keys never block the sweep.
-    pub const ALL: [Self; 10] = [
+    pub const ALL: [Self; 11] = [
         Self::Users,
         Self::Variables,
         Self::UserVariables,
         Self::UserInvites,
+        Self::UserPasswordResets,
         Self::Workspaces,
         Self::WorkspaceEdits,
         Self::Groups,
@@ -55,6 +58,7 @@ impl EntityTable {
             "variables" => Ok(Self::Variables),
             "user_variables" => Ok(Self::UserVariables),
             "user_invites" => Ok(Self::UserInvites),
+            "user_password_resets" => Ok(Self::UserPasswordResets),
             "workspaces" => Ok(Self::Workspaces),
             "workspace_edits" => Ok(Self::WorkspaceEdits),
             "groups" => Ok(Self::Groups),
@@ -76,6 +80,7 @@ impl EntityTable {
             Self::Variables => "variables",
             Self::UserVariables => "user_variables",
             Self::UserInvites => "user_invites",
+            Self::UserPasswordResets => "user_password_resets",
             Self::Workspaces => "workspaces",
             Self::WorkspaceEdits => "workspace_edits",
             Self::Groups => "groups",
@@ -150,6 +155,19 @@ impl EntityTable {
                 fields: UserInvite::FIELDS,
                 columns: UserInvite::COLUMNS,
                 doc: UserInvite::DOC,
+                delegated: &[],
+                key: &["user_id"],
+                fixed: &["user_id"],
+                order: &["created"],
+                computed: &[],
+            },
+            Self::UserPasswordResets => Schema {
+                name: self.name(),
+                entity: UserPasswordReset::NAME,
+                python_module: "ceres.user_password_reset",
+                fields: UserPasswordReset::FIELDS,
+                columns: UserPasswordReset::COLUMNS,
+                doc: UserPasswordReset::DOC,
                 delegated: &[],
                 key: &["user_id"],
                 fixed: &["user_id"],
@@ -264,6 +282,7 @@ impl EntityTable {
             Self::Variables => Entities::Variables(Vec::new()),
             Self::UserVariables => Entities::UserVariables(Vec::new()),
             Self::UserInvites => Entities::UserInvites(Vec::new()),
+            Self::UserPasswordResets => Entities::UserPasswordResets(Vec::new()),
             Self::Workspaces => Entities::Workspaces(Vec::new()),
             Self::WorkspaceEdits => Entities::WorkspaceEdits(Vec::new()),
             Self::Groups => Entities::Groups(Vec::new()),
@@ -281,6 +300,7 @@ pub(crate) fn table_of(entities: &Entities) -> EntityTable {
         Entities::Variables(_) => EntityTable::Variables,
         Entities::UserVariables(_) => EntityTable::UserVariables,
         Entities::UserInvites(_) => EntityTable::UserInvites,
+        Entities::UserPasswordResets(_) => EntityTable::UserPasswordResets,
         Entities::Workspaces(_) => EntityTable::Workspaces,
         Entities::WorkspaceEdits(_) => EntityTable::WorkspaceEdits,
         Entities::Groups(_) => EntityTable::Groups,
@@ -332,6 +352,18 @@ impl FromRow for UserInvite {
             expires: row.timestamp("expires")?,
             created: row.timestamp("created")?,
             inviter_id: row.optional_uuid("inviter_id")?,
+        })
+    }
+}
+
+impl FromRow for UserPasswordReset {
+    fn from_row<R: FieldRead>(row: &R) -> Result<Self, Error> {
+        Ok(UserPasswordReset {
+            user_id: row.uuid("user_id")?,
+            token: row.text("token")?,
+            expires: row.timestamp("expires")?,
+            created: row.timestamp("created")?,
+            requester_id: row.optional_uuid("requester_id")?,
         })
     }
 }
@@ -409,6 +441,7 @@ pub(crate) fn decode<R: FieldRead>(table: EntityTable, rows: Vec<R>) -> Result<E
         EntityTable::Variables => decoded(&rows).map(Entities::Variables),
         EntityTable::UserVariables => decoded(&rows).map(Entities::UserVariables),
         EntityTable::UserInvites => decoded(&rows).map(Entities::UserInvites),
+        EntityTable::UserPasswordResets => decoded(&rows).map(Entities::UserPasswordResets),
         EntityTable::Workspaces => decoded(&rows).map(Entities::Workspaces),
         EntityTable::WorkspaceEdits => decoded(&rows).map(Entities::WorkspaceEdits),
         EntityTable::Groups => decoded(&rows).map(Entities::Groups),

@@ -9,8 +9,8 @@ use std::time::Duration;
 
 use ceres_entities::{
     Alert, Entities, Filterable, Group, GroupMembership, GroupPermission, LogEntry, Message,
-    MessageDirection, Particle, Records, User, UserInvite, UserPermission, UserVariable, Variable,
-    Workspace, WorkspaceEdit,
+    MessageDirection, Particle, Records, User, UserInvite, UserPasswordReset, UserPermission,
+    UserVariable, Variable, Workspace, WorkspaceEdit,
 };
 use sea_query::{Alias, InsertStatement, OnConflict, Query, SimpleExpr};
 use sqlx::postgres::PgPoolOptions;
@@ -204,6 +204,7 @@ pub(crate) fn entity_load_statement(
         Entities::Variables(variables) => rows(variables, dialect),
         Entities::UserVariables(variables) => rows(variables, dialect),
         Entities::UserInvites(invites) => rows(invites, dialect),
+        Entities::UserPasswordResets(resets) => rows(resets, dialect),
         Entities::Workspaces(workspaces) => rows(workspaces, dialect),
         Entities::WorkspaceEdits(edits) => rows(edits, dialect),
         Entities::Groups(groups) => rows(groups, dialect),
@@ -229,6 +230,7 @@ pub(crate) fn entity_columns(entities: &Entities) -> &'static [&'static str] {
         Entities::Variables(_) => Variable::WIRE_KEYS,
         Entities::UserVariables(_) => UserVariable::WIRE_KEYS,
         Entities::UserInvites(_) => UserInvite::WIRE_KEYS,
+        Entities::UserPasswordResets(_) => UserPasswordReset::WIRE_KEYS,
         Entities::Workspaces(_) => Workspace::WIRE_KEYS,
         Entities::WorkspaceEdits(_) => WorkspaceEdit::WIRE_KEYS,
         Entities::Groups(_) => Group::WIRE_KEYS,
@@ -309,6 +311,21 @@ impl RowValues for UserInvite {
             timestamp_value(&self.created, dialect),
             match self.inviter_id {
                 Some(inviter) => id_value(inviter, dialect),
+                None => SimpleExpr::Keyword(sea_query::Keyword::Null),
+            },
+        ]
+    }
+}
+
+impl RowValues for UserPasswordReset {
+    fn row_values(&self, dialect: SqlDialect) -> Vec<SimpleExpr> {
+        vec![
+            id_value(self.user_id, dialect),
+            self.token.clone().into(),
+            timestamp_value(&self.expires, dialect),
+            timestamp_value(&self.created, dialect),
+            match self.requester_id {
+                Some(requester) => id_value(requester, dialect),
                 None => SimpleExpr::Keyword(sea_query::Keyword::Null),
             },
         ]

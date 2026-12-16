@@ -18,8 +18,8 @@ use crate::address::Address;
 // both batch enums at the trait's own module, pasting each variant's payload type name
 // into this scope.
 use crate::entities::{
-    Entities, Group, GroupMembership, GroupPermission, User, UserInvite, UserPermission,
-    UserVariable, Variable, Workspace, WorkspaceEdit,
+    Entities, Group, GroupMembership, GroupPermission, User, UserInvite, UserPasswordReset,
+    UserPermission, UserVariable, Variable, Workspace, WorkspaceEdit,
 };
 use crate::filterable::Filterable;
 use crate::path::reach_field;

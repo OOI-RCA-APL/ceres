@@ -27,6 +27,7 @@ from ceres import (
     PermissionTargetType,
     User,
     UserInvite,
+    UserPasswordReset,
     UserPermission,
     UserVariable,
     Variable,
@@ -401,7 +402,7 @@ async def arbitrary(cls: type[Entity], values: JSONDict) -> list[Entity]:
             ),
         ]
 
-    if cls is UserInvite:
+    if cls is UserInvite or cls is UserPasswordReset:
         user_id = values.get("user_id") or str(uuid7())
         user = (await arbitrary(User, {"id": user_id}))[0]
         created = utc()
@@ -412,7 +413,7 @@ async def arbitrary(cls: type[Entity], values: JSONDict) -> list[Entity]:
                 {
                     "user_id": user_id,
                     "token": randstr(hexdigits.lower()[:16], 64),
-                    "expires": created + timedelta(days=7),
+                    "expires": created + timedelta(hours=1),
                     "created": created,
                     **values,
                 },

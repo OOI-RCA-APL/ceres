@@ -9,13 +9,14 @@ from ceres.particle import Particle
 from ceres.permission import GroupPermission, UserPermission
 from ceres.user import User
 from ceres.user_invite import UserInvite
+from ceres.user_password_reset import UserPasswordReset
 from ceres.user_variable import UserVariable
 from ceres.variable import Variable
 from ceres.workspace import Workspace, WorkspaceEdit
 
 
 def test_entity_type_member_count():
-    assert len(EntityType) == 14
+    assert len(EntityType) == 15
 
 
 def test_entity_type_string_values():
@@ -27,6 +28,7 @@ def test_entity_type_string_values():
     assert EntityType.VARIABLE == "variable"
     assert EntityType.USER_VARIABLE == "user-variable"
     assert EntityType.USER_INVITE == "user-invite"
+    assert EntityType.USER_PASSWORD_RESET == "user-password-reset"
     assert EntityType.WORKSPACE == "workspace"
     assert EntityType.WORKSPACE_EDIT == "workspace-edit"
     assert EntityType.GROUP == "group"
@@ -44,6 +46,7 @@ EXPECTED_CLASSES: dict[EntityType, type] = {
     EntityType.VARIABLE: Variable,
     EntityType.USER_VARIABLE: UserVariable,
     EntityType.USER_INVITE: UserInvite,
+    EntityType.USER_PASSWORD_RESET: UserPasswordReset,
     EntityType.WORKSPACE: Workspace,
     EntityType.WORKSPACE_EDIT: WorkspaceEdit,
     EntityType.GROUP: Group,
@@ -78,6 +81,7 @@ EXPECTED_ALIASES: dict[str, EntityType] = {
     "variables": EntityType.VARIABLE,
     "user-variables": EntityType.USER_VARIABLE,
     "user-invites": EntityType.USER_INVITE,
+    "user-password-resets": EntityType.USER_PASSWORD_RESET,
     "workspaces": EntityType.WORKSPACE,
     "workspace-edits": EntityType.WORKSPACE_EDIT,
     "groups": EntityType.GROUP,

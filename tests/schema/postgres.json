@@ -468,6 +468,50 @@
       "CREATE UNIQUE INDEX uq_user_invites__token ON user_invites USING btree (token)"
     ]
   },
+  "user_password_resets": {
+    "columns": [
+      {
+        "default": null,
+        "name": "user_id",
+        "nullable": false,
+        "type": "uuid"
+      },
+      {
+        "default": null,
+        "name": "token",
+        "nullable": false,
+        "type": "text"
+      },
+      {
+        "default": null,
+        "name": "expires",
+        "nullable": false,
+        "type": "timestamp with time zone"
+      },
+      {
+        "default": null,
+        "name": "created",
+        "nullable": false,
+        "type": "timestamp with time zone"
+      },
+      {
+        "default": null,
+        "name": "requester_id",
+        "nullable": true,
+        "type": "uuid"
+      }
+    ],
+    "constraints": [
+      "FOREIGN KEY (requester_id) REFERENCES users(id) ON UPDATE CASCADE ON DELETE SET NULL",
+      "FOREIGN KEY (user_id) REFERENCES users(id) ON UPDATE CASCADE ON DELETE CASCADE",
+      "PRIMARY KEY (user_id)",
+      "UNIQUE (token)"
+    ],
+    "indexes": [
+      "CREATE UNIQUE INDEX pk_user_password_resets ON user_password_resets USING btree (user_id)",
+      "CREATE UNIQUE INDEX uq_user_password_resets__token ON user_password_resets USING btree (token)"
+    ]
+  },
   "user_permissions": {
     "columns": [
       {

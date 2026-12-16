@@ -12,8 +12,8 @@ use std::io::BufRead;
 
 use ceres_entities::{
     Alert, Entities, FieldFamily, Group, GroupMembership, GroupPermission, LogEntry, Message,
-    Particle, Records, Timestamp, User, UserInvite, UserPermission, UserVariable, Variable,
-    Workspace, WorkspaceEdit,
+    Particle, Records, Timestamp, User, UserInvite, UserPasswordReset, UserPermission,
+    UserVariable, Variable, Workspace, WorkspaceEdit,
 };
 use serde_json::{Map, Value};
 
@@ -443,6 +443,9 @@ impl EntityTable {
             Self::Variables => Entities::Variables(convert::<Variable>(rows)?),
             Self::UserVariables => Entities::UserVariables(convert::<UserVariable>(rows)?),
             Self::UserInvites => Entities::UserInvites(convert::<UserInvite>(rows)?),
+            Self::UserPasswordResets => {
+                Entities::UserPasswordResets(convert::<UserPasswordReset>(rows)?)
+            }
             Self::Workspaces => Entities::Workspaces(convert::<Workspace>(rows)?),
             Self::WorkspaceEdits => Entities::WorkspaceEdits(convert::<WorkspaceEdit>(rows)?),
             Self::Groups => Entities::Groups(convert::<Group>(rows)?),
@@ -473,6 +476,7 @@ impl EntityTable {
             // A write never sets a revision, the database's update trigger counting them.
             (Self::UserVariables, "revision") => Some(ColumnDefault::Literal(1.into())),
             (Self::UserInvites, "inviter_id") => Some(ColumnDefault::Literal(Value::Null)),
+            (Self::UserPasswordResets, "requester_id") => Some(ColumnDefault::Literal(Value::Null)),
             // A permission and a membership name every one of their columns, and an
             // edit carries the draft it exists to hold so none of them default.
             _ => None,

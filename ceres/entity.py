@@ -19,6 +19,7 @@ with __lazy_imports__(__name__, export=True):
     from ceres.permission import UserPermission as UserPermission
     from ceres.user import User as User
     from ceres.user_invite import UserInvite as UserInvite
+    from ceres.user_password_reset import UserPasswordReset as UserPasswordReset
     from ceres.user_variable import UserVariable as UserVariable
     from ceres.variable import Variable as Variable
     from ceres.workspace import Workspace as Workspace
@@ -43,6 +44,7 @@ if TYPE_CHECKING:
         | Variable
         | UserVariable
         | UserInvite
+        | UserPasswordReset
         | Workspace
         | WorkspaceEdit
         | Group
@@ -74,6 +76,7 @@ def __getattr__(name: str):
             from ceres.permission import GroupPermission, UserPermission
             from ceres.user import User
             from ceres.user_invite import UserInvite
+            from ceres.user_password_reset import UserPasswordReset
             from ceres.user_variable import UserVariable
             from ceres.variable import Variable
             from ceres.workspace import Workspace, WorkspaceEdit
@@ -87,6 +90,7 @@ def __getattr__(name: str):
                 | Variable
                 | UserVariable
                 | UserInvite
+                | UserPasswordReset
                 | Workspace
                 | WorkspaceEdit
                 | Group
@@ -115,6 +119,7 @@ class EntityType(StrEnum):
     VARIABLE = "variable"
     USER_VARIABLE = "user-variable"
     USER_INVITE = "user-invite"
+    USER_PASSWORD_RESET = "user-password-reset"
     WORKSPACE = "workspace"
     WORKSPACE_EDIT = "workspace-edit"
     GROUP = "group"
@@ -168,6 +173,10 @@ class EntityType(StrEnum):
                 from ceres.user_invite import UserInvite
 
                 return UserInvite
+            case EntityType.USER_PASSWORD_RESET:
+                from ceres.user_password_reset import UserPasswordReset
+
+                return UserPasswordReset
             case EntityType.WORKSPACE:
                 from ceres.workspace import Workspace
 
@@ -225,6 +234,8 @@ class EntityType(StrEnum):
                 return cls.USER_VARIABLE
             case "UserInvite":
                 return cls.USER_INVITE
+            case "UserPasswordReset":
+                return cls.USER_PASSWORD_RESET
             case "Workspace":
                 return cls.WORKSPACE
             case "WorkspaceEdit":
@@ -253,6 +264,7 @@ _ENTITY_TYPE_ALIASES = {
     "variables": "variable",
     "user-variables": "user-variable",
     "user-invites": "user-invite",
+    "user-password-resets": "user-password-reset",
     "workspaces": "workspace",
     "workspace-edits": "workspace-edit",
     "groups": "group",

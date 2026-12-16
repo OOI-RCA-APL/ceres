@@ -595,6 +595,9 @@ async fn decode_entities(
         EntityTable::UserInvites => collect(rows, &columns, limit)
             .await
             .map(Entities::UserInvites),
+        EntityTable::UserPasswordResets => collect(rows, &columns, limit)
+            .await
+            .map(Entities::UserPasswordResets),
         EntityTable::Workspaces => collect(rows, &columns, limit)
             .await
             .map(Entities::Workspaces),

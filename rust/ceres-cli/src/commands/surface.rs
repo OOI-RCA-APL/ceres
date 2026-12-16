@@ -39,13 +39,14 @@ pub(crate) enum Table {
 
 impl Table {
     /// Every group the CLI declares, in the order they appear in help.
-    pub(crate) fn all() -> [Self; 14] {
+    pub(crate) fn all() -> [Self; 15] {
         [
             Self::Record(RecordTable::Alerts),
             Self::Record(RecordTable::Logs),
             Self::Record(RecordTable::Messages),
             Self::Record(RecordTable::Particles),
             Self::Entity(EntityTable::UserInvites),
+            Self::Entity(EntityTable::UserPasswordResets),
             Self::Entity(EntityTable::UserVariables),
             Self::Entity(EntityTable::Users),
             Self::Entity(EntityTable::Variables),
@@ -69,6 +70,7 @@ impl Table {
             Self::Record(RecordTable::Messages) => "messages",
             Self::Record(RecordTable::Particles) => "particles",
             Self::Entity(EntityTable::UserInvites) => "user-invites",
+            Self::Entity(EntityTable::UserPasswordResets) => "user-password-resets",
             Self::Entity(EntityTable::UserVariables) => "user-variables",
             Self::Entity(EntityTable::Users) => "users",
             Self::Entity(EntityTable::Variables) => "variables",
@@ -89,6 +91,7 @@ impl Table {
             Self::Record(RecordTable::Messages) => "message",
             Self::Record(RecordTable::Particles) => "particle",
             Self::Entity(EntityTable::UserInvites) => "user invite",
+            Self::Entity(EntityTable::UserPasswordResets) => "user password reset",
             Self::Entity(EntityTable::UserVariables) => "user variable",
             Self::Entity(EntityTable::Users) => "user",
             Self::Entity(EntityTable::Variables) => "variable",
@@ -120,6 +123,7 @@ impl Table {
                 "--where 'address = @sensor.temp' --where 'data.depth > 10' --after 2026-01-01"
             }
             Self::Entity(EntityTable::UserInvites) => "--where 'expires < 2026-01-01'",
+            Self::Entity(EntityTable::UserPasswordResets) => "--where 'expires < 2026-01-01'",
             Self::Entity(EntityTable::UserVariables) => "--where 'name = theme'",
             Self::Entity(EntityTable::Users) => "--where 'username = ada'",
             Self::Entity(EntityTable::Variables) => {
@@ -149,6 +153,9 @@ impl Table {
             Self::Record(RecordTable::Particles) => "--address @sensor.temp --value 21.5",
             Self::Entity(EntityTable::UserInvites) => {
                 "--user-id UUID --token SHA256 --expires 2026-01-08 --created 2026-01-01"
+            }
+            Self::Entity(EntityTable::UserPasswordResets) => {
+                "--user-id UUID --token SHA256 --expires 2026-01-01T01:00 --created 2026-01-01"
             }
             Self::Entity(EntityTable::UserVariables) => {
                 "--user-id UUID --name theme --value '\"dark\"'"
@@ -180,6 +187,7 @@ impl Table {
             Self::Record(RecordTable::Messages) => "{\"data\": \"redacted\"}",
             Self::Record(RecordTable::Particles) => "{\"value\": 0}",
             Self::Entity(EntityTable::UserInvites) => "{\"expires\": \"2026-01-15\"}",
+            Self::Entity(EntityTable::UserPasswordResets) => "{\"expires\": \"2026-01-15\"}",
             Self::Entity(EntityTable::UserVariables) => "{\"value\": \"solar\"}",
             Self::Entity(EntityTable::Users) => "{\"admin\": true}",
             Self::Entity(EntityTable::Variables) => "{\"value\": 9}",

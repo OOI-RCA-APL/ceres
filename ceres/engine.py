@@ -65,6 +65,7 @@ with __lazy_imports__(__name__):
     from ceres.pruner import PrunerManager
     from ceres.user import UserManager
     from ceres.user_invite import UserInviteManager
+    from ceres.user_password_reset import UserPasswordResetManager
     from ceres.user_variable import UserVariableManager
     from ceres.workspace import WorkspaceEditManager, WorkspaceManager
 
@@ -562,6 +563,11 @@ class Engine(Node):
     def user_invites(self) -> UserInviteManager:
         """Manager for invites that let new users set their own password."""
         return UserInviteManager(self)
+
+    @cached_property
+    def user_password_resets(self) -> UserPasswordResetManager:
+        """Manager for links that let users replace a forgotten password."""
+        return UserPasswordResetManager(self)
 
     @cached_property
     def workspaces(self) -> WorkspaceManager:

@@ -1,5 +1,3 @@
-import hashlib
-import secrets
 from datetime import timedelta
 from typing import TYPE_CHECKING, ClassVar, override
 
@@ -10,6 +8,7 @@ from ceres.__internal__.entity import (
     EntityNaming,
     EntityQuery,
 )
+from ceres.__internal__.link_tokens import link_token_hash, new_link_token
 from ceres.__internal__.models.user_invites import (
     UserInviteCreate,
     UserInviteField,
@@ -36,10 +35,6 @@ __all__ = [
 
 USER_INVITE_LIFETIME = timedelta(days=7)
 """How long an issued invite can be accepted."""
-
-
-def _token_hash(token: str) -> str:
-    return hashlib.sha256(token.encode()).hexdigest()
 
 
 class _BaseUserInviteQuery(
@@ -112,14 +107,14 @@ class UserInviteManager(
             inviter_id: Identifier of the administrator issuing the invite.
 
         Returns:
-            The invite's token. Only its hash is stored, so this is the one chance to read it.
+            The invite's token. Only its hash is stored so this is the one chance to read it.
         """
-        token = secrets.token_urlsafe(32)
+        token = new_link_token()
         created = utc()
         await self.create(
             UserInvite.Create(
                 user_id=user_id,
-                token=_token_hash(token),
+                token=link_token_hash(token),
                 expires=created + USER_INVITE_LIFETIME,
                 created=created,
                 inviter_id=inviter_id,
@@ -138,7 +133,7 @@ class UserInviteManager(
             The invite, or `None` when the token is unknown, used or expired.
         """
         return await self.where(
-            UserInvite.token == _token_hash(token), UserInvite.expires > utc()
+            UserInvite.token == link_token_hash(token), UserInvite.expires > utc()
         ).first()
 
     async def accept(self, token: str, password: Password, /) -> User | None:

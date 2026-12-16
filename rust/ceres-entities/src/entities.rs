@@ -128,6 +128,26 @@ pub struct UserInvite {
     pub inviter_id: Option<Uuid>,
 }
 
+/// A single-use link for a user to set a new password in place of a forgotten one.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Filterable)]
+pub struct UserPasswordReset {
+    /// Identifier of the user, who holds at most one reset.
+    pub user_id: Uuid,
+    /// SHA-256 of the reset's token as lowercase hex.
+    ///
+    /// The token itself goes out once, by mail or to the administrator who issued it, so
+    /// the stored hash cannot be turned back into a working link.
+    #[filterable(hidden)]
+    pub token: String,
+    /// When the reset stops being accepted.
+    pub expires: Timestamp,
+    /// When the reset was issued.
+    pub created: Timestamp,
+    /// Identifier of the administrator who issued the reset, unset when the user asked for
+    /// it or once the administrator is deleted.
+    pub requester_id: Option<Uuid>,
+}
+
 impl UserVariable {
     /// The revision a variable starts at, which a create or a dump written before revisions
     /// leaves out.
@@ -281,6 +301,7 @@ pub enum Entities {
     Variables(Vec<Variable>),
     UserVariables(Vec<UserVariable>),
     UserInvites(Vec<UserInvite>),
+    UserPasswordResets(Vec<UserPasswordReset>),
     Workspaces(Vec<Workspace>),
     WorkspaceEdits(Vec<WorkspaceEdit>),
     Groups(Vec<Group>),

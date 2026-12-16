@@ -49,6 +49,7 @@ with __lazy_imports__(__name__):
     from ceres.statistics import StatisticsManager
     from ceres.user import UserManager
     from ceres.user_invite import UserInviteManager
+    from ceres.user_password_reset import UserPasswordResetManager
     from ceres.user_variable import UserVariableManager
     from ceres.variable import VariableManager
     from ceres.workspace import WorkspaceEditManager, WorkspaceManager
@@ -301,6 +302,11 @@ class Database:
     def user_invites(self) -> UserInviteManager:
         """Manager for `UserInvite` records."""
         return UserInviteManager(self)
+
+    @cached_property
+    def user_password_resets(self) -> UserPasswordResetManager:
+        """Manager for `UserPasswordReset` records."""
+        return UserPasswordResetManager(self)
 
     @cached_property
     def workspaces(self) -> WorkspaceManager:
