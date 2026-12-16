@@ -654,7 +654,7 @@ struct FixtureEntry {
 #[test]
 fn every_fixture_form_parses_to_its_canonical_tree() {
     let entries: Vec<FixtureEntry> =
-        yaml_serde::from_str(include_str!("../../../../tests/fixtures/conditions.yaml")).unwrap();
+        yaml_serde::from_str(include_str!("../../fixtures/conditions.yaml")).unwrap();
     let mut mismatches = Vec::new();
     for entry in entries {
         let schema = RecordTable::parse(&entry.table).unwrap().schema();
