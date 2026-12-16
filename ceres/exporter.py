@@ -50,7 +50,7 @@ from uuid import UUID
 import anyio
 from pydantic import Field
 
-from ceres.__internal__.manager import BaseComponentManager
+from ceres.__internal__.manager import BaseNodeManager
 from ceres.__internal__.scheduling import add_schedule, create_scheduler
 from ceres.alert import Alert
 from ceres.concurrency import cancel, sleep, spawn
@@ -78,7 +78,7 @@ if TYPE_CHECKING:
     from ceres.__internal__.database.writer import FlushSummary
     from ceres.__internal__.manager import BaseDatabaseManager
     from ceres.__internal__.netcdf import NetCDFTable, NetCDFVariable
-    from ceres.__internal__.protocols import ComponentSource
+    from ceres.__internal__.protocols import NodeSource
     from ceres.address import Address, AddressSelector
     from ceres.config import ExporterConfig
 
@@ -1507,8 +1507,9 @@ def _exporter_scope(records: BaseDatabaseManager) -> Callable[[Address], bool]:
     return lambda address: selector.matches(address, root)
 
 
-class ExporterManager(BaseComponentManager):
-    """Component-level manager that runs each registered exporter's re-runs and schedule.
+class ExporterManager(BaseNodeManager):
+    """Manager that runs each registered exporter's re-runs and schedule, for a component or the
+    engine.
 
     One lock per exporter serializes every write to that exporter's files.
     """
@@ -1524,7 +1525,7 @@ class ExporterManager(BaseComponentManager):
         "__tasks",
     )
 
-    def __init__(self, source: ComponentSource, /) -> None:
+    def __init__(self, source: NodeSource, /) -> None:
         super().__init__(source)
         self.__scheduler = create_scheduler()
         self.__exporters: dict[str, _Exporter] = {}
@@ -1544,7 +1545,7 @@ class ExporterManager(BaseComponentManager):
 
     async def __run__(self) -> None:
         self.__scope = _exporter_scope(self)
-        unsubscribe = self.__system__.__subscribe_flushes__(self.__flushed)
+        unsubscribe = self.__node__.__subscribe_flushes__(self.__flushed)
         try:
             self.__sync_schedules()
             self.__scheduler.start()
@@ -1565,11 +1566,11 @@ class ExporterManager(BaseComponentManager):
     def add(self, exporter: ExporterConfig) -> None:
         """Register an exporter, replacing any registered under the same name."""
         self.remove(exporter.name)
-        registered = _Exporter(exporter, self.__system__.address)
+        registered = _Exporter(exporter, self.__node__.address)
         registered.path.check(self.__mount(exporter))
         omitted = registered.writer.check(registered.schema)
         if omitted:
-            self.__system__.log.warning(
+            self.__node__.log.warning(
                 f"Exporter '{exporter.name}' leaves out the fields its format cannot store: "
                 + ", ".join(f"'{path}'" for path in omitted)
             )
@@ -1592,7 +1593,7 @@ class ExporterManager(BaseComponentManager):
             missing.
         """
         registered = self.__exporters.get(name)
-        if registered is None or self.__system__.get_mount(registered.config.mount) is None:
+        if registered is None or self.__node__.get_mount(registered.config.mount) is None:
             return None
 
         period = registered.config.period
@@ -1980,7 +1981,7 @@ class ExporterManager(BaseComponentManager):
             except Exception as exception:
                 live.restore()
                 if not failing:
-                    self.__system__.log.warning(
+                    self.__node__.log.warning(
                         f"Exporter '{exporter.name}' failed to write live and retries every "
                         f"interval: {exception}"
                     )
@@ -2006,7 +2007,7 @@ class ExporterManager(BaseComponentManager):
             start for start, _ in periods(exporter.period, first, started + TICK) if start
         ] or [current]
         if len(starts) > _START_CHECKS:
-            self.__system__.log.warning(
+            self.__node__.log.warning(
                 f"Exporter '{exporter.name}' checks only its newest {_START_CHECKS} periods "
                 f"at start, so a run must write any records before "
                 f"{starts[-_START_CHECKS].isoformat()}"
@@ -2064,7 +2065,7 @@ class ExporterManager(BaseComponentManager):
         try:
             last = await self.__last_key(registered, target.path)
         except ExportFileError as exception:
-            self.__system__.log.warning(
+            self.__node__.log.warning(
                 f"Exporter '{exporter.name}' cannot read where '{target.relative.as_posix()}' "
                 f"ends, so it leaves the file as it is: {exception}"
             )
@@ -2096,9 +2097,9 @@ class ExporterManager(BaseComponentManager):
         after = _bounds(exporter.period, start)[0]
         relative = registered.path.render(self.__mount(exporter), after)
         range = f" --after {after.isoformat()}" if after is not None else ""
-        self.__system__.log.warning(
+        self.__node__.log.warning(
             f"Exporter '{exporter.name}' cannot add records to '{relative}' without rewriting "
-            f"it, so they stay in the database until `ceres export {self.__system__.address} "
+            f"it, so they stay in the database until `ceres export {self.__node__.address} "
             f"{exporter.name}{range}` writes the file"
         )
 
@@ -2214,7 +2215,7 @@ class ExporterManager(BaseComponentManager):
             self.start(name, after, now)
         except AlreadyExistsError:
             # The next scheduled run's lookback covers the periods this one skips.
-            self.__system__.log.warning(
+            self.__node__.log.warning(
                 f"Exporter '{name}' skipped a scheduled run behind two pending runs"
             )
 
@@ -2229,13 +2230,13 @@ class ExporterManager(BaseComponentManager):
     def __records(self, exporter: ExporterConfig) -> Any:
         match exporter.exports:
             case EntityType.MESSAGE:
-                return self.__system__.messages
+                return self.__node__.messages
             case EntityType.PARTICLE:
-                return self.__system__.particles
+                return self.__node__.particles
             case EntityType.ALERT:
-                return self.__system__.alerts
+                return self.__node__.alerts
             case EntityType.LOG_ENTRY:
-                return self.__system__.log
+                return self.__node__.log
 
     def __query(
         self,
@@ -2259,9 +2260,9 @@ class ExporterManager(BaseComponentManager):
         return self.__records(exporter).where(filter)
 
     def __mount(self, exporter: ExporterConfig) -> Mount:
-        mount = self.__system__.get_mount(exporter.mount)
+        mount = self.__node__.get_mount(exporter.mount)
         if mount is None:
-            raise ValueError(f"component has no mount '{exporter.mount}'")
+            raise ValueError(f"{self.__node__.address} has no mount '{exporter.mount}'")
 
         # A period starts at a UTC boundary, so its file says which period it holds only in UTC.
         return Mount(mount, zone="utc")
@@ -2273,7 +2274,7 @@ class ExporterManager(BaseComponentManager):
         files: list[tuple[ExportSpan, ExportSpan]],
     ) -> None:
         exporter, path = registered.config, registered.path
-        events = self.__system__.events
+        events = self.__node__.events
         events.emit(
             ExportRunStartedEvent,
             exporter=run.exporter,
@@ -2355,7 +2356,7 @@ class ExporterManager(BaseComponentManager):
             f"kept {run.kept} existing files" if run.kept else "",
             f"removed {run.removed} files" if run.removed else "",
         ]
-        self.__system__.log.info(
+        self.__node__.log.info(
             f"Exporter '{run.exporter}' wrote {run.count} records over "
             f"[{run.after.isoformat()}, {run.before.isoformat()}) to {len(run.files)} files"
             + (f": {shown}" if shown else "")
@@ -2369,7 +2370,7 @@ class ExporterManager(BaseComponentManager):
             ended=datetime.now(UTC),
             exception=str(exception) or type(exception).__name__,
         )
-        self.__system__.events.emit(
+        self.__node__.events.emit(
             ExportRunFailedEvent,
             exporter=run.exporter,
             run=run.id,

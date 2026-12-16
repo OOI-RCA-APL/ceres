@@ -31,9 +31,11 @@ if TYPE_CHECKING:
     from ceres.__internal__.database.writer import BacklogSettings, FlushSubscriber, WriterReport
     from ceres.component import Component, ComponentFilter, ComponentFilterArgs, ComponentSystem
     from ceres.config import ComponentConfig, Config, LoggingConfig
+    from ceres.data import Name
     from ceres.database import Database
     from ceres.engine import Engine
     from ceres.item import Item
+    from ceres.mount import Mount
 
 with __lazy_imports__(__name__):
     from ceres.alert import BoundAlertManager
@@ -124,6 +126,10 @@ class Node(Tasklet, NodeSource):
     @abstractmethod
     def config(self) -> Config | ComponentConfig | None:
         """The resolved configuration for this node, or `None` if no configuration applies."""
+
+    @abstractmethod
+    def get_mount(self, name: Name, /) -> Mount | None:
+        """Return the mount this node lists under `name`, or `None` when it lists none."""
 
     @cached_property
     def messages(self) -> BoundMessageManager:

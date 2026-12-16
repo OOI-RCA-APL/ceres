@@ -1724,6 +1724,12 @@ class Config(ConfigMeta, config={"extra": "forbid"}):
     jobs: list[JobConfig] = Field(default_factory=list)
     """Jobs for the whole engine, each naming the `component` it calls."""
 
+    exporters: list[Annotated[ExporterConfig, Field(discriminator="exports")]] = Field(
+        default_factory=list
+    )
+    """Exporters for the whole engine, exporting every record unless their `where` names an
+    address, into a mount of `server.files.mounts`."""
+
     @field_validator("components")
     def _validate_components(cls, components: list[ComponentConfig]) -> list[ComponentConfig]:
         for component_name, group in group_by(components, lambda current: current.name):
@@ -1751,6 +1757,29 @@ class Config(ConfigMeta, config={"extra": "forbid"}):
                 raise ValueError(f"engine job '{job.name}' needs the `component` it calls")
 
         return jobs
+
+    @model_validator(mode="after")
+    def _validate_exporters(self) -> Self:
+        for name, group in group_by(self.exporters, lambda current: current.name):
+            if len(list(group)) > 1:
+                raise ValueError(f"duplicate engine exporter name '{name}'")
+
+        mounts = self.server.files.mounts
+        for exporter in self.exporters:
+            setting = mounts.get(exporter.mount)
+            if setting is None:
+                raise ValueError(
+                    f"engine exporter '{exporter.name}' writes to mount '{exporter.mount}', "
+                    "which `server.files.mounts` does not list"
+                )
+
+            if setting["access"] in ("view", "none"):
+                raise ValueError(
+                    f"engine exporter '{exporter.name}' writes to mount '{exporter.mount}', "
+                    "which is read-only"
+                )
+
+        return self
 
     @override
     async def _check_components(self) -> list[ComponentError]:

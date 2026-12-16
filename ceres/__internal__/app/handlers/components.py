@@ -21,6 +21,7 @@ from ceres.component import (
     ActionBinding,
     Component,
     ComponentAccessLevel,
+    ComponentSystem,
     ProcedureBinding,
     ProcedureType,
     QueryBinding,
@@ -109,8 +110,8 @@ class ExporterInfo(DataObject):
     """The exporter's most recent run, `None` before its first."""
 
 
-def _describe_exporters(component: Component) -> list[ExporterInfo]:
-    exporters = component.system.exporters
+def _describe_exporters(owner: Engine | ComponentSystem) -> list[ExporterInfo]:
+    exporters = owner.exporters
     infos: list[ExporterInfo] = []
     for exporter in exporters.get_all():
         particle = exporter.particle_class()
@@ -185,7 +186,7 @@ def _describe_component(
         tags = system.tags
         particles = _described_particle_classes(component)
         mounts = component_mounts(engine, component, level)
-        exporters = _describe_exporters(component)
+        exporters = _describe_exporters(system)
     else:
         procedures = []
         connections = []

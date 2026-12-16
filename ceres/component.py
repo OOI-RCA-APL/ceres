@@ -2086,6 +2086,7 @@ class ComponentSystem(Node, ComponentSource):
         """Return a mapping of mount names to mount bindings on the underlying class."""
         return get_mount_bindings(type(self.component))
 
+    @override
     def get_mount(self, name: Name, /) -> Mount | None:
         """Return the mount the component lists under `name`.
 

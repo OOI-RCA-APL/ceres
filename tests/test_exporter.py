@@ -1108,6 +1108,18 @@ class Loading:
         return [self.component]
 
     @property
+    def address(self) -> Address:
+        return Address.ENGINE
+
+    @property
+    def exporters(self) -> Self:
+        """The engine's own exporters, of which the double has none."""
+        return self
+
+    def get_all(self) -> list[ExporterConfig]:
+        return []
+
+    @property
     def log(self) -> Self:
         return self
 

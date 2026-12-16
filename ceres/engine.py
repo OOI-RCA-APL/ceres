@@ -59,7 +59,9 @@ if TYPE_CHECKING:
 
 with __lazy_imports__(__name__):
     from ceres.database import Database, SQLiteDatabase
+    from ceres.exporter import ExporterManager
     from ceres.job import JobManager
+    from ceres.mount import Mount
     from ceres.pruner import PrunerManager
     from ceres.user import UserManager
     from ceres.user_variable import UserVariableManager
@@ -576,6 +578,28 @@ class Engine(Node):
         """Manager for the engine's jobs, each calling the component it names."""
         return JobManager(self)
 
+    @cached_property
+    def exporters(self) -> ExporterManager:
+        """Manager for the engine's exporters, which export every record unless their `where`
+        names an address, into mounts of `server.files.mounts`."""
+        return ExporterManager(self)
+
+    @override
+    def get_mount(self, name: Name, /) -> Mount | None:
+        """Return the engine mount `server.files.mounts` lists under `name`, its path resolved
+        against the project directory, or `None` when it lists none."""
+        setting = self.config.server.files.mounts.get(name)
+        if setting is None:
+            return None
+
+        base = self._project.directory.path if self._project is not None else Path.cwd()
+        return Mount(
+            base / setting["path"],
+            access=setting["access"],
+            layout=setting["layout"],
+            zone=setting["zone"],
+        )
+
     def __manager__(self, Entity: type[Entity], /) -> BaseEntityManager:
         """Return the entity manager bound to this engine for the given `Entity` type."""
         from ceres.__internal__.entity import get_entity_manager
@@ -626,7 +650,12 @@ class Engine(Node):
             self.__export(drain_pending_exports(self, self._project.state_directory))
 
         try:
-            await concurrently(super().__run__(), self.pruners.__run__(), self.jobs.__run__())
+            await concurrently(
+                super().__run__(),
+                self.pruners.__run__(),
+                self.jobs.__run__(),
+                self.exporters.__run__(),
+            )
         finally:
             if self.stopping:
                 self.log.info("Exit signal received, stopping.")
@@ -1116,8 +1145,8 @@ class Engine(Node):
             plan.applied = True
 
             self._project = None if config_path is None else Project(config_path)
-            self._sync_maintenance(self._config, config)
-            self._config = config
+            previous, self._config = self._config, config
+            self._sync_maintenance(previous, config)
 
             # Snapshot which components are currently running, we'll restart them at the end.
             running = [component.system.address for component in self.get_components(running=True)]
@@ -1277,6 +1306,15 @@ class Engine(Node):
             if self.jobs.get(job.name) != job:
                 self.jobs.remove(job.name)
                 self.jobs.add(job)
+
+        for exporter in previous.exporters:
+            if exporter not in config.exporters:
+                self.exporters.remove(exporter.name)
+
+        for exporter in config.exporters:
+            if self.exporters.get(exporter.name) != exporter:
+                self.exporters.remove(exporter.name)
+                self.exporters.add(exporter)
 
     def _served(self, config: Config) -> Config:
         """Rewrite the server section of `config` with the development override, if any."""

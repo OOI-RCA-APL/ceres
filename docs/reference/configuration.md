@@ -21,6 +21,7 @@ spelling of any multi-word key is accepted too.
 | `access` | `deny` or `view` or `operate` or `manage` |
 | `pruners` | [`pruners`](#pruners), [`pruners`](#pruners), [`pruners`](#pruners), [`pruners`](#pruners) |
 | `jobs` | [`jobs`](#jobs) |
+| `exporters` | [`exporters`](#exporters), [`exporters`](#exporters), [`exporters`](#exporters), [`exporters`](#exporters) |
 
 ## `service`
 
@@ -607,3 +608,84 @@ Configuration for a scheduled job that calls a component's procedure. A job name
 | `retries` | integer | `0` | Number of additional attempts if the procedure raises. |
 | `retry-delay` | string | `'PT5S'` | Delay between retry attempts. |
 | `grace` | string |  | How late a scheduled run may start, the component's `scheduling.grace` when omitted. |
+
+## `exporters`
+
+Exporter configuration that writes stored `Message` records to files.
+
+| Key | Type | Default | Description |
+| --- | --- | --- | --- |
+| `interval` | string | `'PT5S'` |  |
+| `name` | string | required |  |
+| `exports` | string | `'message'` |  |
+| `where` | object or list of object |  |  |
+| `format` | `csv` or `jsonl` or `netcdf` or `raw` or [`ExporterFormatConfig`](#exporterformatconfig) | required |  |
+| `fields` | string or list of string or object |  |  |
+| `mount` | string | `'output'` |  |
+| `period` | `hour` or `day` or `month` or `all` | required |  |
+| `path` | string |  |  |
+| `live` | boolean |  |  |
+| `schedule` | [`CronSchedule`](#cronschedule) or [`IntervalSchedule`](#intervalschedule) or [`OrSchedule`](#orschedule) |  |  |
+| `grace` | string |  |  |
+| `lookback` | integer |  |  |
+
+## `exporters`
+
+Exporter configuration that writes stored `Particle` records to files.
+
+| Key | Type | Default | Description |
+| --- | --- | --- | --- |
+| `interval` | string | `'PT5S'` |  |
+| `name` | string | required |  |
+| `exports` | string | `'particle'` |  |
+| `where` | object or list of object |  |  |
+| `format` | `csv` or `jsonl` or `netcdf` or `raw` or [`ExporterFormatConfig`](#exporterformatconfig) | required |  |
+| `fields` | string or list of string or object |  |  |
+| `mount` | string | `'output'` |  |
+| `period` | `hour` or `day` or `month` or `all` | required |  |
+| `path` | string |  |  |
+| `live` | boolean |  |  |
+| `schedule` | [`CronSchedule`](#cronschedule) or [`IntervalSchedule`](#intervalschedule) or [`OrSchedule`](#orschedule) |  |  |
+| `grace` | string |  |  |
+| `lookback` | integer |  |  |
+| `type` | string |  | Particle class to export, whose data fields become columns. A format whose columns are fixed, such as `csv`, needs it. |
+
+## `exporters`
+
+Exporter configuration that writes stored `Alert` records to files.
+
+| Key | Type | Default | Description |
+| --- | --- | --- | --- |
+| `interval` | string | `'PT5S'` |  |
+| `name` | string | required |  |
+| `exports` | string | `'alert'` |  |
+| `where` | object or list of object |  |  |
+| `format` | `csv` or `jsonl` or `netcdf` or `raw` or [`ExporterFormatConfig`](#exporterformatconfig) | required |  |
+| `fields` | string or list of string or object |  |  |
+| `mount` | string | `'output'` |  |
+| `period` | `hour` or `day` or `month` or `all` | required |  |
+| `path` | string |  |  |
+| `live` | boolean |  |  |
+| `schedule` | [`CronSchedule`](#cronschedule) or [`IntervalSchedule`](#intervalschedule) or [`OrSchedule`](#orschedule) |  |  |
+| `grace` | string |  |  |
+| `lookback` | integer |  |  |
+
+## `exporters`
+
+Exporter configuration that writes stored `LogEntry` records to files.
+
+| Key | Type | Default | Description |
+| --- | --- | --- | --- |
+| `interval` | string | `'PT5S'` |  |
+| `name` | string | required |  |
+| `exports` | string | `'log-entry'` |  |
+| `where` | object or list of object |  |  |
+| `format` | `csv` or `jsonl` or `netcdf` or `raw` or [`ExporterFormatConfig`](#exporterformatconfig) | required |  |
+| `fields` | string or list of string or object |  |  |
+| `mount` | string | `'output'` |  |
+| `period` | `hour` or `day` or `month` or `all` | required |  |
+| `path` | string |  |  |
+| `live` | boolean |  |  |
+| `schedule` | [`CronSchedule`](#cronschedule) or [`IntervalSchedule`](#intervalschedule) or [`OrSchedule`](#orschedule) |  |  |
+| `grace` | string |  |  |
+| `lookback` | integer |  |  |

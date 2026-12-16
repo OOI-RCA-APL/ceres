@@ -10,7 +10,7 @@ from ceres.__internal__.app.handlers.components import (
 )
 from ceres.__internal__.app.shared import get_component_access
 from ceres.__internal__.pending_exports import PendingExport
-from ceres.component import Component, ComponentAccessLevel
+from ceres.component import ComponentAccessLevel, ComponentSystem
 from ceres.data import DataObject, DateTime
 from ceres.error import (
     NotFoundError,
@@ -69,15 +69,38 @@ async def get_component_exporters(
     actor: Actor,
     address: Address,
 ) -> list[ExporterInfo]:
-    """Return the exporters of the component at the given address.
+    """Return the exporters of the component at the given address, or the engine's at `@`.
 
-    Available to anyone who can access the component at all.
+    Available to anyone who can access the component at all, and the engine's to anyone signed
+    in.
 
     Raises:
         NotFoundError: If no component matches the given address.
         NotPermittedError: If the caller has no access to the component.
     """
-    return _describe_exporters(await _resolve_component(engine, actor, address))
+    return _describe_exporters(await _exporter_owner(engine, actor, address, operate=False))
+
+
+async def _exporter_owner(
+    engine: Engine, actor: Actor, address: Address, *, operate: bool
+) -> Engine | ComponentSystem:
+    """The engine at `@`, or the component system at `address`, whose exporters the caller may
+    see, and run with `operate`."""
+    if address.is_engine:
+        # The engine's exporters write every record, so running one is an administrator's call.
+        if not (actor.admin if operate else actor.authenticated):
+            raise NotPermittedError()
+
+        return engine
+
+    component = await _resolve_component(engine, actor, address)
+    if operate and not actor.unrestricted:
+        # A run writes files, so starting one needs operate access.
+        access = await get_component_access(engine, actor.user, component)
+        if access is None or access < ComponentAccessLevel.OPERATE:
+            raise NotPermittedError()
+
+    return component.system
 
 
 async def _resolve_exporter(
@@ -87,17 +110,12 @@ async def _resolve_exporter(
     name: str,
     *,
     operate: bool,
-) -> Component:
-    component = await _resolve_component(engine, actor, address)
-    if operate and not actor.unrestricted:
-        # A run writes files, so starting one needs operate access.
-        access = await get_component_access(engine, actor.user, component)
-        if access is None or access < ComponentAccessLevel.OPERATE:
-            raise NotPermittedError()
-    if component.system.exporters.get(name) is None:
+) -> Engine | ComponentSystem:
+    owner = await _exporter_owner(engine, actor, address, operate=operate)
+    if owner.exporters.get(name) is None:
         raise NotFoundError()
 
-    return component
+    return owner
 
 
 async def get_exporter_runs(
@@ -114,8 +132,8 @@ async def get_exporter_runs(
         NotFoundError: If no component or exporter matches.
         NotPermittedError: If the caller has no access to the component.
     """
-    component = await _resolve_exporter(engine, actor, address, name, operate=False)
-    return component.system.exporters.get_runs(name)
+    owner = await _resolve_exporter(engine, actor, address, name, operate=False)
+    return owner.exporters.get_runs(name)
 
 
 async def start_exporter_run(
@@ -131,17 +149,18 @@ async def start_exporter_run(
 
     Raises:
         NotFoundError: If no component or exporter matches.
-        NotPermittedError: If the caller lacks operate access to the component.
+        NotPermittedError: If the caller lacks operate access to the component, or is no
+            administrator for an engine exporter.
         NotRunningError: If the component is not running.
         ValidationFailedError: If `on_conflict` is `error` and files the run would write
             already exist.
         AlreadyExistsError: If one run of the exporter already waits for another.
     """
-    component = await _resolve_exporter(engine, actor, address, name, operate=True)
-    if not component.system.running:
+    owner = await _resolve_exporter(engine, actor, address, name, operate=True)
+    if not owner.running:
         raise NotRunningError()
 
-    exporters = component.system.exporters
+    exporters = owner.exporters
     try:
         if request.dry_run:
             return await exporters.plan(
