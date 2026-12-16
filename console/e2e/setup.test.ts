@@ -1,3 +1,5 @@
+import { readFile } from 'node:fs/promises'
+
 import { Engine } from './engine'
 import { test as base, expect, expectPage, notice } from './fixtures'
 
@@ -18,6 +20,7 @@ const created = (username: string) => `Created administrator "${username}".`
 
 test.describe('first administrator', () => {
   test('is created on the engine machine without a setup code', async ({ fresh, page }) => {
+    await expect.poll(() => readFile(fresh.logPath, 'utf8')).toContain('No user exists yet.')
     await page.goto(`${fresh.url}/login`)
 
     await expect(page.getByRole('heading', { name: 'Create Administrator' })).toBeVisible()

@@ -321,6 +321,13 @@ async def test_bad_credentials_are_refused() -> None:
 _ADMINISTRATOR = {"username": "first", "email": "first@example.com", "password": ADMIN_PASSWORD}
 
 
+async def test_an_engine_without_authentication_offers_no_setup() -> None:
+    async with _serve(authentication=False) as (_engine, client):
+        assert (await client.get("/api/auth/features")).json()["setup"] is None
+        response = await client.post("/api/auth/setup", json=_ADMINISTRATOR)
+        assert response.json()["type"] == "setup-closed-error"
+
+
 async def test_the_first_administrator_is_created_from_this_machine_once() -> None:
     async with _serve() as (engine, client):
         setup = (await client.get("/api/auth/features")).json()["setup"]

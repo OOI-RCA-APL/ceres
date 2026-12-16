@@ -1116,8 +1116,11 @@ class Engine(Node):
                 self.log.info(listener)
 
             # The code itself stays out of the log, which the database stores.
-            if self._server.config.authentication is not None and await self.users.first() is None:
-                self.log.warning(
+            if (
+                self._server.config.authentication is not None
+                and await self.users.where().first() is None
+            ):
+                self.log.info(
                     "No user exists yet. Open the web console to create the first administrator, "
                     "or from another machine use the link `ceres console url` prints."
                 )
