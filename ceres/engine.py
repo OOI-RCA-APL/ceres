@@ -26,7 +26,7 @@ from ceres.__internal__.server import Server
 from ceres.__internal__.utilities.collections import uniq
 from ceres.__internal__.utilities.typing import as_component_system
 from ceres.address import Address, AddressSelector, DynamicAddress
-from ceres.concurrency import cancel, sleep
+from ceres.concurrency import cancel, concurrently, sleep
 from ceres.config import Config, ConfigCheckType, ConfigSource, collect_unresolved_reference_errors
 from ceres.data import DataObject, Name, PasswordHash, dump, simplify, to_json
 from ceres.error import (
@@ -59,6 +59,8 @@ if TYPE_CHECKING:
 
 with __lazy_imports__(__name__):
     from ceres.database import Database, SQLiteDatabase
+    from ceres.job import JobManager
+    from ceres.pruner import PrunerManager
     from ceres.user import UserManager
     from ceres.user_variable import UserVariableManager
     from ceres.workspace import WorkspaceEditManager, WorkspaceManager
@@ -563,6 +565,17 @@ class Engine(Node):
         """Manager for in-progress workspace edits."""
         return WorkspaceEditManager(self)
 
+    @cached_property
+    def pruners(self) -> PrunerManager:
+        """Manager for the engine's pruners, which delete from every record unless their
+        `where` names an address."""
+        return PrunerManager(self)
+
+    @cached_property
+    def jobs(self) -> JobManager:
+        """Manager for the engine's jobs, each calling the component it names."""
+        return JobManager(self)
+
     def __manager__(self, Entity: type[Entity], /) -> BaseEntityManager:
         """Return the entity manager bound to this engine for the given `Entity` type."""
         from ceres.__internal__.entity import get_entity_manager
@@ -613,7 +626,7 @@ class Engine(Node):
             self.__export(drain_pending_exports(self, self._project.state_directory))
 
         try:
-            await super().__run__()
+            await concurrently(super().__run__(), self.pruners.__run__(), self.jobs.__run__())
         finally:
             if self.stopping:
                 self.log.info("Exit signal received, stopping.")

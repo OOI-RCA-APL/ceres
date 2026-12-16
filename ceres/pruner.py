@@ -2,7 +2,7 @@ from asyncio import CancelledError
 from threading import Lock
 from typing import TYPE_CHECKING, Any, cast
 
-from ceres.__internal__.manager import BaseComponentManager
+from ceres.__internal__.manager import BaseNodeManager
 from ceres.__internal__.scheduling import add_schedule, create_scheduler
 from ceres.concurrency import sleep
 from ceres.config import PrunerConfig  # noqa: TC001 (APScheduler reads `__run` annotations)
@@ -21,16 +21,17 @@ from ceres.event import (
 if TYPE_CHECKING:
     from apscheduler.job import Job as InternalJob
 
-    from ceres.__internal__.protocols import ComponentSource
+    from ceres.__internal__.protocols import NodeSource
 
 
-class PrunerManager(BaseComponentManager):
-    """Component-level manager that schedules and runs registered `PrunerConfig` jobs.
+class PrunerManager(BaseNodeManager):
+    """Manager that schedules and runs the `PrunerConfig` jobs of a component or the engine.
 
-    Each pruner deletes entries of a configured entity type that match its filter, on a cron
-    schedule. Lifecycle events (`PrunerAddedEvent`, `PruneStartedEvent`, `PruneCompletedEvent`,
+    Each pruner deletes entries of a configured entity type that match its `where`, on a
+    schedule. A component's pruners default to its own records, and the engine's to every
+    record. Lifecycle events (`PrunerAddedEvent`, `PruneStartedEvent`, `PruneCompletedEvent`,
     `PruneCancelledEvent`, `PruneExceptionEvent`, `PruneEndedEvent`, `PrunerRemovedEvent`) are
-    emitted on the system event stream so listeners can track progress.
+    emitted from the owning node so listeners can track progress.
     """
 
     __slots__ = (
@@ -39,7 +40,7 @@ class PrunerManager(BaseComponentManager):
         "__lock",
     )
 
-    def __init__(self, source: ComponentSource, /) -> None:
+    def __init__(self, source: NodeSource, /) -> None:
         super().__init__(source)
         self.__scheduler = create_scheduler()
         self.__pruners: dict[str, PrunerConfig] = {}
@@ -75,7 +76,7 @@ class PrunerManager(BaseComponentManager):
         """
         with self.__lock:
             self.__pruners[pruner.name] = pruner
-            self.__system__.events.emit(PrunerAddedEvent, pruner=pruner.name)
+            self.__node__.events.emit(PrunerAddedEvent, pruner=pruner.name)
             self.__sync_pruners()
 
     def get(self, name: str) -> PrunerConfig | None:
@@ -113,7 +114,7 @@ class PrunerManager(BaseComponentManager):
             pruner = self.__pruners.pop(name, None)
 
         if pruner is not None:
-            self.__system__.events.emit(PrunerRemovedEvent, pruner=pruner.name)
+            self.__node__.events.emit(PrunerRemovedEvent, pruner=pruner.name)
 
         return pruner
 
@@ -139,34 +140,34 @@ class PrunerManager(BaseComponentManager):
                 )
 
     async def __run(self, pruner: PrunerConfig) -> None:
-        self.__system__.events.emit(PruneStartedEvent, pruner=pruner.name)
+        self.__node__.events.emit(PruneStartedEvent, pruner=pruner.name)
 
         match pruner.prunes:
             case EntityType.MESSAGE:
-                manager = self.__system__.messages
+                manager = self.__node__.messages
             case EntityType.PARTICLE:
-                manager = self.__system__.particles
+                manager = self.__node__.particles
             case EntityType.ALERT:
-                manager = self.__system__.alerts
+                manager = self.__node__.alerts
             case EntityType.LOG_ENTRY:
-                manager = self.__system__.log
+                manager = self.__node__.log
 
         try:
             deleted = await manager.where(cast("Any", pruner.filter)).delete()
 
-            self.__system__.events.emit(
+            self.__node__.events.emit(
                 PruneCompletedEvent,
                 pruner=pruner.name,
                 deleted=deleted,
             )
         except CancelledError:
-            self.__system__.events.emit(PruneCancelledEvent, pruner=pruner.name)
+            self.__node__.events.emit(PruneCancelledEvent, pruner=pruner.name)
             raise
         except Exception as exception:
-            self.__system__.events.emit(
+            self.__node__.events.emit(
                 PruneExceptionEvent,
                 pruner=pruner.name,
                 exception=trace(exception),
             )
         finally:
-            self.__system__.events.emit(PruneEndedEvent, pruner=pruner.name)
+            self.__node__.events.emit(PruneEndedEvent, pruner=pruner.name)

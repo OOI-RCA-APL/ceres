@@ -70,6 +70,22 @@ async def test_a_job_calls_its_own_component_a_child_or_any_address(tmp_path: Pa
         )
 
 
+async def test_an_engine_job_calls_the_component_it_names(tmp_path: Path) -> None:
+    Target.calls.clear()
+
+    async with _running(tmp_path) as engine:
+        engine.jobs.add(
+            validate(JobConfig, {"component": "other", "call": "ping", "schedule": "1s"})
+        )
+
+        await wait_for_condition("the engine job ran", lambda: "@other" in Target.calls, 30)
+
+
+def test_an_engine_job_names_its_component() -> None:
+    with pytest.raises(ValueError, match="needs the `component` it calls"):
+        Engine().jobs.add(validate(JobConfig, {"call": "ping", "schedule": "1s"}))
+
+
 def test_a_job_names_its_procedure_with_call() -> None:
     with pytest.raises(ValueError, match="`call: ping`"):
         validate(JobConfig, {"action": "ping", "schedule": "1s"})
