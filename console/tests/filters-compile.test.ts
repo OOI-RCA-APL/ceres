@@ -111,28 +111,32 @@ describe('the registry', () => {
           fields: [
             { name: 'address', schema: { type: 'string' } },
             { name: 'depth', schema: { type: 'number' } },
+            { name: 'stamp', schema: { type: 'string' } },
           ],
         },
       ]),
     ]
     const ranked = (search: string) => matchDefinitions(offered, search).map(definitionKey)
+    const data = ['reading/data.address', 'reading/data.depth', 'reading/data.stamp']
 
-    it('puts record fields first', () => {
+    it('puts every record field the search matches first', () => {
       expect(ranked('addr')).toEqual(['address', 'reading/data.address'])
+      // Inside "Timestamp" is still ahead of the data field the search begins.
+      expect(ranked('stamp')).toEqual(['timestamp', 'reading/data.stamp'])
     })
 
-    it('follows the record fields a search begins with every data field on the word data', () => {
-      expect(ranked('da')).toEqual(['reading/data.address', 'reading/data.depth'])
+    it('follows the record fields with every data field on a portion of the word data', () => {
+      expect(ranked('da')).toEqual(data)
       const messages = [...definitionsFor('messages'), ...offered]
-      expect(matchDefinitions(messages, 'd').slice(0, 3).map(definitionKey)).toEqual([
+      expect(matchDefinitions(messages, 'd').slice(0, 2).map(definitionKey)).toEqual([
         'data',
         'direction',
-        'reading/data.address',
       ])
+      expect(matchDefinitions(messages, 'd').slice(-3).map(definitionKey)).toEqual(data)
     })
 
     it('matches only data fields by what follows `data.`', () => {
-      expect(ranked('data.')).toEqual(['reading/data.address', 'reading/data.depth'])
+      expect(ranked('data.')).toEqual(data)
       expect(ranked('data.dep')).toEqual(['reading/data.depth'])
     })
   })

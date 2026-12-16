@@ -283,14 +283,15 @@ export function matchDefinitions(
   )
 
   const ranked = [...prefixed, ...contained]
+  if (isDataPath) {
+    return ranked
+  }
+
+  // Every record field the search matches leads, so `d` opens on "Direction". A search on a
+  // portion of the word `data` is on its way to `data.`, so every data field follows them.
   const isData = (definition: FilterDefinition) => definition.particleType != null
-  // Record fields the search begins lead. A search on a portion of the word `data` is then on its
-  // way to `data.`, so every data field follows them, `d` still opening on "Direction".
-  const leading = isDataPath
-    ? ranked
-    : [
-        ...prefixed.filter((item) => !isData(item)),
-        ...(prefersData ? definitions.filter(isData) : []),
-      ]
-  return [...leading, ...ranked.filter((definition) => !leading.includes(definition))]
+  return [
+    ...ranked.filter((definition) => !isData(definition)),
+    ...(prefersData ? definitions.filter(isData) : ranked.filter(isData)),
+  ]
 }
