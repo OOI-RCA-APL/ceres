@@ -41,7 +41,7 @@ pub fn load_env(config: Option<&Path>) {
 pub struct ServerInfo {
     pub port: u16,
     pub token: String,
-    /// The code admitting first-administrator setup from another machine, set while the
+    /// The code admitting first-account setup from another machine, set while the
     /// engine serves the console with authentication on.
     #[serde(default)]
     pub setup_code: Option<String>,

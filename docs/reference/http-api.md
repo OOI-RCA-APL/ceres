@@ -39,6 +39,7 @@ caller themselves against the resource they name.
 | `POST` | `/api/auth/logout` | optional | Delete the authorization cookie. |
 | `GET` | `/api/auth/me` | optional | Return the caller's identity. |
 | `POST` | `/api/auth/refresh` | optional | Reissue the caller's identity. |
+| `POST` | `/api/auth/setup` | optional | Create the first account while no user exists. |
 
 ## Components
 

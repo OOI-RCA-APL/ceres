@@ -36,7 +36,7 @@ impl Client {
         if client.alive() { Some(client) } else { None }
     }
 
-    /// The setup code the running engine admits first-administrator setup with, if any.
+    /// The setup code the running engine admits first-account setup with, if any.
     pub fn setup_code(&self) -> Option<&str> {
         self.info.setup_code.as_deref()
     }

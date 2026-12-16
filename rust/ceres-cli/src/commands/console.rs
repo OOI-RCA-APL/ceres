@@ -13,14 +13,14 @@ use crate::output::Output;
 use crate::project::Project;
 
 /// Write the project's web console URL to stdout, or its setup link while the running
-/// engine waits for its first administrator.
+/// engine waits for its first account.
 pub fn url(project: &Project, output: &Output) -> Result<()> {
     output.put(console_link(project)?);
     Ok(())
 }
 
 /// Open the project's web console in a browser, on its setup link while the running
-/// engine waits for its first administrator.
+/// engine waits for its first account.
 pub fn open(project: &Project) -> Result<()> {
     let url = console_link(project)?;
 
@@ -47,13 +47,13 @@ fn console_link(project: &Project) -> Result<String> {
     })
 }
 
-/// What the engine reports about first-administrator setup, open while `setup` is set.
+/// What the engine reports about first-account setup, open while `setup` is set.
 #[derive(Deserialize)]
 struct Features {
     setup: Option<IgnoredAny>,
 }
 
-/// The setup code of a running engine that still waits for its first administrator.
+/// The setup code of a running engine that still waits for its first account.
 fn pending_setup_code(project: &Project) -> Option<String> {
     let client = Client::connect_alive(project)?;
     let code = client.setup_code()?.to_string();

@@ -302,6 +302,28 @@
         ]
       }
     },
+    "/api/auth/setup": {
+      "post": {
+        "responses": {
+          "200": {
+            "description": "The request succeeded."
+          },
+          "default": {
+            "description": "The request failed, carrying an error."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {}
+        ],
+        "summary": "Create the first account while no user exists.",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
     "/api/components": {
       "get": {
         "responses": {

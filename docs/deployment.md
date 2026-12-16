@@ -197,6 +197,23 @@ ceres console open    # Open in browser.
 ceres console url     # Print the URL.
 ```
 
+#### The First Account
+
+With `server.authentication` set and no users yet, the console's login page shows "Create Account" instead of signing in. The first account is an administrator unless its "Administrator" switch is turned off. Once any user exists, the page goes back to signing in and the server refuses to create another account this way.
+
+A browser on the engine's own machine creates the account directly. A browser anywhere else needs the engine's setup code, which `ceres console url` and `ceres console open` add to the link they give while no user exists:
+
+```sh
+$ ceres console url
+http://localhost:8080/login?setup=7KQ2-M9XD
+```
+
+The engine makes a new code each time it starts and keeps it out of its logs. A request that arrives through a proxy counts as remote, since the proxy itself connects from the same machine. Without `server.authentication` there are no accounts and nothing to set up. To recover a lost password, set a new one from the project directory, which the CLI stores hashed like any other:
+
+```sh
+ceres users update --where 'username eq alice' --set '{password: <new-password>}'
+```
+
 ### Engine Resources
 
 The engine measures its own process, the machine, the disks holding the project, the SQLite database file and each engine mount, and the database every 5 seconds. When the database is a PostgreSQL server on the same machine, the measurement includes that server's processes, and on PostgreSQL it lists each table's size with the planner's row estimate. The SQLite family reports no per-table sizes, since measuring them reads the whole file. The last hour of measurements stays in memory. Once a minute the engine stores that minute's average and maximum in the `engine_metrics` table, and it deletes stored rows older than a day. `engine.metrics` sets all three intervals:
