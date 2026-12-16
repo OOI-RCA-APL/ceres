@@ -1,7 +1,7 @@
 <script lang="ts" setup>
 import type { DropdownMenuItem } from '@nuxt/ui'
 import { useDocumentVisibility, useEventListener } from '@vueuse/core'
-import { debounce } from 'lodash-es'
+import { debounce, uniqBy } from 'lodash-es'
 import { nextTick, onMounted, reactive, watch, watchEffect } from 'vue'
 
 import { useEngine } from '@/api/engine'
@@ -9,7 +9,7 @@ import type { Record } from '@/api/entity'
 import CFilterBar from '@/components/c-filter-bar.vue'
 import { recordRowHeight } from '@/components/c-record-view-record.vue'
 import { compileQuery, hasValue, seedQueryFromFilter } from '@/filters/compile'
-import { definitionsForColumn } from '@/filters/definitions'
+import { dataFieldDefinitions, definitionsForColumn } from '@/filters/definitions'
 import type { RecordKind } from '@/filters/definitions'
 import { flattenQuery, isBlock } from '@/filters/model'
 import icons from '@/icons'
@@ -78,25 +78,40 @@ const addressFilterOptions = $computed(() =>
   ]),
 )
 
-/** Every connection name the address filter can reach, offered as a connection condition's
-value.
- *
- * Drawn from the filter rather than from the workspace's placement, since a workspace at the
- * engine root places every component in scope and a view narrowed to one of them would
- * otherwise complete connection names belonging to the others.
- */
-const connectionFilterOptions = $computed(() => {
+/** The components the address filter reaches, within the workspace's placement.
+
+Drawn from the filter rather than from the placement alone, since a workspace at the engine root
+places every component in scope and a view narrowed to one of them would otherwise complete
+connection names and data fields belonging to the others.
+*/
+const reachableComponents = $computed(() => {
   const selected = resolvedFilter.address
-  const reachable =
-    selected == null
-      ? scopedComponents
-      : scopedComponents.filter((component) => selected.selects(component.address))
-  return [
-    ...new Set(
-      reachable.flatMap((component) => component.connections.map((connection) => connection.name)),
-    ),
-  ]
+  return selected == null
+    ? scopedComponents
+    : scopedComponents.filter((component) => selected.selects(component.address))
 })
+
+/** Every connection name the address filter can reach, offered as a connection condition's
+value. */
+const connectionFilterOptions = $computed(() => [
+  ...new Set(
+    reachableComponents.flatMap((component) =>
+      component.connections.map((connection) => connection.name),
+    ),
+  ),
+])
+
+/** The data fields of every particle type the address filter can reach, each type once. */
+const dataFilterDefinitions = $computed(() =>
+  widget.type === 'particles'
+    ? dataFieldDefinitions(
+        uniqBy(
+          reachableComponents.flatMap((component) => component.particles),
+          (type) => type.type,
+        ),
+      )
+    : [],
+)
 
 const columns = $computed(() => [
   { label: 'Timestamp', name: 'timestamp', minWidth: 88 },
@@ -678,6 +693,7 @@ useStream(debouncedFilter as never, async (record: Record) => {
       v-model="widget.query"
       :address-options="addressFilterOptions"
       :connection-options="connectionFilterOptions"
+      :data-definitions="dataFilterDefinitions"
       :record-kind="recordKind"
     />
     <c-separator />

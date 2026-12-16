@@ -5,7 +5,10 @@ import { nextTick, provide } from 'vue'
 import { useDialogs } from '@/dialogs'
 import {
   defaultTextField,
+  definitionKey,
   definitionsFor,
+  describeDefinition,
+  findDefinition,
   getFilterDefinition,
   matchDefinitions,
 } from '@/filters/definitions'
@@ -33,8 +36,12 @@ const {
   recordKind,
   addressOptions = [],
   connectionOptions = [],
+  dataDefinitions = [],
 } = defineProps<{
   recordKind: RecordKind
+  /** The data fields of the particle types the hosting view reaches, offered beside the record
+  fields. */
+  dataDefinitions?: readonly FilterDefinition[]
   /** The choices an address condition offers, from the hosting view's scope. */
   addressOptions?: readonly string[]
   /** The connection names the hosting view's scope declares, offered the same way. */
@@ -66,7 +73,10 @@ let highlighted = $ref(0)
 /** The condition whose value input claims focus, the one just accepted. */
 let focusId = $ref<string | null>(null)
 
-const suggestions = $computed(() => matchDefinitions(definitionsFor(recordKind), search))
+/** Every field the bar offers, the record kind's own and then the data fields. */
+const offered = $computed(() => [...definitionsFor(recordKind), ...dataDefinitions])
+
+const suggestions = $computed(() => matchDefinitions(offered, search))
 
 /** The record kind's own text search, offered with the text as typed.
 
@@ -140,7 +150,7 @@ function qualifiedValues(): ValueSuggestion[] {
   const lowered = typed.toLowerCase()
 
   const matched: { definition: FilterDefinition; value: string; named: number }[] = []
-  for (const definition of definitionsFor(recordKind)) {
+  for (const definition of offered) {
     const term = termsFor(definition)
       .filter((candidate) => lowered.startsWith(`${candidate} `))
       .sort((first, second) => second.length - first.length)[0]
@@ -180,7 +190,7 @@ function knownValues(): ValueSuggestion[] {
   }
 
   const matched: { definition: FilterDefinition; value: string; leads: boolean }[] = []
-  for (const definition of definitionsFor(recordKind)) {
+  for (const definition of offered) {
     for (const value of valuesFor(definition)) {
       const candidate = withoutMarker(value.toLowerCase())
       if (candidate.includes(typed)) {
@@ -201,7 +211,8 @@ A field written out with its value comes first, that being the whole condition s
 and a bare value follows.
 */
 const valueSuggestions = $computed<ValueSuggestion[]>(() => {
-  const key = (suggestion: ValueSuggestion) => `${suggestion.definition.field}=${suggestion.value}`
+  const key = (suggestion: ValueSuggestion) =>
+    `${definitionKey(suggestion.definition)}=${suggestion.value}`
   const qualified = qualifiedValues()
   const named = new Set(qualified.map(key))
 
@@ -253,18 +264,34 @@ function acceptGrouping(op: 'and' | 'or') {
 }
 
 /** Put `item` in the group being built, or at the end of the bar when there is none. */
-function append(item: FilterItem) {
-  if (openBlockId == null) {
-    query = [...query, item]
-    return
-  }
+/** `base` with `item` in the group being built, or at its end when there is none. */
+function appended(base: FilterQuery, item: FilterItem): FilterQuery {
+  return openBlockId == null ? [...base, item] : withAppendedTo(base, openBlockId, item)
+}
 
-  query = withAppendedTo(query, openBlockId, item)
+/** Put `item` in the group being built, or at the end of the bar when there is none. */
+function append(item: FilterItem) {
+  query = appended(query, item)
+}
+
+/** Whether the root of the query already narrows to the particle type `type`. */
+function narrowsToType(type: string): boolean {
+  return query.some(
+    (item) =>
+      !isBlock(item) && item.field === 'type' && item.operator === 'eq' && item.value === type,
+  )
 }
 
 function accept(definition: FilterDefinition) {
   const condition = createCondition(definition.field, definition.operators[0], null)
-  append(condition)
+
+  // A data field belongs to its type, so picking one narrows the whole bar to that type too, as
+  // a chip of its own that can be removed to search every type declaring the field. The model
+  // updates only once the parent renders, so both land in one assignment.
+  const type = definition.particleType
+  const base =
+    type != null && !narrowsToType(type) ? [...query, createCondition('type', 'eq', type)] : query
+  query = appended(base, condition)
   search = ''
   highlighted = 0
   focusId = condition.id
@@ -527,7 +554,8 @@ function labelOf(item: FilterItem): string {
     return `(${item.op})`
   }
 
-  return getFilterDefinition(item.field)?.label ?? item.field
+  const definition = findDefinition(offered, item.field)
+  return definition == null ? item.field : describeDefinition(definition)
 }
 
 const reorder = usePointerReorder({
@@ -695,6 +723,7 @@ provide(filterLiftKey, {
           <c-filter-item
             :address-options="addressOptions"
             :connection-options="connectionOptions"
+            :definitions="offered"
             :focus-id="focusId"
             :group-target="groupTargetId === item.id"
             :item="item"
@@ -715,6 +744,7 @@ provide(filterLiftKey, {
       <input
         ref="inputElement"
         v-model="search"
+        aria-label="Filter"
         class="w-full bg-transparent py-0.5 font-mono text-2xs outline-none"
         placeholder=""
         spellcheck="false"
@@ -764,14 +794,14 @@ provide(filterLiftKey, {
         </button>
         <button
           v-for="(suggestion, index) in valueSuggestions"
-          :key="`${suggestion.definition.field}=${suggestion.value}`"
+          :key="`${definitionKey(suggestion.definition)}=${suggestion.value}`"
           class="flex w-full cursor-pointer items-baseline gap-0 px-2 py-0.5 text-left"
           :class="index + valuesOffset === highlighted && 'bg-accented/60'"
           type="button"
           @mousedown.prevent="acceptValue(suggestion)"
           @mousemove="highlighted = index + valuesOffset"
         >
-          <c-text inline variant="mono-sm">{{ suggestion.definition.label }}</c-text>
+          <c-text inline variant="mono-sm">{{ describeDefinition(suggestion.definition) }}</c-text>
           <c-text class="text-muted truncate" inline variant="mono-xs"
             >: {{ typeLabel(suggestion.definition.input) }} = "{{ suggestion.value }}"</c-text
           >
@@ -789,14 +819,14 @@ provide(filterLiftKey, {
         one. -->
         <button
           v-for="(definition, index) in suggestions"
-          :key="definition.field"
+          :key="definitionKey(definition)"
           class="flex w-full cursor-pointer items-baseline gap-0 px-2 py-0.5 text-left"
           :class="index + fieldsOffset === highlighted && 'bg-accented/60'"
           type="button"
           @mousedown.prevent="accept(definition)"
           @mousemove="highlighted = index + fieldsOffset"
         >
-          <c-text inline variant="mono-sm">{{ definition.label }}</c-text>
+          <c-text inline variant="mono-sm">{{ describeDefinition(definition) }}</c-text>
           <c-text class="text-muted" inline variant="mono-xs"
             >: {{ typeLabel(definition.input) }}</c-text
           >

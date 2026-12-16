@@ -3,9 +3,12 @@ import { describe, expect, it } from 'vitest'
 import { compileQuery, hasValue, seedQueryFromFilter } from '@/filters/compile'
 import type { CompiledFilter } from '@/filters/compile'
 import {
+  dataFieldDefinitions,
   defaultTextField,
+  definitionKey,
   definitionsFor,
   definitionsForColumn,
+  describeDefinition,
   filterDefinitions,
   getFilterDefinition,
   matchDefinitions,
@@ -62,6 +65,40 @@ describe('the registry', () => {
   it('ranks prefix matches over substring matches, through aliases', () => {
     expect(matchDefinitions(definitionsFor('alerts'), 'lev')[0]!.field).toBe('level')
     expect(matchDefinitions(definitionsFor('messages'), 'since')[0]!.field).toBe('timestamp')
+  })
+
+  it('offers each declared data field under its type, compared by its JSON kind', () => {
+    const definitions = dataFieldDefinitions([
+      {
+        type: 'reading',
+        connections: [],
+        fields: [
+          { name: 'depth', schema: { type: 'number' } },
+          { name: 'mode', schema: { type: 'string', enum: ['idle', 'run'] } },
+          { name: 'note', schema: { type: 'string' } },
+        ],
+      },
+      { type: 'status', connections: [], fields: [{ name: 'depth', schema: { type: 'integer' } }] },
+    ])
+
+    expect(
+      definitions.map((definition) => [definitionKey(definition), describeDefinition(definition)]),
+    ).toEqual([
+      ['reading/data.depth', 'Reading › Depth'],
+      ['reading/data.mode', 'Reading › Mode'],
+      ['reading/data.note', 'Reading › Note'],
+      ['status/data.depth', 'Status › Depth'],
+    ])
+    expect(definitions.map((definition) => definition.operators)).toEqual([
+      ['eq', 'ne', 'lt', 'le', 'gt', 'ge', 'exists'],
+      ['eq', 'ne', 'exists'],
+      ['eq', 'ne', 'contains', 'starts-with', 'ends-with', 'exists'],
+      ['eq', 'ne', 'lt', 'le', 'gt', 'ge', 'exists'],
+    ])
+    expect(matchDefinitions(definitions, 'dep').map(definitionKey)).toEqual([
+      'reading/data.depth',
+      'status/data.depth',
+    ])
   })
 })
 

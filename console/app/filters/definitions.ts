@@ -1,5 +1,7 @@
+import type { ParticleTypeInfo } from '@/api/components'
 import { LevelModel } from '@/api/shared'
 import type { FilterOperator } from '@/filters/model'
+import { toTitle } from '@/utilities'
 
 /** The record kinds whose views carry a filter bar. */
 export type RecordKind = 'messages' | 'particles' | 'alerts' | 'logs'
@@ -22,6 +24,8 @@ export type FilterDefinition = {
   label: string
   /** The type a data field belongs to, shown ahead of its label. Record fields have none. */
   group?: string
+  /** The particle type a data field is declared on, which picking the field narrows the view to. */
+  particleType?: string
   /** Search terms the bar's autocompletion matches, the label included implicitly. */
   aliases: readonly string[]
   input: FilterValueInput
@@ -166,6 +170,66 @@ export function getFilterDefinition(field: string): FilterDefinition | null {
 /** The definitions a record kind's bar offers, in autocompletion order. */
 export function definitionsFor(recordKind: RecordKind): FilterDefinition[] {
   return filterDefinitions.filter((definition) => definition.kinds.includes(recordKind))
+}
+
+/** The value input and operators a data field's JSON schema compares by. Every data field also
+asks whether a record carries it at all. */
+function dataFieldDomain(
+  schema: Record<string, unknown>,
+): Pick<FilterDefinition, 'input' | 'operators'> {
+  const choices = schema.enum
+  if (Array.isArray(choices) && choices.every((choice) => typeof choice === 'string')) {
+    return { input: { type: 'enum', options: choices }, operators: ['eq', 'ne', 'exists'] }
+  }
+
+  switch (schema.type) {
+    case 'number':
+    case 'integer':
+      return { input: { type: 'number' }, operators: [...orderedOperators, 'exists'] }
+    case 'boolean':
+      return { input: { type: 'boolean' }, operators: ['eq', 'ne', 'exists'] }
+    case 'string':
+      return { input: { type: 'text' }, operators: [...textOperators, 'exists'] }
+    default:
+      return { input: { type: 'text' }, operators: ['exists', 'eq', 'ne'] }
+  }
+}
+
+/** A definition for each data field the particle `types` declare, grouped under its type, so a
+field two types declare is offered once for each. */
+export function dataFieldDefinitions(types: readonly ParticleTypeInfo[]): FilterDefinition[] {
+  return types.flatMap((type) =>
+    type.fields.map((field): FilterDefinition => ({
+      field: `data.${field.name}`,
+      label: toTitle(field.name),
+      group: toTitle(type.type),
+      particleType: type.type,
+      aliases: [field.name.toLowerCase(), type.type.toLowerCase()],
+      kinds: ['particles'],
+      ...dataFieldDomain(field.schema),
+    })),
+  )
+}
+
+/** What a definition is listed by, unique where two types declare one field name. */
+export function definitionKey(definition: FilterDefinition): string {
+  return definition.particleType == null
+    ? definition.field
+    : `${definition.particleType}/${definition.field}`
+}
+
+/** The name a field reads as in the bar, a data field's type leading it. */
+export function describeDefinition(definition: FilterDefinition): string {
+  return definition.group == null ? definition.label : `${definition.group} › ${definition.label}`
+}
+
+/** The definition of `field` among `definitions`, then among the record fields, or `null` for a
+field neither knows, such as one a particle type no longer declares. */
+export function findDefinition(
+  definitions: readonly FilterDefinition[],
+  field: string,
+): FilterDefinition | null {
+  return definitions.find((definition) => definition.field === field) ?? getFilterDefinition(field)
 }
 
 /** The definitions a column's header quick filter offers for a record kind. */

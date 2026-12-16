@@ -2,7 +2,13 @@
 import type { DropdownMenuItem } from '@nuxt/ui'
 import { inject } from 'vue'
 
-import { getFilterDefinition, operatorLabels, textOperators } from '@/filters/definitions'
+import {
+  describeDefinition,
+  findDefinition,
+  operatorLabels,
+  textOperators,
+} from '@/filters/definitions'
+import type { FilterDefinition } from '@/filters/definitions'
 import { filterLiftKey } from '@/filters/lift'
 import { isBlock } from '@/filters/model'
 import type { FilterCondition, FilterItem } from '@/filters/model'
@@ -16,6 +22,7 @@ const {
   focusId = null,
   addressOptions = [],
   connectionOptions = [],
+  definitions = [],
 } = defineProps<{
   item: FilterItem
   /** Whether the root item renders highlighted. Children never highlight on their own. */
@@ -28,6 +35,8 @@ const {
   focusId?: string | null
   addressOptions?: readonly string[]
   connectionOptions?: readonly string[]
+  /** The fields the bar offers, data fields included, each condition reading its own. */
+  definitions?: readonly FilterDefinition[]
 }>()
 
 // The bar carries a lifted chip, since where it lands is a root position only the bar knows.
@@ -51,7 +60,7 @@ const operatorItems = $computed<DropdownMenuItem[]>(() =>
   })),
 )
 
-const definition = $computed(() => (isBlock(item) ? null : getFilterDefinition(item.field)))
+const definition = $computed(() => (isBlock(item) ? null : findDefinition(definitions, item.field)))
 
 /** The comparisons a condition switches between, its own kept even where its field offers it no
 longer. */
@@ -100,6 +109,7 @@ const comparisonItems = $computed<DropdownMenuItem[]>(() => {
       <c-filter-item
         :address-options="addressOptions"
         :connection-options="connectionOptions"
+        :definitions="definitions"
         :focus-id="focusId"
         :item="child"
         nested
@@ -137,7 +147,7 @@ const comparisonItems = $computed<DropdownMenuItem[]>(() => {
     v-on="nested ? (lift?.handlers(item.id) ?? {}) : {}"
   >
     <c-text class="text-muted" inline variant="mono-xs">
-      {{ definition?.label ?? item.field }}
+      {{ definition == null ? item.field : describeDefinition(definition) }}
     </c-text>
     <!-- The comparison is the condition's own control, switched where it reads. -->
     <c-dropdown-menu :items="comparisonItems" size="sm">
