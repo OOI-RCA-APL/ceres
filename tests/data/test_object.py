@@ -473,6 +473,24 @@ def test_config_inheritance():
         d.value = "invalid"  # type: ignore
 
 
+def test_a_subclass_keeps_the_field_docstrings_of_its_bases():
+
+    class Base[T](DataObject):
+        size: int = 0
+        """Size."""
+
+        item: T | None = None
+        """Item."""
+
+    class Child(Base[str]):
+        color: str = ""
+        """Color."""
+
+    descriptions = {name: field.description for name, field in Child.__pydantic_fields__.items()}
+
+    assert descriptions == {"size": "Size.", "item": "Item.", "color": "Color."}
+
+
 def test_validate_snake_or_kebab():
     class Kebab(DataObject):
         could_be_kebab: int

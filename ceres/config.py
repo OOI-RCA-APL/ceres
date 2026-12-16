@@ -338,7 +338,8 @@ class _PrunerConfig[TFilter](DataObject):
     prunes: EntityType
     schedule: ScheduleExpr
     where: Condition
-    """Records to delete, at the component unless the condition names an address."""
+    """Records to delete. A component's pruner deletes only its own unless the condition names an
+    address."""
 
     grace: PositiveTimeDelta | None = None
     """How late a scheduled run may start, the component's `scheduling.grace` when omitted."""

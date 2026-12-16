@@ -322,7 +322,7 @@ Sieve configuration that instantiates a `Sieve` subclass directly.
 | `stored` | boolean | `True` |  |
 | `retries` | integer |  |  |
 | `retry-delay` | string | `'PT5S'` |  |
-| `where` | object or list of object |  |  |
+| `where` | object or list of object |  | Messages the sieve reads, every message of the component when omitted. |
 
 ### `MethodSieveConfig`
 
@@ -337,7 +337,7 @@ Sieve configuration that wraps a method on the owning component as a `FunctionSi
 | `stored` | boolean | `True` |  |
 | `retries` | integer |  |  |
 | `retry-delay` | string | `'PT5S'` |  |
-| `where` | object or list of object |  |  |
+| `where` | object or list of object |  | Messages the sieve reads, every message of the component when omitted. |
 | `method` | string | required | Name of the method on the component to wrap. |
 | `connections` | list of string |  | Connections whose buffer settings should influence this sieve's buffering. |
 
@@ -365,8 +365,8 @@ Pruner configuration that periodically deletes matching `Message` records.
 | `name` | string | required |  |
 | `prunes` | string | `'message'` |  |
 | `schedule` | [`CronSchedule`](#cronschedule) or [`IntervalSchedule`](#intervalschedule) or [`OrSchedule`](#orschedule) | required |  |
-| `where` | object or list of object | required |  |
-| `grace` | string |  |  |
+| `where` | object or list of object | required | Records to delete. A component's pruner deletes only its own unless the condition names an address. |
+| `grace` | string |  | How late a scheduled run may start, the component's `scheduling.grace` when omitted. |
 
 ### `ParticlePrunerConfig`
 
@@ -377,8 +377,8 @@ Pruner configuration that periodically deletes matching `Particle` records.
 | `name` | string | required |  |
 | `prunes` | string | `'particle'` |  |
 | `schedule` | [`CronSchedule`](#cronschedule) or [`IntervalSchedule`](#intervalschedule) or [`OrSchedule`](#orschedule) | required |  |
-| `where` | object or list of object | required |  |
-| `grace` | string |  |  |
+| `where` | object or list of object | required | Records to delete. A component's pruner deletes only its own unless the condition names an address. |
+| `grace` | string |  | How late a scheduled run may start, the component's `scheduling.grace` when omitted. |
 
 ### `AlertPrunerConfig`
 
@@ -389,8 +389,8 @@ Pruner configuration that periodically deletes matching `Alert` records.
 | `name` | string | required |  |
 | `prunes` | string | `'alert'` |  |
 | `schedule` | [`CronSchedule`](#cronschedule) or [`IntervalSchedule`](#intervalschedule) or [`OrSchedule`](#orschedule) | required |  |
-| `where` | object or list of object | required |  |
-| `grace` | string |  |  |
+| `where` | object or list of object | required | Records to delete. A component's pruner deletes only its own unless the condition names an address. |
+| `grace` | string |  | How late a scheduled run may start, the component's `scheduling.grace` when omitted. |
 
 ### `LogEntryPrunerConfig`
 
@@ -401,8 +401,8 @@ Pruner configuration that periodically deletes matching `LogEntry` records.
 | `name` | string | required |  |
 | `prunes` | string | `'log-entry'` |  |
 | `schedule` | [`CronSchedule`](#cronschedule) or [`IntervalSchedule`](#intervalschedule) or [`OrSchedule`](#orschedule) | required |  |
-| `where` | object or list of object | required |  |
-| `grace` | string |  |  |
+| `where` | object or list of object | required | Records to delete. A component's pruner deletes only its own unless the condition names an address. |
+| `grace` | string |  | How late a scheduled run may start, the component's `scheduling.grace` when omitted. |
 
 ### `MessageExporterConfig`
 
@@ -410,19 +410,19 @@ Exporter configuration that writes stored `Message` records to files.
 
 | Key | Type | Default | Description |
 | --- | --- | --- | --- |
-| `interval` | string | `'PT5S'` |  |
-| `name` | string | required |  |
-| `exports` | string | `'message'` |  |
-| `where` | object or list of object |  |  |
-| `format` | `csv` or `jsonl` or `netcdf` or `raw` or [`ExporterFormatConfig`](#exporterformatconfig) | required |  |
-| `fields` | string or list of string or object |  |  |
-| `mount` | string | `'output'` |  |
-| `period` | `hour` or `day` or `month` or `all` | required |  |
-| `path` | string |  |  |
-| `live` | boolean |  |  |
-| `schedule` | [`CronSchedule`](#cronschedule) or [`IntervalSchedule`](#intervalschedule) or [`OrSchedule`](#orschedule) |  |  |
-| `grace` | string |  |  |
-| `lookback` | integer |  |  |
+| `interval` | string | `'PT5S'` | How often live export writes the records stored since its last write. |
+| `name` | string | required | Exporter name, unique within its component. |
+| `exports` | string | `'message'` | Record kind the exporter writes. |
+| `where` | object or list of object |  | Records to export, every record of the kind at the component when omitted. |
+| `format` | `csv` or `jsonl` or `netcdf` or `raw` or [`ExporterFormatConfig`](#exporterformatconfig) | required | A built-in format by name, or a custom writer class with its arguments. |
+| `fields` | string or list of string or object |  | Columns to write, in order, each optionally renamed, every column when omitted. A comma-separated string or a list of `alias:field` specs, split on the last colon so an alias may hold colons, or a mapping of alias to field. A bare spec or a null field keeps the field's own name. A field holding nested columns selects all of them under its alias. |
+| `mount` | string | `'output'` | Name of the component's mount the files live under, a field declared with `Mount.Field`. |
+| `period` | `hour` or `day` or `month` or `all` | required | Time one file covers. |
+| `path` | string |  | `PathTemplate` file name of the period, with `{exporter}`, written into the mount's layout folder for the period, `{exporter}_{yyyy}{MM}{dd}` and its like for the period when omitted. Folder and name render at the period's UTC start whatever the mount's zone. The format adds its extension, so the path ends without one. |
+| `live` | boolean |  | Whether new records reach the files as they arrive, the format's `appendable` when omitted. |
+| `schedule` | [`CronSchedule`](#cronschedule) or [`IntervalSchedule`](#intervalschedule) or [`OrSchedule`](#orschedule) |  | When to write the recent periods' files from the database, never when omitted. |
+| `grace` | string |  | How late a scheduled run may start, the component's `scheduling.grace` when omitted. |
+| `lookback` | integer |  | Periods before the current one each scheduled run covers, 1 when omitted. |
 
 ### `ParticleExporterConfig`
 
@@ -430,19 +430,19 @@ Exporter configuration that writes stored `Particle` records to files.
 
 | Key | Type | Default | Description |
 | --- | --- | --- | --- |
-| `interval` | string | `'PT5S'` |  |
-| `name` | string | required |  |
-| `exports` | string | `'particle'` |  |
-| `where` | object or list of object |  |  |
-| `format` | `csv` or `jsonl` or `netcdf` or `raw` or [`ExporterFormatConfig`](#exporterformatconfig) | required |  |
-| `fields` | string or list of string or object |  |  |
-| `mount` | string | `'output'` |  |
-| `period` | `hour` or `day` or `month` or `all` | required |  |
-| `path` | string |  |  |
-| `live` | boolean |  |  |
-| `schedule` | [`CronSchedule`](#cronschedule) or [`IntervalSchedule`](#intervalschedule) or [`OrSchedule`](#orschedule) |  |  |
-| `grace` | string |  |  |
-| `lookback` | integer |  |  |
+| `interval` | string | `'PT5S'` | How often live export writes the records stored since its last write. |
+| `name` | string | required | Exporter name, unique within its component. |
+| `exports` | string | `'particle'` | Record kind the exporter writes. |
+| `where` | object or list of object |  | Records to export, every record of the kind at the component when omitted. |
+| `format` | `csv` or `jsonl` or `netcdf` or `raw` or [`ExporterFormatConfig`](#exporterformatconfig) | required | A built-in format by name, or a custom writer class with its arguments. |
+| `fields` | string or list of string or object |  | Columns to write, in order, each optionally renamed, every column when omitted. A comma-separated string or a list of `alias:field` specs, split on the last colon so an alias may hold colons, or a mapping of alias to field. A bare spec or a null field keeps the field's own name. A field holding nested columns selects all of them under its alias. |
+| `mount` | string | `'output'` | Name of the component's mount the files live under, a field declared with `Mount.Field`. |
+| `period` | `hour` or `day` or `month` or `all` | required | Time one file covers. |
+| `path` | string |  | `PathTemplate` file name of the period, with `{exporter}`, written into the mount's layout folder for the period, `{exporter}_{yyyy}{MM}{dd}` and its like for the period when omitted. Folder and name render at the period's UTC start whatever the mount's zone. The format adds its extension, so the path ends without one. |
+| `live` | boolean |  | Whether new records reach the files as they arrive, the format's `appendable` when omitted. |
+| `schedule` | [`CronSchedule`](#cronschedule) or [`IntervalSchedule`](#intervalschedule) or [`OrSchedule`](#orschedule) |  | When to write the recent periods' files from the database, never when omitted. |
+| `grace` | string |  | How late a scheduled run may start, the component's `scheduling.grace` when omitted. |
+| `lookback` | integer |  | Periods before the current one each scheduled run covers, 1 when omitted. |
 | `type` | string |  | Particle class to export, whose data fields become columns. A format whose columns are fixed, such as `csv`, needs it. |
 
 ### `AlertExporterConfig`
@@ -451,19 +451,19 @@ Exporter configuration that writes stored `Alert` records to files.
 
 | Key | Type | Default | Description |
 | --- | --- | --- | --- |
-| `interval` | string | `'PT5S'` |  |
-| `name` | string | required |  |
-| `exports` | string | `'alert'` |  |
-| `where` | object or list of object |  |  |
-| `format` | `csv` or `jsonl` or `netcdf` or `raw` or [`ExporterFormatConfig`](#exporterformatconfig) | required |  |
-| `fields` | string or list of string or object |  |  |
-| `mount` | string | `'output'` |  |
-| `period` | `hour` or `day` or `month` or `all` | required |  |
-| `path` | string |  |  |
-| `live` | boolean |  |  |
-| `schedule` | [`CronSchedule`](#cronschedule) or [`IntervalSchedule`](#intervalschedule) or [`OrSchedule`](#orschedule) |  |  |
-| `grace` | string |  |  |
-| `lookback` | integer |  |  |
+| `interval` | string | `'PT5S'` | How often live export writes the records stored since its last write. |
+| `name` | string | required | Exporter name, unique within its component. |
+| `exports` | string | `'alert'` | Record kind the exporter writes. |
+| `where` | object or list of object |  | Records to export, every record of the kind at the component when omitted. |
+| `format` | `csv` or `jsonl` or `netcdf` or `raw` or [`ExporterFormatConfig`](#exporterformatconfig) | required | A built-in format by name, or a custom writer class with its arguments. |
+| `fields` | string or list of string or object |  | Columns to write, in order, each optionally renamed, every column when omitted. A comma-separated string or a list of `alias:field` specs, split on the last colon so an alias may hold colons, or a mapping of alias to field. A bare spec or a null field keeps the field's own name. A field holding nested columns selects all of them under its alias. |
+| `mount` | string | `'output'` | Name of the component's mount the files live under, a field declared with `Mount.Field`. |
+| `period` | `hour` or `day` or `month` or `all` | required | Time one file covers. |
+| `path` | string |  | `PathTemplate` file name of the period, with `{exporter}`, written into the mount's layout folder for the period, `{exporter}_{yyyy}{MM}{dd}` and its like for the period when omitted. Folder and name render at the period's UTC start whatever the mount's zone. The format adds its extension, so the path ends without one. |
+| `live` | boolean |  | Whether new records reach the files as they arrive, the format's `appendable` when omitted. |
+| `schedule` | [`CronSchedule`](#cronschedule) or [`IntervalSchedule`](#intervalschedule) or [`OrSchedule`](#orschedule) |  | When to write the recent periods' files from the database, never when omitted. |
+| `grace` | string |  | How late a scheduled run may start, the component's `scheduling.grace` when omitted. |
+| `lookback` | integer |  | Periods before the current one each scheduled run covers, 1 when omitted. |
 
 ### `LogEntryExporterConfig`
 
@@ -471,19 +471,19 @@ Exporter configuration that writes stored `LogEntry` records to files.
 
 | Key | Type | Default | Description |
 | --- | --- | --- | --- |
-| `interval` | string | `'PT5S'` |  |
-| `name` | string | required |  |
-| `exports` | string | `'log-entry'` |  |
-| `where` | object or list of object |  |  |
-| `format` | `csv` or `jsonl` or `netcdf` or `raw` or [`ExporterFormatConfig`](#exporterformatconfig) | required |  |
-| `fields` | string or list of string or object |  |  |
-| `mount` | string | `'output'` |  |
-| `period` | `hour` or `day` or `month` or `all` | required |  |
-| `path` | string |  |  |
-| `live` | boolean |  |  |
-| `schedule` | [`CronSchedule`](#cronschedule) or [`IntervalSchedule`](#intervalschedule) or [`OrSchedule`](#orschedule) |  |  |
-| `grace` | string |  |  |
-| `lookback` | integer |  |  |
+| `interval` | string | `'PT5S'` | How often live export writes the records stored since its last write. |
+| `name` | string | required | Exporter name, unique within its component. |
+| `exports` | string | `'log-entry'` | Record kind the exporter writes. |
+| `where` | object or list of object |  | Records to export, every record of the kind at the component when omitted. |
+| `format` | `csv` or `jsonl` or `netcdf` or `raw` or [`ExporterFormatConfig`](#exporterformatconfig) | required | A built-in format by name, or a custom writer class with its arguments. |
+| `fields` | string or list of string or object |  | Columns to write, in order, each optionally renamed, every column when omitted. A comma-separated string or a list of `alias:field` specs, split on the last colon so an alias may hold colons, or a mapping of alias to field. A bare spec or a null field keeps the field's own name. A field holding nested columns selects all of them under its alias. |
+| `mount` | string | `'output'` | Name of the component's mount the files live under, a field declared with `Mount.Field`. |
+| `period` | `hour` or `day` or `month` or `all` | required | Time one file covers. |
+| `path` | string |  | `PathTemplate` file name of the period, with `{exporter}`, written into the mount's layout folder for the period, `{exporter}_{yyyy}{MM}{dd}` and its like for the period when omitted. Folder and name render at the period's UTC start whatever the mount's zone. The format adds its extension, so the path ends without one. |
+| `live` | boolean |  | Whether new records reach the files as they arrive, the format's `appendable` when omitted. |
+| `schedule` | [`CronSchedule`](#cronschedule) or [`IntervalSchedule`](#intervalschedule) or [`OrSchedule`](#orschedule) |  | When to write the recent periods' files from the database, never when omitted. |
+| `grace` | string |  | How late a scheduled run may start, the component's `scheduling.grace` when omitted. |
+| `lookback` | integer |  | Periods before the current one each scheduled run covers, 1 when omitted. |
 
 ### `ComponentConfig`
 
@@ -555,8 +555,8 @@ Pruner configuration that periodically deletes matching `Message` records.
 | `name` | string | required |  |
 | `prunes` | string | `'message'` |  |
 | `schedule` | [`CronSchedule`](#cronschedule) or [`IntervalSchedule`](#intervalschedule) or [`OrSchedule`](#orschedule) | required |  |
-| `where` | object or list of object | required |  |
-| `grace` | string |  |  |
+| `where` | object or list of object | required | Records to delete. A component's pruner deletes only its own unless the condition names an address. |
+| `grace` | string |  | How late a scheduled run may start, the component's `scheduling.grace` when omitted. |
 
 ## `pruners`
 
@@ -567,8 +567,8 @@ Pruner configuration that periodically deletes matching `Particle` records.
 | `name` | string | required |  |
 | `prunes` | string | `'particle'` |  |
 | `schedule` | [`CronSchedule`](#cronschedule) or [`IntervalSchedule`](#intervalschedule) or [`OrSchedule`](#orschedule) | required |  |
-| `where` | object or list of object | required |  |
-| `grace` | string |  |  |
+| `where` | object or list of object | required | Records to delete. A component's pruner deletes only its own unless the condition names an address. |
+| `grace` | string |  | How late a scheduled run may start, the component's `scheduling.grace` when omitted. |
 
 ## `pruners`
 
@@ -579,8 +579,8 @@ Pruner configuration that periodically deletes matching `Alert` records.
 | `name` | string | required |  |
 | `prunes` | string | `'alert'` |  |
 | `schedule` | [`CronSchedule`](#cronschedule) or [`IntervalSchedule`](#intervalschedule) or [`OrSchedule`](#orschedule) | required |  |
-| `where` | object or list of object | required |  |
-| `grace` | string |  |  |
+| `where` | object or list of object | required | Records to delete. A component's pruner deletes only its own unless the condition names an address. |
+| `grace` | string |  | How late a scheduled run may start, the component's `scheduling.grace` when omitted. |
 
 ## `pruners`
 
@@ -591,8 +591,8 @@ Pruner configuration that periodically deletes matching `LogEntry` records.
 | `name` | string | required |  |
 | `prunes` | string | `'log-entry'` |  |
 | `schedule` | [`CronSchedule`](#cronschedule) or [`IntervalSchedule`](#intervalschedule) or [`OrSchedule`](#orschedule) | required |  |
-| `where` | object or list of object | required |  |
-| `grace` | string |  |  |
+| `where` | object or list of object | required | Records to delete. A component's pruner deletes only its own unless the condition names an address. |
+| `grace` | string |  | How late a scheduled run may start, the component's `scheduling.grace` when omitted. |
 
 ## `jobs`
 
@@ -615,19 +615,19 @@ Exporter configuration that writes stored `Message` records to files.
 
 | Key | Type | Default | Description |
 | --- | --- | --- | --- |
-| `interval` | string | `'PT5S'` |  |
-| `name` | string | required |  |
-| `exports` | string | `'message'` |  |
-| `where` | object or list of object |  |  |
-| `format` | `csv` or `jsonl` or `netcdf` or `raw` or [`ExporterFormatConfig`](#exporterformatconfig) | required |  |
-| `fields` | string or list of string or object |  |  |
-| `mount` | string | `'output'` |  |
-| `period` | `hour` or `day` or `month` or `all` | required |  |
-| `path` | string |  |  |
-| `live` | boolean |  |  |
-| `schedule` | [`CronSchedule`](#cronschedule) or [`IntervalSchedule`](#intervalschedule) or [`OrSchedule`](#orschedule) |  |  |
-| `grace` | string |  |  |
-| `lookback` | integer |  |  |
+| `interval` | string | `'PT5S'` | How often live export writes the records stored since its last write. |
+| `name` | string | required | Exporter name, unique within its component. |
+| `exports` | string | `'message'` | Record kind the exporter writes. |
+| `where` | object or list of object |  | Records to export, every record of the kind at the component when omitted. |
+| `format` | `csv` or `jsonl` or `netcdf` or `raw` or [`ExporterFormatConfig`](#exporterformatconfig) | required | A built-in format by name, or a custom writer class with its arguments. |
+| `fields` | string or list of string or object |  | Columns to write, in order, each optionally renamed, every column when omitted. A comma-separated string or a list of `alias:field` specs, split on the last colon so an alias may hold colons, or a mapping of alias to field. A bare spec or a null field keeps the field's own name. A field holding nested columns selects all of them under its alias. |
+| `mount` | string | `'output'` | Name of the component's mount the files live under, a field declared with `Mount.Field`. |
+| `period` | `hour` or `day` or `month` or `all` | required | Time one file covers. |
+| `path` | string |  | `PathTemplate` file name of the period, with `{exporter}`, written into the mount's layout folder for the period, `{exporter}_{yyyy}{MM}{dd}` and its like for the period when omitted. Folder and name render at the period's UTC start whatever the mount's zone. The format adds its extension, so the path ends without one. |
+| `live` | boolean |  | Whether new records reach the files as they arrive, the format's `appendable` when omitted. |
+| `schedule` | [`CronSchedule`](#cronschedule) or [`IntervalSchedule`](#intervalschedule) or [`OrSchedule`](#orschedule) |  | When to write the recent periods' files from the database, never when omitted. |
+| `grace` | string |  | How late a scheduled run may start, the component's `scheduling.grace` when omitted. |
+| `lookback` | integer |  | Periods before the current one each scheduled run covers, 1 when omitted. |
 
 ## `exporters`
 
@@ -635,19 +635,19 @@ Exporter configuration that writes stored `Particle` records to files.
 
 | Key | Type | Default | Description |
 | --- | --- | --- | --- |
-| `interval` | string | `'PT5S'` |  |
-| `name` | string | required |  |
-| `exports` | string | `'particle'` |  |
-| `where` | object or list of object |  |  |
-| `format` | `csv` or `jsonl` or `netcdf` or `raw` or [`ExporterFormatConfig`](#exporterformatconfig) | required |  |
-| `fields` | string or list of string or object |  |  |
-| `mount` | string | `'output'` |  |
-| `period` | `hour` or `day` or `month` or `all` | required |  |
-| `path` | string |  |  |
-| `live` | boolean |  |  |
-| `schedule` | [`CronSchedule`](#cronschedule) or [`IntervalSchedule`](#intervalschedule) or [`OrSchedule`](#orschedule) |  |  |
-| `grace` | string |  |  |
-| `lookback` | integer |  |  |
+| `interval` | string | `'PT5S'` | How often live export writes the records stored since its last write. |
+| `name` | string | required | Exporter name, unique within its component. |
+| `exports` | string | `'particle'` | Record kind the exporter writes. |
+| `where` | object or list of object |  | Records to export, every record of the kind at the component when omitted. |
+| `format` | `csv` or `jsonl` or `netcdf` or `raw` or [`ExporterFormatConfig`](#exporterformatconfig) | required | A built-in format by name, or a custom writer class with its arguments. |
+| `fields` | string or list of string or object |  | Columns to write, in order, each optionally renamed, every column when omitted. A comma-separated string or a list of `alias:field` specs, split on the last colon so an alias may hold colons, or a mapping of alias to field. A bare spec or a null field keeps the field's own name. A field holding nested columns selects all of them under its alias. |
+| `mount` | string | `'output'` | Name of the component's mount the files live under, a field declared with `Mount.Field`. |
+| `period` | `hour` or `day` or `month` or `all` | required | Time one file covers. |
+| `path` | string |  | `PathTemplate` file name of the period, with `{exporter}`, written into the mount's layout folder for the period, `{exporter}_{yyyy}{MM}{dd}` and its like for the period when omitted. Folder and name render at the period's UTC start whatever the mount's zone. The format adds its extension, so the path ends without one. |
+| `live` | boolean |  | Whether new records reach the files as they arrive, the format's `appendable` when omitted. |
+| `schedule` | [`CronSchedule`](#cronschedule) or [`IntervalSchedule`](#intervalschedule) or [`OrSchedule`](#orschedule) |  | When to write the recent periods' files from the database, never when omitted. |
+| `grace` | string |  | How late a scheduled run may start, the component's `scheduling.grace` when omitted. |
+| `lookback` | integer |  | Periods before the current one each scheduled run covers, 1 when omitted. |
 | `type` | string |  | Particle class to export, whose data fields become columns. A format whose columns are fixed, such as `csv`, needs it. |
 
 ## `exporters`
@@ -656,19 +656,19 @@ Exporter configuration that writes stored `Alert` records to files.
 
 | Key | Type | Default | Description |
 | --- | --- | --- | --- |
-| `interval` | string | `'PT5S'` |  |
-| `name` | string | required |  |
-| `exports` | string | `'alert'` |  |
-| `where` | object or list of object |  |  |
-| `format` | `csv` or `jsonl` or `netcdf` or `raw` or [`ExporterFormatConfig`](#exporterformatconfig) | required |  |
-| `fields` | string or list of string or object |  |  |
-| `mount` | string | `'output'` |  |
-| `period` | `hour` or `day` or `month` or `all` | required |  |
-| `path` | string |  |  |
-| `live` | boolean |  |  |
-| `schedule` | [`CronSchedule`](#cronschedule) or [`IntervalSchedule`](#intervalschedule) or [`OrSchedule`](#orschedule) |  |  |
-| `grace` | string |  |  |
-| `lookback` | integer |  |  |
+| `interval` | string | `'PT5S'` | How often live export writes the records stored since its last write. |
+| `name` | string | required | Exporter name, unique within its component. |
+| `exports` | string | `'alert'` | Record kind the exporter writes. |
+| `where` | object or list of object |  | Records to export, every record of the kind at the component when omitted. |
+| `format` | `csv` or `jsonl` or `netcdf` or `raw` or [`ExporterFormatConfig`](#exporterformatconfig) | required | A built-in format by name, or a custom writer class with its arguments. |
+| `fields` | string or list of string or object |  | Columns to write, in order, each optionally renamed, every column when omitted. A comma-separated string or a list of `alias:field` specs, split on the last colon so an alias may hold colons, or a mapping of alias to field. A bare spec or a null field keeps the field's own name. A field holding nested columns selects all of them under its alias. |
+| `mount` | string | `'output'` | Name of the component's mount the files live under, a field declared with `Mount.Field`. |
+| `period` | `hour` or `day` or `month` or `all` | required | Time one file covers. |
+| `path` | string |  | `PathTemplate` file name of the period, with `{exporter}`, written into the mount's layout folder for the period, `{exporter}_{yyyy}{MM}{dd}` and its like for the period when omitted. Folder and name render at the period's UTC start whatever the mount's zone. The format adds its extension, so the path ends without one. |
+| `live` | boolean |  | Whether new records reach the files as they arrive, the format's `appendable` when omitted. |
+| `schedule` | [`CronSchedule`](#cronschedule) or [`IntervalSchedule`](#intervalschedule) or [`OrSchedule`](#orschedule) |  | When to write the recent periods' files from the database, never when omitted. |
+| `grace` | string |  | How late a scheduled run may start, the component's `scheduling.grace` when omitted. |
+| `lookback` | integer |  | Periods before the current one each scheduled run covers, 1 when omitted. |
 
 ## `exporters`
 
@@ -676,16 +676,16 @@ Exporter configuration that writes stored `LogEntry` records to files.
 
 | Key | Type | Default | Description |
 | --- | --- | --- | --- |
-| `interval` | string | `'PT5S'` |  |
-| `name` | string | required |  |
-| `exports` | string | `'log-entry'` |  |
-| `where` | object or list of object |  |  |
-| `format` | `csv` or `jsonl` or `netcdf` or `raw` or [`ExporterFormatConfig`](#exporterformatconfig) | required |  |
-| `fields` | string or list of string or object |  |  |
-| `mount` | string | `'output'` |  |
-| `period` | `hour` or `day` or `month` or `all` | required |  |
-| `path` | string |  |  |
-| `live` | boolean |  |  |
-| `schedule` | [`CronSchedule`](#cronschedule) or [`IntervalSchedule`](#intervalschedule) or [`OrSchedule`](#orschedule) |  |  |
-| `grace` | string |  |  |
-| `lookback` | integer |  |  |
+| `interval` | string | `'PT5S'` | How often live export writes the records stored since its last write. |
+| `name` | string | required | Exporter name, unique within its component. |
+| `exports` | string | `'log-entry'` | Record kind the exporter writes. |
+| `where` | object or list of object |  | Records to export, every record of the kind at the component when omitted. |
+| `format` | `csv` or `jsonl` or `netcdf` or `raw` or [`ExporterFormatConfig`](#exporterformatconfig) | required | A built-in format by name, or a custom writer class with its arguments. |
+| `fields` | string or list of string or object |  | Columns to write, in order, each optionally renamed, every column when omitted. A comma-separated string or a list of `alias:field` specs, split on the last colon so an alias may hold colons, or a mapping of alias to field. A bare spec or a null field keeps the field's own name. A field holding nested columns selects all of them under its alias. |
+| `mount` | string | `'output'` | Name of the component's mount the files live under, a field declared with `Mount.Field`. |
+| `period` | `hour` or `day` or `month` or `all` | required | Time one file covers. |
+| `path` | string |  | `PathTemplate` file name of the period, with `{exporter}`, written into the mount's layout folder for the period, `{exporter}_{yyyy}{MM}{dd}` and its like for the period when omitted. Folder and name render at the period's UTC start whatever the mount's zone. The format adds its extension, so the path ends without one. |
+| `live` | boolean |  | Whether new records reach the files as they arrive, the format's `appendable` when omitted. |
+| `schedule` | [`CronSchedule`](#cronschedule) or [`IntervalSchedule`](#intervalschedule) or [`OrSchedule`](#orschedule) |  | When to write the recent periods' files from the database, never when omitted. |
+| `grace` | string |  | How late a scheduled run may start, the component's `scheduling.grace` when omitted. |
+| `lookback` | integer |  | Periods before the current one each scheduled run covers, 1 when omitted. |
