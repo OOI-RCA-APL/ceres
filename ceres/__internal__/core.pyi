@@ -52,6 +52,7 @@ __all__ = [
     "StoredUserVariable",
     "TursoDatabaseConfig",
     "UserVariableWrite",
+    "canonical_condition",
     "destructive_migration_warning",
     "entity_filter_keys",
     "hash_argon2",
@@ -2054,6 +2055,14 @@ class RecordTable(Enum):
     PARTICLES = ...
     ALERTS = ...
     LOGS = ...
+
+def canonical_condition(table: str, condition: str) -> str:
+    r"""
+    The canonical JSON form of a condition written against `table`.
+
+    Python's condition builder serializes to the same tree, and this answers what the
+    compiler reads it as, so a front end can be checked against the shared fixture.
+    """
 
 def destructive_migration_warning(name: str) -> str | None:
     r"""

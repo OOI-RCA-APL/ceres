@@ -15,6 +15,8 @@ __all__ = [
     "concurrently",
     "sleep",
     "spawn",
+    # .condition
+    "Condition",
     # .component
     "Bound",
     "Component",
@@ -188,6 +190,7 @@ with __lazy_imports__(__name__, export=True):
         sieve,
     )
     from ceres.concurrency import CancelledError, cancel, concurrently, sleep, spawn
+    from ceres.condition import Condition
     from ceres.config import Config, ConfigCheckType
     from ceres.connection import (
         Buffer,

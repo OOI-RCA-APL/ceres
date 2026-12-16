@@ -22,6 +22,7 @@ use serde_json::{Map, Number, Value};
 use uuid::Uuid;
 
 use crate::credentials::normalize_email;
+use crate::dynamic::Table;
 use crate::filter::{
     Refusal, SqlDialect, bytes_match, clock_part, holds, id_value, level_position, like_escape,
     match_bytes_patterns, match_text_patterns, parse_duration, parse_timestamp, record_timestamp,
@@ -326,6 +327,16 @@ fn invalid(message: impl Into<String>) -> Refusal {
 }
 
 impl Condition {
+    /// The canonical JSON form of a condition written against `table`, the form every
+    /// front end serializes to, refusing what the table's fields do not take.
+    pub fn canonical(table: Table, value: &Value) -> Result<Value, Refusal> {
+        let schema = match table {
+            Table::Record(table) => table.schema(),
+            Table::Entity(table) => table.schema(),
+        };
+        Ok(Self::parse(schema, value)?.to_json())
+    }
+
     /// Parse a condition from its JSON form, a YAML one converted first.
     ///
     /// A map holds each of its entries, a list each of its items. A text is the
