@@ -58,7 +58,7 @@ def test_select_finds_the_created_user(project) -> None:
     made = project()
     assert made.run(*CREATE, *PASSWORD).ok
 
-    outcome = made.run("users", "select", "--username", "ada")
+    outcome = made.run("users", "select", "--where", "username = ada")
 
     assert outcome.ok, outcome.stderr
     (user,) = outcome.rows()
@@ -72,8 +72,8 @@ def test_update_rehashes_a_password(project) -> None:
     outcome = made.run(
         "users",
         "update",
-        "--username",
-        "ada",
+        "--where",
+        "username = ada",
         "--set",
         "{password: newsecret456}",
         "--no-confirm",
@@ -94,8 +94,8 @@ def test_update_takes_a_flow_yaml_object(project) -> None:
     outcome = made.run(
         "users",
         "update",
-        "--username",
-        "ada",
+        "--where",
+        "username = ada",
         "--set",
         "{ username: grace }",
         "--no-confirm",
@@ -114,8 +114,8 @@ def test_update_refuses_an_unknown_column(project) -> None:
     outcome = made.run(
         "users",
         "update",
-        "--username",
-        "ada",
+        "--where",
+        "username = ada",
         "--set",
         "{nope: 1}",
         "--no-confirm",
@@ -132,8 +132,8 @@ def test_update_refuses_an_identity_column(project) -> None:
     outcome = made.run(
         "users",
         "update",
-        "--username",
-        "ada",
+        "--where",
+        "username = ada",
         "--set",
         "{id: 01a01715-0f1e-7890-bcbc-1b9f7dcd50aa}",
         "--no-confirm",
@@ -150,8 +150,8 @@ def test_update_refuses_a_non_object(project) -> None:
     outcome = made.run(
         "users",
         "update",
-        "--username",
-        "ada",
+        "--where",
+        "username = ada",
         "--set",
         "just text",
         "--no-confirm",
@@ -165,7 +165,7 @@ def test_delete_removes_the_user(project) -> None:
     made = project()
     assert made.run(*CREATE, *PASSWORD).ok
 
-    outcome = made.run("users", "delete", "--username", "ada", "--no-confirm")
+    outcome = made.run("users", "delete", "--where", "username = ada", "--no-confirm")
     assert outcome.ok, outcome.stderr
 
     remaining = made.run("users", "select")

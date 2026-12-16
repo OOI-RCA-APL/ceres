@@ -370,7 +370,7 @@ async def test_owner_deletes_their_private_workspace() -> None:
         id=private.id,
     )
 
-    assert await engine.workspaces.where(id=private.id).first() is None
+    assert await engine.workspaces.where(Workspace.id == private.id).first() is None
 
     await engine.database.dispose()
 
@@ -654,7 +654,7 @@ async def test_update_private_workspace_preserves_config_behind_redacted_stub() 
         update={"data": fetched.data},
     )
 
-    stored = await engine.workspaces.where(id=private.id).first()
+    stored = await engine.workspaces.where(Workspace.id == private.id).first()
     assert stored is not None
     widget = stored.data["layout"][0]["widgets"][0]
     assert widget["address"] == "@secret"

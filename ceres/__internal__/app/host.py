@@ -130,7 +130,7 @@ class Host:
 
     async def verify_login(self, username: str, password: str) -> str:
         """Check a username and password, answering with the user when they match."""
-        user = await self._engine.users.where(username=username).first()
+        user = await self._engine.users.where(User.username == username).first()
         if user is None or not await self._engine.verify_password(password, user.password):
             return _record(None)
 
@@ -143,7 +143,7 @@ class Host:
             if user is None or not await self._engine.verify_password(old_password, user.password):
                 return _record(None)
 
-            await self._engine.users.where(id=id).update(
+            await self._engine.users.where(User.id == id).update(
                 validate(User.Update, {"password": new_password})
             )
             return _record(await self._engine.users.get(id))

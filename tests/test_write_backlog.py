@@ -48,7 +48,7 @@ def _down(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 async def _written(engine: Engine) -> bool:
-    return await engine.logs.where(content=CONTENT).count() == 5
+    return await engine.logs.where(LogEntry.content == CONTENT).count() == 5
 
 
 def _store(engine: Engine, count: int) -> None:

@@ -341,15 +341,16 @@ class _BaseParticleQuery(
         "ParticleT",
         ParticleFilter[ParticleT],
         ParticleUpdate,
-        "ParticleQuery",
+        "ParticleQuery[ParticleT]",
     ],
     Generic[ParticleT],
 ):
     __slots__ = ()
 
     @override
-    def _get_query_class(self) -> type[ParticleQuery]:
-        return ParticleQuery
+    def _get_query_class(self) -> type[ParticleQuery[ParticleT]]:
+        # A query class is generic only in what a type checker sees, so one class serves all.
+        return cast("type[ParticleQuery[ParticleT]]", ParticleQuery)
 
     @override
     def _get_transform(self) -> EntityTransform | None:
@@ -442,7 +443,7 @@ class ParticleManager(
         Returns:
             The matching particle, or `None` if no particle with the given id exists.
         """
-        return await self.where(id=id, cls=cls, limit=1).first()
+        return await self.where(Particle.id == id, cls=cls).limit(1).first()
 
 
 class BoundParticleManager(ParticleManager, BaseNodeManager):

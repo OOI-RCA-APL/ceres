@@ -265,7 +265,7 @@ async def test_update_scoped_workspace_preserves_config_behind_redacted_stub() -
         update={"data": fetched.data},
     )
 
-    stored = await engine.workspaces.where(id=workspace.id).first()
+    stored = await engine.workspaces.where(Workspace.id == workspace.id).first()
     assert stored is not None
     widget = stored.data["layout"][0]["widgets"][0]
     assert widget["address"] == "@secret"

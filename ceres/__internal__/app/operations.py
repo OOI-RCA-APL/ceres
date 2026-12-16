@@ -345,7 +345,7 @@ async def users_update(host: Host, arguments: dict[str, Any]) -> Any:
     if not actor.admin and ("admin" in data or "disabled" in data):
         raise NotPermittedError()
 
-    updated = await host.engine.users.where(id=_uuid(arguments, "id")).update(data).first()
+    updated = await host.engine.users.where(User.id == _uuid(arguments, "id")).update(data).first()
     if updated is None:
         raise NotFoundError()
 
@@ -358,7 +358,7 @@ async def users_delete(host: Host, arguments: dict[str, Any]) -> Any:
     if user is None:
         raise NotFoundError()
 
-    await host.engine.users.where(id=user.id).delete()
+    await host.engine.users.where(User.id == user.id).delete()
     return _serialize(user, EXCLUDE_PASSWORDS)
 
 
@@ -731,19 +731,21 @@ async def groups_create(host: Host, arguments: dict[str, Any]) -> Any:
 @operation("groups.update")
 async def groups_update(host: Host, arguments: dict[str, Any]) -> Any:
     data = _validated(Group.Update, arguments)
-    return await host.engine.database.groups.where(id=_uuid(arguments, "id")).update(data)
+    return await host.engine.database.groups.where(Group.id == _uuid(arguments, "id")).update(data)
 
 
 @operation("groups.delete")
 async def groups_delete(host: Host, arguments: dict[str, Any]) -> Any:
-    return await host.engine.database.groups.where(id=_uuid(arguments, "id")).delete()
+    return await host.engine.database.groups.where(Group.id == _uuid(arguments, "id")).delete()
 
 
 @operation("groups.members")
 async def groups_members(host: Host, arguments: dict[str, Any]) -> Any:
     group = _uuid(arguments, "id")
     await _require_group(host, group)
-    return _entities(await host.engine.database.group_memberships.where(group_id=group))
+    return _entities(
+        await host.engine.database.group_memberships.where(GroupMembership.group_id == group)
+    )
 
 
 @operation("groups.add_member")
@@ -756,14 +758,17 @@ async def groups_add_member(host: Host, arguments: dict[str, Any]) -> Any:
 @operation("groups.remove_member")
 async def groups_remove_member(host: Host, arguments: dict[str, Any]) -> Any:
     return await host.engine.database.group_memberships.where(
-        group_id=_uuid(arguments, "id"), user_id=_uuid(arguments, "user_id")
+        GroupMembership.group_id == _uuid(arguments, "id"),
+        GroupMembership.user_id == _uuid(arguments, "user_id"),
     ).delete()
 
 
 @operation("memberships.list")
 async def memberships_list(host: Host, arguments: dict[str, Any]) -> Any:
     return _entities(
-        await host.engine.database.group_memberships.where(user_id=_uuid(arguments, "user_id"))
+        await host.engine.database.group_memberships.where(
+            GroupMembership.user_id == _uuid(arguments, "user_id")
+        )
     )
 
 
@@ -780,7 +785,8 @@ async def memberships_add(host: Host, arguments: dict[str, Any]) -> Any:
 @operation("memberships.remove")
 async def memberships_remove(host: Host, arguments: dict[str, Any]) -> Any:
     return await host.engine.database.group_memberships.where(
-        user_id=_uuid(arguments, "user_id"), group_id=_uuid(arguments, "group_id")
+        GroupMembership.user_id == _uuid(arguments, "user_id"),
+        GroupMembership.group_id == _uuid(arguments, "group_id"),
     ).delete()
 
 

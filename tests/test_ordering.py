@@ -33,7 +33,7 @@ async def test_names_order_by_code_point() -> None:
             Variable.Create(address=Address("@test"), name=name, value=0)
         )
 
-    ordered = [variable.name for variable in await database.variables.where(order="name")]
+    ordered = [variable.name for variable in await database.variables.order_by("name")]
 
     assert ordered == sorted(_NAMES), (
         "Text ordering must match Python's own, which is by code point. A mismatch means the "
@@ -48,9 +48,7 @@ async def test_addresses_order_by_code_point() -> None:
     for address in addresses:
         await database.variables.create(Variable.Create(address=address, name="value", value=0))
 
-    ordered = [
-        str(variable.address) for variable in await database.variables.where(order="address")
-    ]
+    ordered = [str(variable.address) for variable in await database.variables.order_by("address")]
 
     assert ordered == ["@", "@abc", "@abc.cde", "@cde"], (
         "A locale collation folds punctuation away and sorts names by letters alone. Ceres orders "
@@ -66,7 +64,7 @@ async def test_descending_order_is_the_exact_reverse() -> None:
             Variable.Create(address=Address("@test"), name=name, value=0)
         )
 
-    ascending = [variable.name for variable in await database.variables.where(order="name:asc")]
-    descending = [variable.name for variable in await database.variables.where(order="name:desc")]
+    ascending = [variable.name for variable in await database.variables.order_by("name:asc")]
+    descending = [variable.name for variable in await database.variables.order_by("name:desc")]
 
     assert descending == list(reversed(ascending))

@@ -111,7 +111,7 @@ class UserVariableManager(
         Returns:
             The matching variable, or `None` if the user has no variable by that name.
         """
-        return await self.where(user_id=user_id, name=name).first()
+        return await self.where(UserVariable.user_id == user_id, UserVariable.name == name).first()
 
     async def revisions(
         self, user_id: UUID, name: str, /, *, prefix: bool = False

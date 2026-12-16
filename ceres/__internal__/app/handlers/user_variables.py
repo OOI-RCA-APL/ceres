@@ -2,6 +2,7 @@ from typing import TYPE_CHECKING
 
 from ceres.data import DataObject, JSONSerializable
 from ceres.error import NotFoundError, UserVariableChangedError
+from ceres.user_variable import UserVariable
 
 if TYPE_CHECKING:
     from uuid import UUID
@@ -77,6 +78,8 @@ async def delete_user_variable(engine: Engine, user_id: UUID, name: str) -> None
     Raises:
         NotFoundError: If the user has no variable by that name.
     """
-    deleted = await engine.user_variables.where(user_id=user_id, name=name).delete()
+    deleted = await engine.user_variables.where(
+        UserVariable.user_id == user_id, UserVariable.name == name
+    ).delete()
     if deleted == 0:
         raise NotFoundError()

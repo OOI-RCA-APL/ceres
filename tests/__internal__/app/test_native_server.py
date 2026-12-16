@@ -55,7 +55,7 @@ class EngineHost:
         return self._record(await self._engine.users.get(id))
 
     async def verify_login(self, username: str, password: str) -> str:
-        user = await self._engine.users.where(username=username).first()
+        user = await self._engine.users.where(User.username == username).first()
         if user is None or not await self._engine.verify_password(password, user.password):
             return json.dumps({"ok": None})
 

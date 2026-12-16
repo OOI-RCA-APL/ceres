@@ -116,8 +116,8 @@ async def store(component: Component, *records: Message | Particle) -> None:
 
 async def stored(component: Component, address: str | None = None) -> list[tuple[str, datetime]]:
     query: Any = component.system.particles.where(
-        order=["timestamp:asc"], address=Address(address or "@counter").all()
-    )
+        Particle.address == Address(address or "@counter").all()
+    ).order_by("timestamp:asc")
     async with query as results:
         return [(f"{found.address} {found.type}", found.timestamp) async for found in results]
 

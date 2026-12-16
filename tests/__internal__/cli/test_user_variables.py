@@ -47,8 +47,8 @@ def test_set_reads_the_value_as_yaml(project) -> None:
     outcome = made.run(
         "user-variables",
         "update",
-        "--name",
-        "k",
+        "--where",
+        "name = k",
         "--set",
         "{ value: [1, 2] }",
         "--no-confirm",

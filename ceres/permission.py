@@ -106,7 +106,11 @@ class UserPermissionManager(
         Returns:
             The matching permission, or `None` if no grant exists.
         """
-        return await self.where(user_id=user_id, target_type=target_type, target=target).first()
+        return await self.where(
+            UserPermission.user_id == user_id,
+            UserPermission.target_type == target_type,
+            UserPermission.target == target,
+        ).first()
 
 
 class UserPermission(
@@ -197,7 +201,11 @@ class GroupPermissionManager(
         Returns:
             The matching permission, or `None` if no grant exists.
         """
-        return await self.where(group_id=group_id, target_type=target_type, target=target).first()
+        return await self.where(
+            GroupPermission.group_id == group_id,
+            GroupPermission.target_type == target_type,
+            GroupPermission.target == target,
+        ).first()
 
 
 class GroupPermission(

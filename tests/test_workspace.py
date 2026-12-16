@@ -38,13 +38,13 @@ async def test_workspace_filter_by_scope_and_placement() -> None:
     )
     on_engine = await engine.workspaces.create(Workspace.Create(name="home"))
 
-    by_scope = await engine.workspaces.where(scope=Address("@rig")).all()
+    by_scope = await engine.workspaces.where(Workspace.scope == Address("@rig")).all()
     assert [workspace.id for workspace in by_scope] == [on_component.id]
 
-    only_engine = await engine.workspaces.where(placed_on_engine=True).all()
+    only_engine = await engine.workspaces.where(Workspace.placed_on_engine).all()
     assert [workspace.id for workspace in only_engine] == [on_engine.id]
 
-    only_components = await engine.workspaces.where(placed_on_engine=False).all()
+    only_components = await engine.workspaces.where(~Workspace.placed_on_engine).all()
     assert [workspace.id for workspace in only_components] == [on_component.id]
 
     await engine.database.dispose()

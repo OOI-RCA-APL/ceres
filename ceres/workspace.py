@@ -22,6 +22,7 @@ from ceres.__internal__.models.workspaces import (
     WorkspaceOrder,
     WorkspaceUpdate,
 )
+from ceres.condition import ConditionField
 
 if TYPE_CHECKING:
     from uuid import UUID
@@ -209,3 +210,8 @@ class Workspace(
     Edit = WorkspaceEdit
 
     __entity_naming__: ClassVar[EntityNaming] = EntityNaming("workspace")
+
+    placed_on_engine: ClassVar[ConditionField] = ConditionField("placed_on_engine")
+    """Whether a workspace sits on the engine rather than on a component, for conditions."""
+    owned: ClassVar[ConditionField] = ConditionField("owned")
+    """Whether a workspace is private to an owner, for conditions."""

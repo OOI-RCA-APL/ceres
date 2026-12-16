@@ -343,7 +343,7 @@ class OmnibusDriver(Component):
                 )
 
             recent_count = await self.system.particles.where(
-                timespan=self.health_check_interval,
+                after=self.health_check_interval,
             ).count()
             self.system.log.info(
                 f"Health check: {recent_count} particles in the last "
@@ -366,10 +366,11 @@ class OmnibusDriver(Component):
 
     @query
     async def recent_navigation(self, limit: int = 10) -> list[dict]:
-        particles = await self.system.particles.where(
-            cls=NavigationParticle,
-            order="timestamp:desc",
-        ).limit(limit)
+        particles = (
+            await self.system.particles.of(NavigationParticle)
+            .order_by("timestamp:desc")
+            .limit(limit)
+        )
         return [
             {
                 "timestamp": particle.timestamp.isoformat(),
@@ -396,10 +397,11 @@ class OmnibusDriver(Component):
         Args:
             limit: How many fixes to include, newest first.
         """
-        particles = await self.system.particles.where(
-            cls=NavigationParticle,
-            order="timestamp:desc",
-        ).limit(limit)
+        particles = (
+            await self.system.particles.of(NavigationParticle)
+            .order_by("timestamp:desc")
+            .limit(limit)
+        )
         with NamedTemporaryFile("w", suffix=".csv", delete=False) as file:
             file.write("timestamp,latitude,longitude,depth\n")
             for particle in particles:

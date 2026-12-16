@@ -29,6 +29,7 @@ from ceres.event import (
 from ceres.exporter import ExportConflict, ExportPlan, ExportRangeMode, ExportSpan, span_files
 from ceres.level import Level
 from ceres.logs import LogEntry, capture_logs
+from ceres.message import Message
 from ceres.particle import Particle, ParticleFilter, _get_cls_particle_type
 from ceres.timing import set_fake_now
 
@@ -36,7 +37,6 @@ if TYPE_CHECKING:
     from ceres.__internal__.protocols import ComponentSource
     from ceres.component import Component
     from ceres.config import SieveConfig
-    from ceres.message import Message
 
 __all__ = [
     "PlaybackLevel",
@@ -445,8 +445,10 @@ class PlaybackManager(BaseComponentManager):
         deleted = 0
         if replaying:
             deleted = await system.particles.where(
-                ParticleFilter(type=types, after=range.after, before=range.before),
-                address=system.address,
+                Particle.type == types,
+                Particle.address == system.address,
+                after=range.after,
+                before=range.before,
             ).count()
 
         exporters = system.exporters
@@ -588,7 +590,7 @@ class PlaybackManager(BaseComponentManager):
         # of its own, joined with `&`.
         range: Any = MessageFilter(order=order, **bounds)
         filter: Any = range if config.filter is None else range & config.filter
-        return self.__system__.messages.where(filter, address=self.__system__.address)
+        return self.__system__.messages.where(filter, Message.address == self.__system__.address)
 
     async def __range(
         self,
@@ -678,8 +680,10 @@ class PlaybackManager(BaseComponentManager):
             # Every live write for the range commits before the delete, so none outlives it.
             await system.flush()
             deleted = await system.particles.where(
-                ParticleFilter(type=types, after=run.after, before=run.before),
-                address=system.address,
+                Particle.type == types,
+                Particle.address == system.address,
+                after=run.after,
+                before=run.before,
             ).delete()
             run = self.__update(run, deleted=deleted)
             for config, _ in sieves:

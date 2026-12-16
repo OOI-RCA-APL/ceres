@@ -2254,7 +2254,7 @@ class ExporterManager(BaseComponentManager):
                 filter = filter & narrower
         particle = exporter.particle_class()
         if particle is not None:
-            return self.__records(exporter).where(filter, cls=particle)
+            return self.__records(exporter).where(filter).of(particle)
 
         return self.__records(exporter).where(filter)
 

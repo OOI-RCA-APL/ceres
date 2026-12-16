@@ -40,8 +40,13 @@ async def test_filter_by_placement_selects_one_placement() -> None:
         Workspace.Create(name="rig view", scope=Address("@rig"))
     )
 
-    on_engine = {current.id for current in await database.workspaces.where(scope=Address("@"))}
-    on_rig = {current.id for current in await database.workspaces.where(scope=Address("@rig"))}
+    on_engine = {
+        current.id for current in await database.workspaces.where(Workspace.scope == Address("@"))
+    }
+    on_rig = {
+        current.id
+        for current in await database.workspaces.where(Workspace.scope == Address("@rig"))
+    }
 
     assert on_engine == {engine_placed.id}
     assert on_rig == {component_placed.id}
@@ -56,9 +61,11 @@ async def test_filter_by_placed_on_engine_separates_the_two_placements() -> None
         Workspace.Create(name="rig view", scope=Address("@rig"))
     )
 
-    on_engine = {current.id for current in await database.workspaces.where(placed_on_engine=True)}
+    on_engine = {
+        current.id for current in await database.workspaces.where(Workspace.placed_on_engine)
+    }
     on_components = {
-        current.id for current in await database.workspaces.where(placed_on_engine=False)
+        current.id for current in await database.workspaces.where(~Workspace.placed_on_engine)
     }
 
     assert on_engine == {engine_placed.id}

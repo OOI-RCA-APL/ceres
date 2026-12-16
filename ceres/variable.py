@@ -20,6 +20,7 @@ from ceres.__internal__.models.variables import (
     VariableOrder,
     VariableUpdate,
 )
+from ceres.condition import ConditionField
 from ceres.data import StrEnum, validate
 
 if TYPE_CHECKING:
@@ -95,7 +96,7 @@ class VariableManager(
         Returns:
             The matching variable, or `None` if no variable with that key exists.
         """
-        return await self.where(address=address, name=name).first()
+        return await self.where(Variable.address == address, Variable.name == name).first()
 
 
 class BoundVariableManager(VariableManager, BaseNodeManager):
@@ -198,7 +199,9 @@ class BoundVariableManager(VariableManager, BaseNodeManager):
             the variable is missing or cannot be parsed.
         """
         address = address or self.__node__.address
-        variable = await self.where(address=address, name=name, limit=1).first()
+        variable = await (
+            self.where(Variable.address == address, Variable.name == name).limit(1).first()
+        )
         if variable is None:
             return default
 
@@ -271,6 +274,9 @@ class Variable(
     Order = VariableOrder
 
     __entity_naming__: ClassVar[EntityNaming] = EntityNaming("variable")
+
+    internal: ClassVar[ConditionField] = ConditionField("internal")
+    """Whether a variable's name marks it internal to Ceres, for conditions."""
 
 
 class InternalVariableName(StrEnum):

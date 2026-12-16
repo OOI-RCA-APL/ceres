@@ -109,7 +109,7 @@ class UserManager(
         Returns:
             The matching user, or `None` if no user with that id exists.
         """
-        return await self.where(id=id).first()
+        return await self.where(User.id == id).first()
 
     @override
     async def _create_transform(self, data: UserCreate) -> User:

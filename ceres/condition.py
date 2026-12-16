@@ -20,9 +20,14 @@ __all__ = [
     "ConditionLike",
 ]
 
-type ConditionLike = Condition | Mapping[str, Any] | Sequence[Condition | Mapping[str, Any]]
-"""A condition, a mapping in the tree form configuration files hold, or a list of either, all
-of which hold."""
+type ConditionLike = (
+    Condition
+    | ConditionField
+    | Mapping[str, Any]
+    | Sequence[Condition | ConditionField | Mapping[str, Any]]
+)
+"""A condition, a boolean field standing alone, a mapping in the tree form configuration files
+hold, or a list of these, all of which hold."""
 
 type ConditionInput[T] = ConditionLike | bool | Callable[[type[T]], ConditionLike | bool]
 """What `.where(...)` takes for records of class `T`: a condition in any of its forms, or a
@@ -68,6 +73,10 @@ class Condition:
 
         if isinstance(value, Condition):
             return value
+
+        # A boolean field standing alone, `Workspace.owned`, holds when the field is true.
+        if isinstance(value, ConditionField):
+            return value == True  # noqa: E712
 
         if isinstance(value, Mapping):
             return cls(value)
@@ -179,6 +188,10 @@ class ConditionField:
     def exists(self, exists: bool = True, /) -> Condition:
         """Return the condition that the field holds a value, or with `False` that it holds none."""
         return self._criterion("exists", exists)
+
+    def __invert__(self) -> Condition:
+        # A boolean field standing alone holds when the field is true, so `~` asks for false.
+        return self._criterion("eq", False)
 
     @override
     def __eq__(self, value: object, /) -> Condition:  # type: ignore[override]

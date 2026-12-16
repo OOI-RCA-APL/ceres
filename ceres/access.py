@@ -5,13 +5,13 @@ from typing import TYPE_CHECKING
 
 from ceres.component import ComponentAccessLevel
 from ceres.data import StrEnum
-from ceres.permission import PermissionTargetType
+from ceres.group import GroupMembership
+from ceres.permission import GroupPermission, PermissionTargetType, UserPermission
 
 if TYPE_CHECKING:
     from uuid import UUID
 
     from ceres.database import Database
-    from ceres.permission import GroupPermission, UserPermission
     from ceres.user import User
 
 __all__ = [
@@ -144,7 +144,9 @@ async def fetch_access_grants(database: Database, user: User) -> AccessGrants:
     if user.admin:
         return grants
 
-    user_grants: list[UserPermission] = await database.user_permissions.where(user_id=user.id)
+    user_grants: list[UserPermission] = await database.user_permissions.where(
+        UserPermission.user_id == user.id
+    )
     for grant in user_grants:
         grants._add(
             grant.target_type,
@@ -152,12 +154,12 @@ async def fetch_access_grants(database: Database, user: User) -> AccessGrants:
             Grant(level=grant.level, origin=GrantOrigin.USER),
         )
 
-    memberships = await database.group_memberships.where(user_id=user.id)
+    memberships = await database.group_memberships.where(GroupMembership.user_id == user.id)
     group_ids = [membership.group_id for membership in memberships]
 
     if group_ids:
         group_grants: list[GroupPermission] = await database.group_permissions.where(
-            group_id=group_ids,
+            GroupPermission.group_id == group_ids,
         )
         for grant in group_grants:
             grants._add(

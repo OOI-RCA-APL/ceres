@@ -2,7 +2,7 @@ from datetime import timedelta
 
 import pytest
 
-from ceres import Condition, Database, Level, LogEntry, Message, MessageDirection
+from ceres import Address, Condition, Database, Level, LogEntry, Message, MessageDirection
 from ceres.channel import Channel
 from ceres.message import MessageOutputChannel
 
@@ -21,7 +21,9 @@ async def stored() -> Database:
     """A database holding `ENTRIES` as log entries, in that order."""
     database = Database()
     for address, level, content in ENTRIES:
-        await database.logs.create({"address": address, "level": level, "content": content})
+        await database.logs.create(
+            LogEntry.Create(address=Address(address), level=level, content=content)
+        )
 
     return database
 
@@ -86,12 +88,12 @@ async def test_a_stream_matches_conditions_and_keeps_by_predicate() -> None:
 
     with received.read() as conditioned, kept.read() as predicated:
         for address, direction, data in [
-            ("@a", "receive", b"pong"),
-            ("@a", "send", b"ping"),
-            ("@b", "receive", b"pong"),
-            ("@a.b", "receive", b"ok"),
+            ("@a", MessageDirection.RECEIVE, b"pong"),
+            ("@a", MessageDirection.SEND, b"ping"),
+            ("@b", MessageDirection.RECEIVE, b"pong"),
+            ("@a.b", MessageDirection.RECEIVE, b"ok"),
         ]:
-            source.put(Message(address=address, direction=direction, data=data))
+            source.put(Message(address=Address(address), direction=direction, data=data))
 
         assert [message.data for message in conditioned.clear()] == [b"pong", b"ok"]
         assert [message.data for message in predicated.clear()] == [b"pong"]

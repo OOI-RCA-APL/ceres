@@ -104,7 +104,7 @@ class MessageManager(
         Returns:
             The matching message, or `None` if no message with that id exists.
         """
-        return await self.where(id=id).first()
+        return await self.where(Message.id == id).first()
 
 
 class BoundMessageManager(MessageManager, BaseNodeManager):

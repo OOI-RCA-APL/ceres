@@ -78,9 +78,7 @@ async def test_subsample_divides_the_range_into_a_fixed_number_of_buckets():
     database = await _seed(timedelta(minutes=1), 10)
     try:
         got = await database.alerts.where(
-            after=ORIGIN,
-            before=ORIGIN + timedelta(minutes=10),
-            subsample=2,
+            after=ORIGIN, before=ORIGIN + timedelta(minutes=10), subsample=2
         ).all()
 
         assert len(got) == 2
@@ -147,8 +145,7 @@ async def test_subsampling_narrows_to_the_filtered_range():
     database = await _seed(timedelta(minutes=1), 10)
     try:
         got = await database.alerts.where(
-            after=ORIGIN + timedelta(minutes=5),
-            subsample_every=timedelta(minutes=5),
+            after=ORIGIN + timedelta(minutes=5), subsample_every=timedelta(minutes=5)
         ).all()
 
         assert all(alert.timestamp >= ORIGIN + timedelta(minutes=5) for alert in got)

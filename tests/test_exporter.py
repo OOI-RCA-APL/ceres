@@ -137,7 +137,9 @@ class Exported:
                     await system.log._insert(record)
 
     async def delete(self, *records: Message) -> None:
-        await self.component.system.messages.where(id=[record.id for record in records]).delete()
+        await self.component.system.messages.where(
+            Message.id == [record.id for record in records]
+        ).delete()
 
     async def run(
         self,
@@ -301,7 +303,9 @@ async def test_overwrite_writes_each_file_from_the_database_alone(tmp_path: Path
     await exported.run()
 
     await exported.delete(lost)
-    await exported.component.system.messages.where(id=UUID(int=2)).update({"data": b"new"})
+    await exported.component.system.messages.where(Message.id == UUID(int=2)).update(
+        {"data": b"new"}
+    )
     run = await exported.run()
 
     lines = exported.files()["2026/01/01/00.csv"].splitlines()
@@ -374,7 +378,9 @@ async def test_skip_leaves_existing_files_and_writes_missing_ones(tmp_path: Path
     await exported.store(oldest(), message(10, b"old", id=1))
     await exported.run()
 
-    await exported.component.system.messages.where(id=UUID(int=1)).update({"data": b"new"})
+    await exported.component.system.messages.where(Message.id == UUID(int=1)).update(
+        {"data": b"new"}
+    )
     await exported.store(message(70, id=2))
     run = await exported.run(on_conflict=ExportConflict.SKIP)
 

@@ -728,7 +728,7 @@ async def _assert_selects_what_it_matches(
 
         selected = {
             str(particle.address)
-            for particle in await database.particles.where(address=selector, root=root)
+            for particle in await database.particles.where(Particle.address == selector, root=root)
         }
     finally:
         await database.dispose()

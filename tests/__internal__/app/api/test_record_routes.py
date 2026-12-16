@@ -184,13 +184,17 @@ async def test_compiled_queries_fetch_natively_for_any_filter(tmp_path: Path) ->
         assert json.loads(batch.to_json()) == expected
 
     particles = engine.database.particles
-    await check(particles.where(address="@sensor.temp:all"))
-    await check(particles.where(type="sample"))
-    await check(particles.where(type="nothing-matches"))
+    await check(particles.where(Particle.address == "@sensor.temp:all"))
+    await check(particles.where(Particle.type == "sample"))
+    await check(particles.where(Particle.type == "nothing-matches"))
     await check(
-        particles.where(after=datetime(2000, 1, 1, tzinfo=UTC), timespan=timedelta(days=36500))
+        particles.where(
+            after=datetime(2000, 1, 1, tzinfo=UTC), before=datetime(2100, 1, 1, tzinfo=UTC)
+        )
     )
-    await check(particles.where(max_age=timedelta(days=1), order="timestamp:desc", limit=1))
+    await check(
+        particles.where(Particle.age < timedelta(days=1)).order_by("timestamp:desc").limit(1)
+    )
     await check(
         particles.where(validate(Particle.Filter, {"or": [{"type": "sample"}, {"type": "status"}]}))
     )
@@ -206,8 +210,8 @@ async def test_compiled_queries_fetch_natively_for_any_filter(tmp_path: Path) ->
     )
 
     alerts = engine.database.alerts
-    entities = await alerts.where(level=Level.WARNING)
-    sql, parameters = await alerts.where(level=Level.WARNING).compiled()
+    entities = await alerts.where(Alert.level == Level.WARNING)
+    sql, parameters = await alerts.where(Alert.level == Level.WARNING).compiled()
     batch = await reader.fetch_sql(RecordTable.ALERTS, sql, parameters)
     assert json.loads(batch.to_json()) == [json.loads(to_json(entity)) for entity in entities]
 
@@ -324,7 +328,7 @@ async def test_native_fetches_match_on_postgres(database: str) -> None:
         assert json.loads(batch.to_json()) == expected
 
     # A filtered query binds parameters the Postgres driver takes natively.
-    query = db.particles.where(type="sample", max_age=timedelta(days=1))
+    query = db.particles.where(Particle.type == "sample", Particle.age < timedelta(days=1))
     expected = [json.loads(to_json(entity)) for entity in await query]
     sql, parameters = await query.compiled()
     batch = await reader.fetch_sql(RecordTable.PARTICLES, sql, parameters)
@@ -335,7 +339,7 @@ async def test_native_fetches_match_on_postgres(database: str) -> None:
     assert writer is not None
     written = Particle(address=address, type="native", data={"x": [1, 2]})
     await writer.write([(RecordTable.PARTICLES, [written])])
-    stored = await db.particles.where(type="native")
+    stored = await db.particles.where(Particle.type == "native")
     assert [json.loads(to_json(entity)) for entity in stored] == [json.loads(to_json(written))]
 
 

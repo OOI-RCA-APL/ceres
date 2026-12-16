@@ -181,7 +181,7 @@ class LogManager(
         Returns:
             The matching log entry, or `None` if no entry with that id exists.
         """
-        return await self.where(id=id).first()
+        return await self.where(LogEntry.id == id).first()
 
 
 class LogCapture:

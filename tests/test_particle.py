@@ -659,16 +659,18 @@ async def test_where_cls_constrains_the_query_to_the_particle_type() -> None:
     """`where(cls=...)` with a `Particle` subclass must filter in SQL, not by dropped rows."""
     engine = await _cls_filter_engine()
 
-    rows = await engine.database.particles.where(cls=_ClsFilterAParticle).all()
+    rows = await engine.database.particles.of(_ClsFilterAParticle).all()
     assert len(rows) == 3
     assert all(row.type == "test/cls-filter-a" for row in rows)
 
-    rows = await engine.database.particles.where(cls=_ClsFilterBParticle).all()
+    rows = await engine.database.particles.of(_ClsFilterBParticle).all()
     assert len(rows) == 2
 
 
 @pytest.mark.parametrize("cls", [None, _ClsFilterAParticle])
-async def test_a_stored_particle_keeps_the_connection_it_came_from(cls: type | None) -> None:
+async def test_a_stored_particle_keeps_the_connection_it_came_from(
+    cls: type[_ClsFilterAParticle] | None,
+) -> None:
     """`to_dynamic` stores a particle and `convert` reads it as `cls`, so either can lose it."""
     engine = await _cls_filter_engine()
 
@@ -676,7 +678,8 @@ async def test_a_stored_particle_keeps_the_connection_it_came_from(cls: type | N
     particle.connection = "pressure-1"
     await engine.database.particles.create(particle.to_dynamic())
 
-    rows = await engine.database.particles.where(connection="pressure-1", cls=cls).all()
+    query = engine.database.particles.where(Particle.connection == "pressure-1")
+    rows = await (query if cls is None else query.of(cls)).all()
     assert [row.connection for row in rows] == ["pressure-1"]
 
 
@@ -684,7 +687,7 @@ async def test_where_cls_count_matches_all() -> None:
     """`count()` must agree with `all()` when filtering by particle class."""
     engine = await _cls_filter_engine()
 
-    count = await engine.database.particles.where(cls=_ClsFilterAParticle).count()
+    count = await engine.database.particles.of(_ClsFilterAParticle).count()
     assert count == 3
 
 

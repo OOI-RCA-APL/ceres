@@ -22,6 +22,7 @@ from ceres.error import NotFoundError, NotPermittedError
 from ceres.workspace import (
     Workspace,
     WorkspaceCreate,
+    WorkspaceEdit,
     WorkspaceEditCreate,
     WorkspaceFilter,
     WorkspaceUpdate,
@@ -239,7 +240,7 @@ async def get_workspace(
     Raises:
         NotFoundError: If the workspace does not exist or the caller cannot view it.
     """
-    workspace = assert_found(await engine.workspaces.where(id=id).first())
+    workspace = assert_found(await engine.workspaces.where(Workspace.id == id).first())
     await require_visible(engine, actor, user, workspace)
     return await redact_workspace(engine, actor, user, workspace)
 
@@ -336,7 +337,7 @@ async def update_workspace(
         NotFoundError: If the workspace does not exist or is not visible to the caller.
         NotPermittedError: If the caller lacks permission for the change they asked for.
     """
-    workspace = assert_found(await engine.workspaces.where(id=id).first())
+    workspace = assert_found(await engine.workspaces.where(Workspace.id == id).first())
 
     if "data" in update:
         # Never trust the client's copy of a restricted stub. Merge it against the stored data
@@ -370,7 +371,7 @@ async def update_workspace(
         # Relative widget addresses were written against the old placement. Pinning them keeps
         # every widget on the components it showed, including working copies held against it.
         update["data"] = pin_widget_addresses(update.get("data", workspace.data), workspace.scope)
-        for edit in await engine.workspace_edits.where(workspace_id=id):
+        for edit in await engine.workspace_edits.where(WorkspaceEdit.workspace_id == id):
             await engine.workspace_edits.create(
                 WorkspaceEditCreate(
                     user_id=edit.user_id,
@@ -390,7 +391,7 @@ async def update_workspace(
     if update.get("owner_id") is not None:
         update["show_when_logged_out"] = False
 
-    updated = assert_found(await engine.workspaces.where(id=id).update(update).first())
+    updated = assert_found(await engine.workspaces.where(Workspace.id == id).update(update).first())
     return await redact_workspace(engine, actor, user, updated)
 
 
@@ -409,7 +410,7 @@ async def delete_workspace(
         NotFoundError: If the workspace does not exist or is not visible to the caller.
         NotPermittedError: If the caller lacks permission.
     """
-    workspace = assert_found(await engine.workspaces.where(id=id).first())
+    workspace = assert_found(await engine.workspaces.where(Workspace.id == id).first())
     await require_writable(engine, actor, user, workspace)
-    deleted = assert_found(await engine.workspaces.where(id=id).delete().first())
+    deleted = assert_found(await engine.workspaces.where(Workspace.id == id).delete().first())
     return await redact_workspace(engine, actor, user, deleted)
