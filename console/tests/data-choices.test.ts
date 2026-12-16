@@ -73,9 +73,11 @@ describe('records choices', () => {
 
   it('count only the messages a payload prefix selects', () => {
     const source = recordsSource('messages')
-    source.query = [createCondition('prefix', '$GP')]
+    source.query = [createCondition('data', 'starts-with', '$GP')]
 
-    expect(compileQuery(source.query)).toEqual({ prefix: '$GP' })
+    expect(compileQuery(source.query)).toEqual({
+      where: JSON.stringify({ data: { 'starts-with': '$GP' } }),
+    })
   })
 })
 

@@ -513,10 +513,10 @@ function recordAggregateQuery(
   return {
     queryKey: ['record-aggregate', JSON.stringify(source), every, rangeKey],
     queryFn: async () => {
-      const compiled = recordsFilter(source)
+      const compiled = recordsFilter(source, resolve)
       const address = compiled.address as string | AddressSelector | null | undefined
-      // The compiled query carries `and` and `or` groups, which the server reads and the typed
-      // filter models do not describe.
+      // The compiled query carries a `where` tree, which the server reads and the typed filter
+      // models do not describe.
       const filter = {
         ...compiled,
         ...(resolve == null ? {} : { address: resolve(address) }),
@@ -757,9 +757,20 @@ export function useComponentMetricsHistory(
 }
 
 /** The filter a records source selects by: its query compiled, which supersedes the flat filter as
-it does in a list widget, or the flat filter where the query is empty. */
-export function recordsFilter(source: RecordsDataSource): CompiledFilter {
-  return source.query.length > 0 ? compileQuery(source.query) : { ...source.filter }
+it does in a list widget, or the flat filter where the query is empty. `resolve` rewrites the
+address selectors inside the query's `where` tree. */
+export function recordsFilter(
+  source: RecordsDataSource,
+  resolve?: FilterAddressResolver,
+): CompiledFilter {
+  if (source.query.length === 0) {
+    return { ...source.filter }
+  }
+
+  return compileQuery(
+    source.query,
+    resolve == null ? undefined : (selector) => resolve(selector)?.toString() ?? selector,
+  )
 }
 
 /** The stored records `source` selects, totaled per `every` bucket, or `null` while loading. See

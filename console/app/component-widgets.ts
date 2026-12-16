@@ -44,7 +44,7 @@ list of its records is. */
 export function componentRecordsSources(address: string): DataSource[] {
   return (['messages', 'particles', 'alerts', 'logs'] as const).map((family) => ({
     ...recordsSource(family),
-    query: [createCondition('address', address)],
+    query: [createCondition('address', 'eq', address)],
   }))
 }
 

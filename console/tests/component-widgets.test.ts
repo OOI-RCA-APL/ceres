@@ -35,7 +35,10 @@ describe("a component section's workspace copy", () => {
     const sources = chart?.type === 'chart' ? chart.entries.map((entry) => entry.source) : []
     expect(sources).toHaveLength(4)
     for (const source of sources) {
-      expect(source).toMatchObject({ kind: 'records', query: [{ kind: 'address', value: '@rig' }] })
+      expect(source).toMatchObject({
+        kind: 'records',
+        query: [{ field: 'address', operator: 'eq', value: '@rig' }],
+      })
     }
   })
 })

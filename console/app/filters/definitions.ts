@@ -1,4 +1,5 @@
 import { LevelModel } from '@/api/shared'
+import type { FilterOperator } from '@/filters/model'
 
 /** The record kinds whose views carry a filter bar. */
 export type RecordKind = 'messages' | 'particles' | 'alerts' | 'logs'
@@ -8,20 +9,25 @@ export type FilterValueInput =
   | { type: 'text' }
   | { type: 'date-time' }
   | { type: 'duration' }
-  | { type: 'integer'; minimum?: number; exclusiveMaximum?: number }
+  | { type: 'number' }
+  | { type: 'boolean' }
   | { type: 'enum'; options: readonly string[] }
   | { type: 'address' }
   /** Chosen from the connections the hosting view's scope declares, which only it knows. */
   | { type: 'connection' }
 
 export type FilterDefinition = {
-  /** The registry key a stored condition names, also the filter structure field it writes. */
-  kind: string
+  /** The field a condition names, a record field or a path into particle data. */
+  field: string
   label: string
+  /** The type a data field belongs to, shown ahead of its label. Record fields have none. */
+  group?: string
   /** Search terms the bar's autocompletion matches, the label included implicitly. */
   aliases: readonly string[]
   input: FilterValueInput
-  /** The record kinds whose bars offer this condition. */
+  /** The operators the field's domain compares by, the first being what a new condition takes. */
+  operators: readonly FilterOperator[]
+  /** The record kinds whose bars offer this field. */
   kinds: readonly RecordKind[]
   /** The column whose header quick filter offers it, per record kind it applies to. */
   columns?: Partial<Record<RecordKind, string>>
@@ -36,215 +42,125 @@ const timestampColumns = {
   logs: 'timestamp',
 } as const
 
+/** Text compares whole or by part. */
+export const textOperators = ['eq', 'ne', 'contains', 'starts-with', 'ends-with'] as const
+
+/** Ordered values compare by order as well as whole. */
+export const orderedOperators = ['eq', 'ne', 'lt', 'le', 'gt', 'ge'] as const
+
+/** What each operator reads as on a chip, written out where a symbol would be cryptic. */
+export const operatorLabels: Record<FilterOperator, string> = {
+  eq: '=',
+  ne: '≠',
+  lt: '<',
+  le: '≤',
+  gt: '>',
+  ge: '≥',
+  contains: 'contains',
+  'starts-with': 'starts with',
+  'ends-with': 'ends with',
+  exists: 'exists',
+}
+
 const levels = LevelModel.options
 
-/** Every filter kind the bar knows, in the order autocompletion offers them.
+/** Every record field the bar knows, in the order autocompletion offers them.
 
-Compilation, autocompletion, node rendering, and header quick filters all read this list, so
-a new filter kind is one entry here and no bar code.
+Compilation, autocompletion, chip rendering, and header quick filters all read this list, so a
+new field is one entry here and no bar code.
 */
 export const filterDefinitions: readonly FilterDefinition[] = [
   {
-    kind: 'contains',
-    label: 'Contains',
-    aliases: ['contains', 'includes', 'text', 'search'],
+    field: 'data',
+    label: 'Data',
+    aliases: ['data', 'payload', 'contains', 'text', 'search'],
     input: { type: 'text' },
-    kinds: ['messages', 'logs'],
-    columns: { messages: 'data', logs: 'content' },
+    operators: ['contains', 'starts-with', 'ends-with', 'eq', 'ne'],
+    kinds: ['messages'],
+    columns: { messages: 'data' },
   },
   {
-    kind: 'prefix',
-    label: 'Prefix',
-    aliases: ['prefix', 'starts'],
+    field: 'content',
+    label: 'Content',
+    aliases: ['content', 'message', 'contains', 'text', 'search'],
     input: { type: 'text' },
-    kinds: ['messages', 'logs'],
-    columns: { messages: 'data', logs: 'content' },
+    operators: ['contains', 'starts-with', 'ends-with', 'eq', 'ne'],
+    kinds: ['logs'],
+    columns: { logs: 'content' },
   },
   {
-    kind: 'suffix',
-    label: 'Suffix',
-    aliases: ['suffix', 'ends'],
-    input: { type: 'text' },
-    kinds: ['messages', 'logs'],
-    columns: { messages: 'data', logs: 'content' },
-  },
-  {
-    kind: 'data_contains',
-    label: 'Data Contains',
-    aliases: ['data', 'contains', 'includes', 'search'],
-    input: { type: 'text' },
-    kinds: ['particles', 'alerts'],
-    columns: { particles: 'data', alerts: 'data' },
-  },
-  {
-    kind: 'data_prefix',
-    label: 'Data Prefix',
-    aliases: ['data', 'prefix', 'starts'],
-    input: { type: 'text' },
-    kinds: ['particles', 'alerts'],
-    columns: { particles: 'data', alerts: 'data' },
-  },
-  {
-    kind: 'data_suffix',
-    label: 'Data Suffix',
-    aliases: ['data', 'suffix', 'ends'],
-    input: { type: 'text' },
-    kinds: ['particles', 'alerts'],
-    columns: { particles: 'data', alerts: 'data' },
-  },
-  {
-    kind: 'type',
+    field: 'type',
     label: 'Type',
-    aliases: ['type', 'is'],
+    aliases: ['type', 'is', 'kind'],
     input: { type: 'text' },
-    kinds: ['particles'],
-    columns: { particles: 'type' },
-  },
-  {
-    kind: 'type_contains',
-    label: 'Type Contains',
-    aliases: ['type', 'contains'],
-    input: { type: 'text' },
+    operators: textOperators,
     kinds: ['particles', 'alerts'],
     columns: { particles: 'type', alerts: 'type' },
   },
   {
-    kind: 'type_prefix',
-    label: 'Type Prefix',
-    aliases: ['type', 'prefix'],
-    input: { type: 'text' },
-    kinds: ['particles', 'alerts'],
-    columns: { particles: 'type', alerts: 'type' },
-  },
-  {
-    kind: 'type_suffix',
-    label: 'Type Suffix',
-    aliases: ['type', 'suffix'],
-    input: { type: 'text' },
-    kinds: ['particles', 'alerts'],
-    columns: { particles: 'type', alerts: 'type' },
-  },
-  {
-    kind: 'address',
+    field: 'address',
     label: 'Address',
     aliases: ['address', 'component', 'at'],
     input: { type: 'address' },
+    operators: ['eq', 'ne'],
     kinds: allKinds,
     columns: { messages: 'address', particles: 'address', alerts: 'address', logs: 'address' },
   },
   {
-    kind: 'connection',
+    field: 'connection',
     label: 'Connection',
     aliases: ['connection', 'port', 'via'],
     input: { type: 'connection' },
+    operators: textOperators,
     kinds: ['messages', 'particles'],
     columns: { messages: 'connection', particles: 'connection' },
   },
   {
-    kind: 'connection_contains',
-    label: 'Connection Contains',
-    aliases: ['connection', 'contains'],
-    input: { type: 'text' },
-    kinds: ['messages', 'particles'],
-    columns: { messages: 'connection', particles: 'connection' },
-  },
-  {
-    kind: 'direction',
+    field: 'direction',
     label: 'Direction',
     aliases: ['direction', 'send', 'receive'],
     input: { type: 'enum', options: ['send', 'receive'] },
+    operators: ['eq', 'ne'],
     kinds: ['messages'],
     columns: { messages: 'direction' },
   },
   {
-    kind: 'level',
+    field: 'level',
     label: 'Level',
-    aliases: ['level', 'severity'],
+    aliases: ['level', 'severity', 'min', 'max'],
     input: { type: 'enum', options: levels },
+    operators: ['ge', 'eq', 'ne', 'le', 'gt', 'lt'],
     kinds: ['alerts', 'logs'],
     columns: { alerts: 'level', logs: 'level' },
   },
   {
-    kind: 'min_level',
-    label: 'Min Level',
-    aliases: ['min', 'level', 'least'],
-    input: { type: 'enum', options: levels },
-    kinds: ['alerts', 'logs'],
-    columns: { alerts: 'level', logs: 'level' },
-  },
-  {
-    kind: 'max_level',
-    label: 'Max Level',
-    aliases: ['max', 'level', 'most'],
-    input: { type: 'enum', options: levels },
-    kinds: ['alerts', 'logs'],
-    columns: { alerts: 'level', logs: 'level' },
-  },
-  {
-    kind: 'after',
-    label: 'After',
-    aliases: ['after', 'since', 'from'],
+    field: 'timestamp',
+    label: 'Time',
+    aliases: ['time', 'timestamp', 'after', 'before', 'since', 'until'],
     input: { type: 'date-time' },
+    operators: ['ge', 'lt', 'gt', 'le'],
     kinds: allKinds,
     columns: timestampColumns,
   },
   {
-    kind: 'before',
-    label: 'Before',
-    aliases: ['before', 'until', 'to'],
-    input: { type: 'date-time' },
-    kinds: allKinds,
-    columns: timestampColumns,
-  },
-  {
-    kind: 'timespan',
-    label: 'Timespan',
-    aliases: ['timespan', 'last', 'window', 'past'],
+    field: 'age',
+    label: 'Age',
+    aliases: ['age', 'last', 'within', 'past', 'older', 'newer'],
     input: { type: 'duration' },
-    kinds: allKinds,
-    columns: timestampColumns,
-  },
-  {
-    kind: 'after_hour',
-    label: 'After Hour',
-    aliases: ['hour', 'after'],
-    input: { type: 'integer', minimum: 0, exclusiveMaximum: 24 },
-    kinds: allKinds,
-    columns: timestampColumns,
-  },
-  {
-    kind: 'before_hour',
-    label: 'Before Hour',
-    aliases: ['hour', 'before'],
-    input: { type: 'integer', minimum: 0, exclusiveMaximum: 24 },
-    kinds: allKinds,
-    columns: timestampColumns,
-  },
-  {
-    kind: 'after_minute',
-    label: 'After Minute',
-    aliases: ['minute', 'after'],
-    input: { type: 'integer', minimum: 0, exclusiveMaximum: 60 },
-    kinds: allKinds,
-    columns: timestampColumns,
-  },
-  {
-    kind: 'before_minute',
-    label: 'Before Minute',
-    aliases: ['minute', 'before'],
-    input: { type: 'integer', minimum: 0, exclusiveMaximum: 60 },
+    operators: ['le', 'gt', 'lt', 'ge'],
     kinds: allKinds,
     columns: timestampColumns,
   },
 ]
 
-const definitionsByKind = new Map(
-  filterDefinitions.map((definition) => [definition.kind, definition]),
+const definitionsByField = new Map(
+  filterDefinitions.map((definition) => [definition.field, definition]),
 )
 
-/** The definition a stored condition names, or null for one this console no longer knows. */
-export function getFilterDefinition(kind: string): FilterDefinition | null {
-  return definitionsByKind.get(kind) ?? null
+/** The definition of a record field a stored condition names, or null for a data field or one
+this console no longer knows. */
+export function getFilterDefinition(field: string): FilterDefinition | null {
+  return definitionsByField.get(field) ?? null
 }
 
 /** The definitions a record kind's bar offers, in autocompletion order. */
@@ -259,10 +175,10 @@ export function definitionsForColumn(recordKind: RecordKind, column: string): Fi
   )
 }
 
-/** The kind free text falls back to when no definition is picked, the record kind's own
-text search. */
-export function defaultTextKind(recordKind: RecordKind): string {
-  return recordKind === 'messages' || recordKind === 'logs' ? 'contains' : 'data_contains'
+/** The field free text searches when no definition is picked, the record kind's own text, or
+`null` where its records hold none to search. */
+export function defaultTextField(recordKind: RecordKind): string | null {
+  return { messages: 'data', logs: 'content', particles: null, alerts: null }[recordKind]
 }
 
 /** Rank `definitions` against a typed search, prefix matches on the label or an alias first,
@@ -278,6 +194,7 @@ export function matchDefinitions(
 
   const terms = (definition: FilterDefinition) => [
     definition.label.toLowerCase(),
+    ...(definition.group == null ? [] : [definition.group.toLowerCase()]),
     ...definition.aliases,
   ]
 

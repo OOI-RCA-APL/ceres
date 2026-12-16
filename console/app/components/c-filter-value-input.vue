@@ -49,13 +49,10 @@ const schema = $computed<SchemaObject>(() => {
         optional: true,
         examples: [...connectionOptions],
       }
-    case 'integer':
-      return {
-        type: 'integer',
-        optional: true,
-        minimum: input.minimum,
-        exclusiveMaximum: input.exclusiveMaximum,
-      }
+    case 'number':
+      return { type: 'number', optional: true }
+    case 'boolean':
+      return { type: 'boolean', optional: true }
     default:
       return { type: 'string', optional: true }
   }

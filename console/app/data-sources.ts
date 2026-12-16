@@ -7,7 +7,7 @@ import { ComponentRunKindModel } from '@/api/component-metrics'
 import { LogEntryFilterModel } from '@/api/logs'
 import { MessageFilterModel } from '@/api/messages'
 import { ParticleFilterModel } from '@/api/particles'
-import { FilterQueryModel } from '@/filters/model'
+import { filterQueryModel } from '@/filters/model'
 import { safeArrayOf, toTitle } from '@/utilities'
 
 /** Which connections' particles a particle source reads.
@@ -39,7 +39,6 @@ export const RecordsDataMeasureModel = z.enum(['count', 'bytes', 'average-size']
 const recordsShape = {
   kind: z.literal('records'),
   measure: z.literal('count'),
-  query: FilterQueryModel.catch(() => []),
 }
 
 /** Stored records counted, or for messages measured by payload, over an interval, selected by
@@ -51,21 +50,25 @@ export const RecordsDataSourceModel = z.discriminatedUnion('family', [
     family: z.literal('messages'),
     measure: RecordsDataMeasureModel,
     filter: MessageFilterModel.catch(() => ({})),
+    query: filterQueryModel('messages'),
   }),
   z.object({
     ...recordsShape,
     family: z.literal('particles'),
     filter: ParticleFilterModel.catch(() => ({})),
+    query: filterQueryModel('particles'),
   }),
   z.object({
     ...recordsShape,
     family: z.literal('alerts'),
     filter: AlertFilterModel.catch(() => ({})),
+    query: filterQueryModel('alerts'),
   }),
   z.object({
     ...recordsShape,
     family: z.literal('logs'),
     filter: LogEntryFilterModel.catch(() => ({})),
+    query: filterQueryModel('logs'),
   }),
 ])
 

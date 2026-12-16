@@ -10,9 +10,9 @@ let query: FilterQuery
 let selection: FilterSelection
 let recordKind: RecordKind
 
-const a = createCondition('contains', 'a')
-const b = createCondition('prefix', 'b')
-const c = createCondition('suffix', 'c')
+const a = createCondition('contains', 'eq', 'a')
+const b = createCondition('prefix', 'eq', 'b')
+const c = createCondition('suffix', 'eq', 'c')
 
 beforeEach(() => {
   query = [a, b, c]
@@ -90,7 +90,7 @@ describe('remove, copy, and paste', () => {
     expect(query).toHaveLength(4)
     const pasted = query[1]!
     expect(pasted.id).not.toBe(b.id)
-    expect(pasted).toMatchObject({ kind: 'prefix', value: 'b' })
+    expect(pasted).toMatchObject({ field: 'prefix', value: 'b' })
     expect(selection.isSelected(pasted.id)).toBe(true)
   })
 
@@ -101,7 +101,7 @@ describe('remove, copy, and paste', () => {
     selection.paste()
 
     expect(query).toHaveLength(4)
-    expect(query[3]).toMatchObject({ kind: 'contains', value: 'a' })
+    expect(query[3]).toMatchObject({ field: 'contains', value: 'a' })
   })
 
   it('refuses a paste into a bar over another record kind', () => {
@@ -121,8 +121,8 @@ describe('remove, copy, and paste', () => {
     selection.paste(0)
 
     expect(query).toHaveLength(5)
-    expect(query[0]).toMatchObject({ kind: 'contains' })
-    expect(query[1]).toMatchObject({ kind: 'prefix' })
+    expect(query[0]).toMatchObject({ field: 'contains' })
+    expect(query[1]).toMatchObject({ field: 'prefix' })
   })
 
   it('cut removes what it copied', () => {
@@ -132,7 +132,7 @@ describe('remove, copy, and paste', () => {
     expect(query.map((item) => item.id)).toEqual([a.id, c.id])
 
     selection.paste()
-    expect(query[2]).toMatchObject({ kind: 'prefix', value: 'b' })
+    expect(query[2]).toMatchObject({ field: 'prefix', value: 'b' })
   })
 })
 

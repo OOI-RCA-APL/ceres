@@ -179,8 +179,10 @@ function connectionSuffix(ref: ParticleTypeRef): string {
 
 /** The condition selecting `ref`'s records, its type on its connection where it names one. */
 function typeConditions(ref: ParticleTypeRef): FilterItem[] {
-  const type = createCondition('type', ref.type)
-  return ref.connection == null ? [type] : [type, createCondition('connection', ref.connection)]
+  const type = createCondition('type', 'eq', ref.type)
+  return ref.connection == null
+    ? [type]
+    : [type, createCondition('connection', 'eq', ref.connection)]
 }
 
 /** A view of one component's records, narrowed to the given types on their connections.
@@ -200,7 +202,7 @@ function particlesWidget(address: string, refs: ParticleTypeRef[]): ParticlesWid
     return parts.length === 1 ? parts[0]! : createBlock('and', parts)
   })
   widget.query = [
-    createCondition('address', address),
+    createCondition('address', 'eq', address),
     ...(only != null && refs.length === 1 ? typeConditions(only) : [createBlock('or', conditions)]),
   ]
   return widget

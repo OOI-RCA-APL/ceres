@@ -4,7 +4,7 @@ import { nextTick, provide } from 'vue'
 
 import { useDialogs } from '@/dialogs'
 import {
-  defaultTextKind,
+  defaultTextField,
   definitionsFor,
   getFilterDefinition,
   matchDefinitions,
@@ -17,12 +17,12 @@ import {
   isBlock,
   withAppendedTo,
   withBlockOp,
-  withConditionValue,
+  withCondition,
   withGrouped,
   withMovedToRoot,
   withoutItems,
 } from '@/filters/model'
-import type { FilterItem, FilterQuery } from '@/filters/model'
+import type { FilterCondition, FilterItem, FilterQuery } from '@/filters/model'
 import { createFilterSelection } from '@/filters/selection'
 import icons from '@/icons'
 import { moved, usePointerReorder } from '@/reorder'
@@ -78,7 +78,8 @@ const freeTextDefinition = $computed(() => {
     return null
   }
 
-  return getFilterDefinition(defaultTextKind(recordKind))
+  const field = defaultTextField(recordKind)
+  return field == null ? null : getFilterDefinition(field)
 })
 
 /** The grouping an operator typed into the bar would make, which nothing else can express.
@@ -120,7 +121,7 @@ function valuesFor(definition: FilterDefinition): readonly string[] {
     return addressOptions
   }
 
-  return definition.kind === 'connection' ? connectionOptions : []
+  return definition.field === 'connection' ? connectionOptions : []
 }
 
 /** What a definition answers to, its own label included. */
@@ -200,7 +201,7 @@ A field written out with its value comes first, that being the whole condition s
 and a bare value follows.
 */
 const valueSuggestions = $computed<ValueSuggestion[]>(() => {
-  const key = (suggestion: ValueSuggestion) => `${suggestion.definition.kind}=${suggestion.value}`
+  const key = (suggestion: ValueSuggestion) => `${suggestion.definition.field}=${suggestion.value}`
   const qualified = qualifiedValues()
   const named = new Set(qualified.map(key))
 
@@ -262,7 +263,7 @@ function append(item: FilterItem) {
 }
 
 function accept(definition: FilterDefinition) {
-  const condition = createCondition(definition.kind, null)
+  const condition = createCondition(definition.field, definition.operators[0], null)
   append(condition)
   search = ''
   highlighted = 0
@@ -270,7 +271,11 @@ function accept(definition: FilterDefinition) {
 }
 
 function acceptFreeText() {
-  const condition = createCondition(defaultTextKind(recordKind), search.trim())
+  if (freeTextDefinition == null) {
+    return
+  }
+
+  const condition = createCondition(freeTextDefinition.field, 'contains', search.trim())
   append(condition)
   search = ''
   highlighted = 0
@@ -280,7 +285,7 @@ function acceptFreeText() {
 // The condition arrives with its value already, so focus stays in the bar rather than moving
 // into a picker offering the choice that was just made.
 function acceptValue(suggestion: ValueSuggestion) {
-  append(createCondition(suggestion.definition.kind, suggestion.value))
+  append(createCondition(suggestion.definition.field, 'eq', suggestion.value))
   search = ''
   highlighted = 0
 }
@@ -356,8 +361,8 @@ async function onCommit() {
   inputElement?.focus()
 }
 
-function onChange(id: string, value: unknown) {
-  query = withConditionValue(query, id, value)
+function onChange(id: string, changes: Partial<Pick<FilterCondition, 'operator' | 'value'>>) {
+  query = withCondition(query, id, changes)
 }
 
 function onRemove(id: string) {
@@ -466,16 +471,16 @@ const contextMenuItems = $computed<DropdownMenuItem[][]>(() => {
   return grouping.length > 0 ? [grouping, clipboard, removal] : [clipboard, removal]
 })
 
-/** Append a condition of `kind`, selected with its value input focused, the header quick filters'
-path into the bar. */
-function appendKind(kind: string) {
-  const condition = createCondition(kind, null)
+/** Append a condition on `field`, selected with its value input focused, the header quick
+filters' path into the bar. */
+function appendField(field: string) {
+  const condition = createCondition(field, getFilterDefinition(field)?.operators[0], null)
   append(condition)
   focusId = condition.id
   selection.select(condition.id, 'replace')
 }
 
-defineExpose({ appendKind })
+defineExpose({ appendField })
 
 const dialogs = useDialogs()
 
@@ -522,7 +527,7 @@ function labelOf(item: FilterItem): string {
     return `(${item.op})`
   }
 
-  return getFilterDefinition(item.kind)?.label ?? item.kind
+  return getFilterDefinition(item.field)?.label ?? item.field
 }
 
 const reorder = usePointerReorder({
@@ -759,7 +764,7 @@ provide(filterLiftKey, {
         </button>
         <button
           v-for="(suggestion, index) in valueSuggestions"
-          :key="`${suggestion.definition.kind}=${suggestion.value}`"
+          :key="`${suggestion.definition.field}=${suggestion.value}`"
           class="flex w-full cursor-pointer items-baseline gap-0 px-2 py-0.5 text-left"
           :class="index + valuesOffset === highlighted && 'bg-accented/60'"
           type="button"
@@ -784,7 +789,7 @@ provide(filterLiftKey, {
         one. -->
         <button
           v-for="(definition, index) in suggestions"
-          :key="definition.kind"
+          :key="definition.field"
           class="flex w-full cursor-pointer items-baseline gap-0 px-2 py-0.5 text-left"
           :class="index + fieldsOffset === highlighted && 'bg-accented/60'"
           type="button"

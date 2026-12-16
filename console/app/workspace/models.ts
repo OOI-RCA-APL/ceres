@@ -11,7 +11,7 @@ import { ParticleFilterModel } from '@/api/particles'
 import { DateTimeModel } from '@/api/shared'
 import { DataEntriesModel, DataSourceModel } from '@/data-sources'
 import type { DataSource } from '@/data-sources'
-import { FilterQueryModel } from '@/filters/model'
+import { filterQueryModel } from '@/filters/model'
 import { statisticsSpanNames } from '@/statistics-span'
 import { safeArrayOf } from '@/utilities'
 
@@ -42,7 +42,7 @@ export const MessagesWidgetModel = BaseWidgetModel.extend({
   type: z.literal('messages'),
   name: z.string().catch('Messages'),
   filter: MessageFilterModel.catch(() => ({})),
-  query: FilterQueryModel.catch(() => []),
+  query: filterQueryModel('messages'),
   hiddenColumns: HiddenColumnsModel,
   dataDisplay: MessageDataDisplayModel,
   commandAddress: AddressModel.nullish(),
@@ -59,7 +59,7 @@ export const ParticlesWidgetModel = BaseWidgetModel.extend({
   type: z.literal('particles'),
   name: z.string().catch('Particles'),
   filter: ParticleFilterModel.catch(() => ({})),
-  query: FilterQueryModel.catch(() => []),
+  query: filterQueryModel('particles'),
   hiddenColumns: HiddenColumnsModel,
 })
 
@@ -68,7 +68,7 @@ export const AlertsWidgetModel = BaseWidgetModel.extend({
   type: z.literal('alerts'),
   name: z.string().catch('Alerts'),
   filter: AlertFilterModel.catch(() => ({})),
-  query: FilterQueryModel.catch(() => []),
+  query: filterQueryModel('alerts'),
   hiddenColumns: HiddenColumnsModel,
 })
 
@@ -77,7 +77,7 @@ export const LogsWidgetModel = BaseWidgetModel.extend({
   type: z.literal('logs'),
   name: z.string().catch('Logs'),
   filter: LogEntryFilterModel.catch(() => ({})),
-  query: FilterQueryModel.catch(() => []),
+  query: filterQueryModel('logs'),
   hiddenColumns: HiddenColumnsModel,
 })
 

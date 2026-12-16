@@ -36,26 +36,32 @@ const workspace = useWorkspace()
 const recordKind = $computed<RecordKind>(() => widget.type)
 
 // A workspace saved before the bar existed carries only the flat filter, which seeds the
-// bar once and is compiled back from it from then on.
+// bar once.
 if (widget.query.length === 0 && Object.values(widget.filter).some(hasValue)) {
   widget.query = seedQueryFromFilter(widget.filter, widget.type)
 }
 
-const compiledFilter = $computed(() => compileQuery(widget.query))
-
-// The flat part keeps the stored filter readable by the old console while both ship.
+// The flat filter would seed the bar again once its query is cleared, so the first edit drops
+// it.
 watch(
-  () => compiledFilter,
-  (compiled) => {
-    widget.filter = compiled as typeof widget.filter
+  () => widget.query,
+  () => {
+    if (Object.keys(widget.filter).length > 0) {
+      widget.filter = {}
+    }
   },
+  { deep: true },
 )
 
-/** The compiled filter with its address selector resolved through the workspace. */
-const resolvedFilter = $computed(() => ({
-  ...compiledFilter,
-  address: workspace.resolveFilterAddress(compiledFilter.address as never),
-}))
+/** The query compiled, every address selector resolved through the workspace and the root one
+defaulting to the workspace's placement. */
+const resolvedFilter = $computed(() => {
+  const compiled = compileQuery(
+    widget.query,
+    (selector) => workspace.resolveFilterAddress(selector)?.toString() ?? selector,
+  )
+  return { ...compiled, address: workspace.resolveFilterAddress(compiled.address as never) }
+})
 
 // The address filter offers each component and its subtree selector, narrowed to the
 // workspace's placement so it matches what the record APIs can actually return.
@@ -126,21 +132,21 @@ const hiddenColumnItems = $computed<DropdownMenuItem[]>(() =>
   })),
 )
 
-/** The bar's conditions, wherever they nest, for marking filtered columns. */
-const activeKinds = $computed(() => {
-  const kinds = new Set<string>()
+/** The fields the bar's conditions name, wherever they nest, for marking filtered columns. */
+const activeFields = $computed(() => {
+  const fields = new Set<string>()
   for (const item of flattenQuery(widget.query)) {
     if (!isBlock(item) && hasValue(item.value)) {
-      kinds.add(item.kind)
+      fields.add(item.field)
     }
   }
 
-  return kinds
+  return fields
 })
 
 function columnIsFiltered(name: string): boolean {
   return definitionsForColumn(recordKind, name).some((definition) =>
-    activeKinds.has(definition.kind),
+    activeFields.has(definition.field),
   )
 }
 
@@ -157,7 +163,7 @@ function columnMenuItems(name: string): DropdownMenuItem[][] {
   const filters = definitionsForColumn(recordKind, name).map((definition) => ({
     label: definition.label,
     icon: icons.filter,
-    onSelect: () => afterMenuCloses(() => filterBar?.appendKind(definition.kind)),
+    onSelect: () => afterMenuCloses(() => filterBar?.appendField(definition.field)),
   }))
 
   // How a message's bytes are spelled out belongs to the column that draws them, which is the

@@ -1,194 +1,206 @@
 import { describe, expect, it } from 'vitest'
 
 import { compileQuery, hasValue, seedQueryFromFilter } from '@/filters/compile'
+import type { CompiledFilter } from '@/filters/compile'
 import {
-  defaultTextKind,
+  defaultTextField,
   definitionsFor,
   definitionsForColumn,
   filterDefinitions,
   getFilterDefinition,
   matchDefinitions,
 } from '@/filters/definitions'
-import { createBlock, createCondition } from '@/filters/model'
+import { createBlock, createCondition, filterQueryModel } from '@/filters/model'
+import type { FilterItem } from '@/filters/model'
+
+/** The `where` tree a compiled filter carries, parsed. */
+function where(compiled: CompiledFilter): unknown {
+  return JSON.parse(compiled.where as string)
+}
+
+/** A query's conditions as `field operator value`, blocks as their joiner around their
+children, the form these tests read. */
+function written(items: FilterItem[]): unknown[] {
+  return items.map((item) =>
+    'op' in item
+      ? { [item.op]: written(item.children) }
+      : `${item.field} ${item.operator} ${String(item.value)}`,
+  )
+}
 
 describe('the registry', () => {
-  it('resolves every declared kind', () => {
+  it('resolves every declared field', () => {
     for (const definition of filterDefinitions) {
-      expect(getFilterDefinition(definition.kind)).toBe(definition)
+      expect(getFilterDefinition(definition.field)).toBe(definition)
     }
   })
 
-  it('returns null for an unknown kind', () => {
-    expect(getFilterDefinition('no-such-filter')).toBeNull()
+  it('returns null for a data field or an unknown one', () => {
+    expect(getFilterDefinition('data.depth')).toBeNull()
   })
 
-  it('offers each record kind only its own definitions', () => {
-    const kinds = definitionsFor('logs').map((definition) => definition.kind)
+  it('offers each record kind only its own fields', () => {
+    const fields = definitionsFor('logs').map((definition) => definition.field)
 
-    expect(kinds).toContain('contains')
-    expect(kinds).toContain('min_level')
-    expect(kinds).not.toContain('direction')
-    expect(kinds).not.toContain('data_contains')
+    expect(fields).toEqual(['content', 'address', 'level', 'timestamp', 'age'])
   })
 
   it('drives header quick filters off the same definitions', () => {
-    const timestamp = definitionsForColumn('messages', 'timestamp').map((d) => d.kind)
-    expect(timestamp).toEqual([
-      'after',
-      'before',
-      'timespan',
-      'after_hour',
-      'before_hour',
-      'after_minute',
-      'before_minute',
-    ])
+    const fields = (column: string) =>
+      definitionsForColumn('messages', column).map((definition) => definition.field)
 
-    const data = definitionsForColumn('messages', 'data').map((d) => d.kind)
-    expect(data).toEqual(['contains', 'prefix', 'suffix'])
-
-    const level = definitionsForColumn('alerts', 'level').map((d) => d.kind)
-    expect(level).toEqual(['level', 'min_level', 'max_level'])
+    expect(fields('timestamp')).toEqual(['timestamp', 'age'])
+    expect(fields('data')).toEqual(['data'])
   })
 
-  it('falls back to the record kind text search for free text', () => {
-    expect(defaultTextKind('messages')).toBe('contains')
-    expect(defaultTextKind('logs')).toBe('contains')
-    expect(defaultTextKind('particles')).toBe('data_contains')
-    expect(defaultTextKind('alerts')).toBe('data_contains')
+  it("searches a record kind's own text, and none in JSON data", () => {
+    expect(defaultTextField('messages')).toBe('data')
+    expect(defaultTextField('logs')).toBe('content')
+    expect(defaultTextField('particles')).toBeNull()
   })
 
-  it('ranks prefix matches over substring matches', () => {
-    const matched = matchDefinitions(definitionsFor('alerts'), 'lev')
-
-    expect(matched[0]!.kind).toBe('level')
-    expect(matched.map((d) => d.kind)).toContain('min_level')
-  })
-
-  it('matches through aliases', () => {
-    const matched = matchDefinitions(definitionsFor('messages'), 'since')
-
-    expect(matched[0]!.kind).toBe('after')
+  it('ranks prefix matches over substring matches, through aliases', () => {
+    expect(matchDefinitions(definitionsFor('alerts'), 'lev')[0]!.field).toBe('level')
+    expect(matchDefinitions(definitionsFor('messages'), 'since')[0]!.field).toBe('timestamp')
   })
 })
 
 describe('hasValue', () => {
   it('treats null, undefined, and blank text as unset', () => {
-    expect(hasValue(null)).toBe(false)
-    expect(hasValue(undefined)).toBe(false)
-    expect(hasValue('')).toBe(false)
-    expect(hasValue('  ')).toBe(false)
-    expect(hasValue('x')).toBe(true)
-    expect(hasValue(0)).toBe(true)
-    expect(hasValue(false)).toBe(true)
+    expect([null, undefined, '', '  ', 'x', 0, false].map(hasValue)).toEqual([
+      false,
+      false,
+      false,
+      false,
+      true,
+      true,
+      true,
+    ])
   })
 })
 
 describe('compileQuery', () => {
-  it('merges root conditions into the flat filter', () => {
-    const query = [
-      createCondition('contains', 'error'),
-      createCondition('after', '2026-08-14 00:00:00'),
-    ]
+  it('joins root conditions in one where tree', () => {
+    const compiled = compileQuery([
+      createCondition('content', 'contains', 'error'),
+      createCondition('level', 'ge', 'warning'),
+    ])
 
-    expect(compileQuery(query)).toEqual({
-      contains: 'error',
-      after: '2026-08-14 00:00:00',
+    expect(where(compiled)).toEqual({
+      and: [{ content: { contains: 'error' } }, { level: { ge: 'warning' } }],
     })
   })
 
-  it('drops conditions with no value yet', () => {
-    const query = [createCondition('contains', ''), createCondition('direction', 'send')]
+  it('lifts the first root address out for the workspace to resolve', () => {
+    const compiled = compileQuery([
+      createCondition('address', 'eq', 'sonde'),
+      createCondition('type', 'eq', 'reading'),
+    ])
 
-    expect(compileQuery(query)).toEqual({ direction: 'send' })
+    expect(compiled.address).toBe('sonde')
+    expect(where(compiled)).toEqual({ type: { eq: 'reading' } })
   })
 
-  it('moves a repeated field into an and term', () => {
-    const query = [createCondition('contains', 'a'), createCondition('contains', 'b')]
+  it('resolves the address selectors inside the tree', () => {
+    const compiled = compileQuery(
+      [
+        createBlock('or', [
+          createCondition('address', 'eq', 'a'),
+          createCondition('address', 'eq', 'b'),
+        ]),
+      ],
+      (selector) => `@rack.${selector}`,
+    )
 
-    expect(compileQuery(query)).toEqual({ contains: 'a', and: [{ contains: 'b' }] })
+    expect(where(compiled)).toEqual({
+      or: [{ address: { eq: '@rack.a' } }, { address: { eq: '@rack.b' } }],
+    })
   })
 
-  it('compiles an or block through an and term with or alternatives', () => {
-    const query = [
-      createCondition('connection', 'serial'),
+  it('drops conditions with no value yet, and blocks left empty', () => {
+    const compiled = compileQuery([
+      createCondition('content', 'contains', ''),
+      createBlock('or', [createCondition('level', 'eq', null)]),
+      createCondition('direction', 'eq', 'send'),
+    ])
+
+    expect(where(compiled)).toEqual({ direction: { eq: 'send' } })
+    expect(compileQuery([createCondition('content', 'contains', ' ')])).toEqual({})
+  })
+
+  it('nests blocks, collapsing one with a single child', () => {
+    const compiled = compileQuery([
       createBlock('or', [
-        createCondition('direction', 'send'),
-        createCondition('direction', 'receive'),
-      ]),
-    ]
-
-    expect(compileQuery(query)).toEqual({
-      connection: 'serial',
-      and: [{ and: [{ direction: 'send' }], or: [{ direction: 'receive' }] }],
-    })
-  })
-
-  it('compiles an and block as sibling and terms', () => {
-    const query = [
-      createBlock('and', [createCondition('contains', 'a'), createCondition('prefix', 'b')]),
-    ]
-
-    expect(compileQuery(query)).toEqual({
-      and: [{ and: [{ contains: 'a' }, { prefix: 'b' }] }],
-    })
-  })
-
-  it('collapses a one-child block to its child', () => {
-    const query = [createBlock('or', [createCondition('contains', 'a')])]
-
-    expect(compileQuery(query)).toEqual({ and: [{ contains: 'a' }] })
-  })
-
-  it('drops an empty block entirely', () => {
-    const query = [createBlock('or', []), createCondition('contains', 'a')]
-
-    expect(compileQuery(query)).toEqual({ contains: 'a' })
-  })
-
-  it('nests blocks recursively', () => {
-    const query = [
-      createBlock('or', [
-        createCondition('level', 'error'),
+        createCondition('level', 'eq', 'error'),
         createBlock('and', [
-          createCondition('level', 'warning'),
-          createCondition('contains', 'disk'),
+          createCondition('level', 'eq', 'warning'),
+          createBlock('or', [createCondition('content', 'contains', 'disk')]),
         ]),
       ]),
-    ]
+    ])
 
-    expect(compileQuery(query)).toEqual({
-      and: [
-        {
-          and: [{ level: 'error' }],
-          or: [{ and: [{ level: 'warning' }, { contains: 'disk' }] }],
-        },
+    expect(where(compiled)).toEqual({
+      or: [
+        { level: { eq: 'error' } },
+        { and: [{ level: { eq: 'warning' } }, { content: { contains: 'disk' } }] },
       ],
+    })
+  })
+
+  it('compiles a data field and every operator by name', () => {
+    const compiled = compileQuery([
+      createCondition('data.depth', 'gt', 10),
+      createCondition('data.alarm', 'exists', true),
+    ])
+
+    expect(where(compiled)).toEqual({
+      and: [{ 'data.depth': { gt: 10 } }, { 'data.alarm': { exists: true } }],
     })
   })
 })
 
+describe('stored queries of the earlier kind-and-value conditions', () => {
+  it('read as field, operator and value, keeping their blocks', () => {
+    const query = filterQueryModel('alerts').parse([
+      { id: 'a', kind: 'min_level', value: 'warning' },
+      { id: 'b', op: 'or', children: [{ id: 'c', kind: 'type_contains', value: 'disk' }] },
+      { id: 'd', kind: 'after', value: '2026-01-01T00:00:00Z' },
+    ])
+
+    expect(written(query)).toEqual([
+      'level ge warning',
+      { or: ['type contains disk'] },
+      'timestamp ge 2026-01-01T00:00:00Z',
+    ])
+  })
+
+  it('drop a condition with no counterpart, such as a search of JSON data', () => {
+    const query = filterQueryModel('particles').parse([
+      { kind: 'data_contains', value: '7' },
+      { kind: 'after_hour', value: 6 },
+      { kind: 'type', value: 'reading' },
+    ])
+
+    expect(written(query)).toEqual(['type eq reading'])
+  })
+
+  it('read the text search of the record kind they belong to', () => {
+    expect(written(filterQueryModel('messages').parse([{ kind: 'prefix', value: 'OK' }]))).toEqual([
+      'data starts-with OK',
+    ])
+    expect(written(filterQueryModel('logs').parse([{ kind: 'suffix', value: '.' }]))).toEqual([
+      'content ends-with .',
+    ])
+  })
+})
+
 describe('seedQueryFromFilter', () => {
-  it('round-trips the old column filters flat output', () => {
-    // What the old per-column filter menus stored for each widget kind.
-    const cases: [Parameters<typeof seedQueryFromFilter>[1], Record<string, unknown>][] = [
-      ['messages', { connection: 'serial', direction: 'send', contains: 'x' }],
-      ['particles', { type: 'temperature', data_contains: '7' }],
-      ['alerts', { min_level: 'warning', type_contains: 'disk', data_prefix: '{' }],
-      ['logs', { max_level: 'info', prefix: 'engine', after_hour: 6 }],
-    ]
+  it('seeds a query from the flat filter of a workspace saved before the bar', () => {
+    const query = seedQueryFromFilter(
+      { max_level: 'info', prefix: 'engine', after_hour: 6, timespan: 'PT1H', contains: '' },
+      'logs',
+    )
 
-    for (const [kind, filter] of cases) {
-      expect(compileQuery(seedQueryFromFilter(filter, kind))).toEqual(filter)
-    }
-  })
-
-  it('ignores fields the record kind does not declare', () => {
-    const query = seedQueryFromFilter({ direction: 'send', contains: 'x' }, 'logs')
-
-    expect(query.map((item) => ('kind' in item ? item.kind : null))).toEqual(['contains'])
-  })
-
-  it('skips unset fields', () => {
-    expect(seedQueryFromFilter({ contains: null, prefix: '' }, 'logs')).toEqual([])
+    expect(written(query)).toEqual(['level le info', 'content starts-with engine', 'age le PT1H'])
   })
 })
