@@ -17,7 +17,7 @@ use hashlink::LruCache;
 
 use crate::SqlDialect;
 use crate::dynamic::{Cell, Row};
-use crate::filter::{RecordFilter, parse_duration, parse_timestamp};
+use crate::filter::{RecordFilter, parse_timestamp};
 use crate::records::{CountedTime, RecordTable, bucket_start_sql, hour_literal, hour_start};
 use crate::store::{Error, RecordStore};
 
@@ -28,7 +28,7 @@ const CACHED_PREDICATES: usize = 64;
 const CACHED_HOURS: usize = 24 * 400;
 
 /// The filter keys that set an aggregate's window rather than pick its records.
-const WINDOW_KEYS: [&str; 3] = ["after", "before", "timespan"];
+const WINDOW_KEYS: [&str; 2] = ["after", "before"];
 
 /// An aggregate query with its window resolved against one clock reading.
 #[derive(Clone, Debug)]
@@ -43,8 +43,7 @@ pub(crate) struct AggregateQuery {
 }
 
 impl AggregateQuery {
-    /// Resolve `pairs` against `now`, an absent `before` meaning `now` and a `timespan`
-    /// counting back from `before` unless `after` anchors it.
+    /// Resolve `pairs` against `now`, an absent `before` meaning `now`.
     pub fn parse(
         table: RecordTable,
         pairs: &[(String, String)],
@@ -52,33 +51,16 @@ impl AggregateQuery {
         now: DateTime<Utc>,
     ) -> Result<Self, Error> {
         let refused = || Error::Unsupported;
-        let window = |key: &str| {
+        let moment = |key: &str| {
             pairs
                 .iter()
                 .find(|(name, _)| name == key)
-                .map(|(_, value)| value)
-        };
-        let moment = |key: &str| {
-            window(key)
-                .map(|value| parse_timestamp(value).map(|naive| naive.and_utc()))
+                .map(|(_, value)| parse_timestamp(value).map(|naive| naive.and_utc()))
                 .transpose()
                 .map_err(|_| refused())
         };
-        let timespan = window("timespan")
-            .map(|value| parse_duration(value))
-            .transpose()
-            .map_err(|_| refused())?;
-        let mut after = moment("after")?;
-        let mut before = moment("before")?;
-        if let Some(timespan) = timespan {
-            match (after, before) {
-                (Some(after), None) => before = Some(after + timespan),
-                (None, _) => after = Some(before.unwrap_or(now) - timespan),
-                (Some(_), Some(_)) => {}
-            }
-        }
-
-        let before = before.unwrap_or(now);
+        let after = moment("after")?;
+        let before = moment("before")?.unwrap_or(now);
         let unordered = pairs
             .iter()
             .any(|(key, _)| LIST_QUERY_KEYS.contains(&key.as_str()));
@@ -872,7 +854,10 @@ pub(crate) mod tests {
     /// A payload prefix is no rollup key, so its whole hours go through the cache, which must
     /// follow a late insert, a delete and an update moving a record between hours.
     async fn cached_hours_follow_every_change(store: RecordStore) {
-        let window = pairs(&[("prefix", "d"), ("after", "2026-12-01T00:00:00Z")]);
+        let window = pairs(&[
+            ("where", "data starts-with d"),
+            ("after", "2026-12-01T00:00:00Z"),
+        ]);
         let daily = || request(Some(RecordCountBucket::Day), &[]);
         let count = async |store: &RecordStore| {
             let aggregate = store

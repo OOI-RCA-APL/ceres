@@ -75,20 +75,12 @@ impl Refusal {
 enum KeyRole {
     /// Equality on a field, one value compiling to `=` and several to `IN`.
     Equality(&'static FilterField),
-    /// One of a field's operation filters, matching within its content.
-    Operation(&'static FilterField, OperationKind),
     /// The root address that relative selector segments resolve against.
     Root,
-    /// An `or` or `and` group of recursive subfilters.
-    Group(GroupOp),
     /// One of the subsampling controls a record's timestamp brings.
     Subsample(SubsampleOp),
-    /// One of the window operators a timestamp field brings.
+    /// A bound on the timestamp, `after` or `before`.
     Window(WindowOp),
-    /// One of the time-of-day windows a timestamp field brings.
-    Clock(ClockOp),
-    /// One of the ordered bounds a level field brings.
-    Bound(BoundOp),
     /// A key matching a shape of a column rather than its value.
     Computed(Computed),
     /// A condition tree, `where`.
@@ -102,9 +94,6 @@ enum KeyRole {
 enum WindowOp {
     After,
     Before,
-    Timespan,
-    MaxAge,
-    MinAge,
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -121,26 +110,6 @@ enum SubsampleSelect {
     Last,
 }
 
-#[derive(Clone, Copy, PartialEq)]
-enum GroupOp {
-    Or,
-    And,
-}
-
-#[derive(Clone, Copy, PartialEq)]
-enum ClockOp {
-    AfterHour,
-    BeforeHour,
-    AfterMinute,
-    BeforeMinute,
-}
-
-#[derive(Clone, Copy, PartialEq)]
-enum BoundOp {
-    Minimum,
-    Maximum,
-}
-
 /// The values one field's equality holds, in the family's typed form.
 #[derive(Clone, Debug, PartialEq)]
 enum Values {
@@ -152,15 +121,6 @@ enum Values {
     Boolean(bool),
 }
 
-/// One field operation filter, matching within the field's content.
-#[derive(Clone, Debug, PartialEq)]
-struct OperationFilter {
-    field: &'static FilterField,
-    kind: OperationKind,
-    /// The patterns, text for text and JSON fields and bytes for byte fields.
-    values: Values,
-}
-
 /// One ordering term, a field and its direction.
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct OrderTerm {
@@ -168,39 +128,21 @@ struct OrderTerm {
     ascending: bool,
 }
 
-/// One node of the filter tree, the matching conditions of one group.
-///
-/// The root node holds the filter's own conditions. Boolean `or`/`and` groups will
-/// hang their own nodes off it, each compiling to the same condition set over the same
-/// fields.
+/// The matching conditions of a filter.
 #[derive(Clone, Debug, Default, PartialEq)]
 struct FilterNode {
     /// Equality values by wire key, compiled in the entity's field order.
     equalities: Vec<(&'static str, Values)>,
-    /// Operation filters, compiled per field in the entity's field order.
-    operations: Vec<OperationFilter>,
     /// The address selector, every `address` value's segments folded together.
     address: Option<AddressSelector>,
     /// The root relative selector segments resolve against.
     root: Option<String>,
     after: Option<NaiveDateTime>,
     before: Option<NaiveDateTime>,
-    timespan: Option<Duration>,
-    max_age: Option<Duration>,
-    min_age: Option<Duration>,
     /// Subsampling, at most one record kept per time bucket.
     subsample_every: Option<Duration>,
     subsample: Option<u64>,
     subsample_select: Option<SubsampleSelect>,
-    /// Time-of-day windows over the timestamp's hour and minute, wrapping around
-    /// midnight when the lower bound exceeds the upper.
-    after_hour: Option<u32>,
-    before_hour: Option<u32>,
-    after_minute: Option<u32>,
-    before_minute: Option<u32>,
-    /// Level bounds as indexes into the level family's ordered values.
-    min_level: Option<usize>,
-    max_level: Option<usize>,
     /// Computed predicates, each with whether the shape must hold or must not.
     computed: Vec<(Computed, bool)>,
     /// Condition trees, all of which must hold.
@@ -208,10 +150,6 @@ struct FilterNode {
     /// Whether the node can match at all. An explicitly empty value list matches
     /// nothing, like the Python layer's empty `IN`.
     impossible: bool,
-    /// Subfilter groups. An `and` node's conditions hold together with this node's,
-    /// an `or` node matches on its own.
-    and_children: Vec<FilterNode>,
-    or_children: Vec<FilterNode>,
 }
 
 /// A parsed filter, the tree's root plus the query controls.
@@ -434,18 +372,12 @@ impl FilterCore {
 
     /// Where to discover branches, when expanding the listing over them would pay.
     ///
-    /// Returns None where the rewrite would be unsound or worthless. The selector has to bound
-    /// every row the statement can return, which holds only while it is conjoined with the rest
-    /// of the tree. A node carrying `or` children puts its own conditions on one side of an OR
-    /// instead, where a row matching another side need not carry a selected address at all, and
-    /// expanding over the discovered branches would drop it with no error.
+    /// Returns None where the rewrite would be worthless. The selector bounds every row the
+    /// statement can return because every condition is conjoined with it.
     pub(crate) fn expansion_scope(&self) -> Option<Scope> {
         // A statement with no limit reads its whole result set either way, so per-branch limits
         // have nothing to win and the union is only more work.
         self.limit?;
-        if !self.node.or_children.is_empty() {
-            return None;
-        }
 
         // The address a `where` condition plans out bounds every row the same way, and an
         // address needs no clock, so the wall clock serves.
@@ -503,9 +435,9 @@ impl FilterCore {
         for branch in admitted {
             let mut seek = Query::select();
             seek.column(Asterisk).from(Alias::new(self.schema.name));
-            for condition in
-                self.node
-                    .combined_conditions_with_address(self.schema, dialect, now, false)
+            for condition in self
+                .node
+                .conditions_with_address(self.schema, dialect, now, false)
             {
                 seek.and_where(condition);
             }
@@ -1100,19 +1032,13 @@ fn parse_yaml(text: &str) -> Result<Yaml, Refusal> {
     yaml_serde::from_str(text).map_err(|_| Refusal::invalid(format!("invalid YAML {text:?}")))
 }
 
-/// A filter node mid-parse, its query controls and subfilter groups still attached.
-///
-/// A subfilter can carry `order`, `limit`, and `offset`, which hoist into its parent
-/// under the Python model's rules rather than compiling as conditions so they ride
-/// here until the node finishes.
+/// A filter mid-parse, its conditions and query controls.
 #[derive(Default)]
 struct Parsed {
     node: FilterNode,
     order: Vec<OrderTerm>,
     limit: Option<u64>,
     offset: Option<u64>,
-    and_group: Vec<Parsed>,
-    or_group: Vec<Parsed>,
 }
 
 impl Parsed {
@@ -1165,16 +1091,6 @@ impl Parsed {
                 };
                 self.node.conditions.push(condition);
             }
-            KeyRole::Operation(field, kind) => {
-                let scalars = value.scalars(key)?;
-                if scalars.is_empty() {
-                    self.node.impossible = true;
-                }
-
-                for scalar in scalars {
-                    self.node.push_operation(field, kind, &scalar);
-                }
-            }
             KeyRole::Root => {
                 let value = value.scalar(key)?;
                 if !valid_address(&value) {
@@ -1182,13 +1098,6 @@ impl Parsed {
                 }
 
                 set_once(&mut self.node.root, key, value)?;
-            }
-            KeyRole::Group(operator) => {
-                let children = table.group_children(value)?;
-                match operator {
-                    GroupOp::And => self.and_group.extend(children),
-                    GroupOp::Or => self.or_group.extend(children),
-                }
             }
             KeyRole::Window(operator) => {
                 let value = value.scalar(key)?;
@@ -1211,20 +1120,6 @@ impl Parsed {
                     }
                     WindowOp::Before => {
                         set_once(&mut self.node.before, key, parse_timestamp(&value)?)?;
-                    }
-                    WindowOp::Timespan => {
-                        let timespan = parse_duration(&value)?;
-                        if timespan < Duration::microseconds(1) {
-                            return Err(Refusal::invalid("timespan must be greater than zero"));
-                        }
-
-                        set_once(&mut self.node.timespan, key, timespan)?;
-                    }
-                    WindowOp::MaxAge => {
-                        set_once(&mut self.node.max_age, key, parse_duration(&value)?)?;
-                    }
-                    WindowOp::MinAge => {
-                        set_once(&mut self.node.min_age, key, parse_duration(&value)?)?;
                     }
                 }
             }
@@ -1263,34 +1158,6 @@ impl Parsed {
                         };
                         set_once(&mut self.node.subsample_select, key, select)?;
                     }
-                }
-            }
-            KeyRole::Clock(operator) => {
-                let value = value.scalar(key)?;
-                let cap = match operator {
-                    ClockOp::AfterHour | ClockOp::BeforeHour => 24,
-                    ClockOp::AfterMinute | ClockOp::BeforeMinute => 60,
-                };
-                let bound: u32 = value
-                    .parse()
-                    .ok()
-                    .filter(|bound| *bound <= cap)
-                    .ok_or_else(|| Refusal::invalid(format!("invalid {key} {value:?}")))?;
-                let slot = match operator {
-                    ClockOp::AfterHour => &mut self.node.after_hour,
-                    ClockOp::BeforeHour => &mut self.node.before_hour,
-                    ClockOp::AfterMinute => &mut self.node.after_minute,
-                    ClockOp::BeforeMinute => &mut self.node.before_minute,
-                };
-                set_once(slot, key, bound)?;
-            }
-            KeyRole::Bound(operator) => {
-                let value = value.scalar(key)?;
-                let position = level_position(&value)
-                    .ok_or_else(|| Refusal::invalid(format!("invalid level {value:?}")))?;
-                match operator {
-                    BoundOp::Minimum => set_once(&mut self.node.min_level, key, position)?,
-                    BoundOp::Maximum => set_once(&mut self.node.max_level, key, position)?,
                 }
             }
             KeyRole::Order => {
@@ -1337,21 +1204,15 @@ impl Parsed {
         parsed.finish()
     }
 
-    /// Finish the node, checking the `or` group's restrictions and hoisting the `and`
-    /// group's query controls, exactly as the Python model validator does.
-    fn finish(mut self) -> Result<Self, Refusal> {
-        // A count-based subsample needs a bounded time range, and whether one exists
-        // follows from which range fields are set, never from the clock. A condition
-        // bounds the range whatever clock plans it.
+    /// Finish the filter, checking that a count-based subsample has a bounded range.
+    fn finish(self) -> Result<Self, Refusal> {
+        // Whether a range exists follows from which bounds are set, never from the clock.
+        // A condition bounds the range whatever clock plans it.
         if self.node.subsample.is_some() {
             let planned = self.node.condition_plan(resolve_now(None));
             let has_start = self.node.after.is_some()
-                || self.node.timespan.is_some()
-                || self.node.max_age.is_some()
                 || planned.as_ref().is_some_and(|plan| plan.start.is_some());
             let has_end = self.node.before.is_some()
-                || self.node.timespan.is_some()
-                || self.node.min_age.is_some()
                 || planned.as_ref().is_some_and(|plan| plan.end.is_some());
             if !has_start || !has_end {
                 let subject = match (has_start, has_end) {
@@ -1363,48 +1224,6 @@ impl Parsed {
                     "{subject} for `subsample` time range could not be determined."
                 )));
             }
-        }
-
-        for child in &self.or_group {
-            for (name, present) in [
-                ("order", !child.order.is_empty()),
-                ("limit", child.limit.is_some()),
-                ("offset", child.offset.is_some()),
-            ] {
-                if present {
-                    return Err(Refusal::invalid(format!(
-                        "Cannot specify `{name}` in `or__` subfilters. Use `and__` instead."
-                    )));
-                }
-            }
-        }
-
-        for child in std::mem::take(&mut self.and_group) {
-            let Parsed {
-                node,
-                order,
-                limit,
-                offset,
-                ..
-            } = child;
-            // The last ordering wins, the tightest limit and the deepest offset hold.
-            if !order.is_empty() {
-                self.order = order;
-            }
-
-            if let Some(limit) = limit {
-                self.limit = Some(self.limit.map_or(limit, |own| own.min(limit)));
-            }
-
-            if let Some(offset) = offset {
-                self.offset = Some(self.offset.map_or(offset, |own| own.max(offset)));
-            }
-
-            self.node.and_children.push(node);
-        }
-
-        for child in std::mem::take(&mut self.or_group) {
-            self.node.or_children.push(child.node);
         }
 
         Ok(self)
@@ -1461,8 +1280,8 @@ impl FilterNode {
                 Values::Texts(vec![value.to_string()])
             }
             FieldFamily::Bytes => Values::Bytes(vec![latin1::encode(value)]),
-            // A JSON field carries no equality key, only its operation filters, so its
-            // own key never resolves here.
+            // A JSON field is filtered through `where` paths, so its own key never
+            // resolves here.
             FieldFamily::Json => return Err(Refusal::Delegated),
             // A boolean takes one value so naming the key twice is a validation
             // error, as for any scalar field in the Python models.
@@ -1507,53 +1326,8 @@ impl FilterNode {
         Ok(())
     }
 
-    /// Add one operation filter value. Repeated values collect into a list, like the
-    /// Python layer's folding.
-    fn push_operation(&mut self, field: &'static FilterField, kind: OperationKind, value: &str) {
-        let parsed = match field.family {
-            FieldFamily::Bytes => Values::Bytes(vec![latin1::encode(value)]),
-            _ => Values::Texts(vec![value.to_string()]),
-        };
-
-        let existing = self
-            .operations
-            .iter_mut()
-            .find(|operation| operation.field.key == field.key && operation.kind == kind);
-        match existing {
-            None => self.operations.push(OperationFilter {
-                field,
-                kind,
-                values: parsed,
-            }),
-            Some(operation) => match (&mut operation.values, parsed) {
-                (Values::Texts(existing), Values::Texts(mut more)) => existing.append(&mut more),
-                (Values::Bytes(existing), Values::Bytes(more)) => existing.extend(more),
-                _ => unreachable!("one field's operation values share a family"),
-            },
-        }
-    }
-
-    /// Whether a record matches this node's tree, its own conditions and every `and`
-    /// node holding, or any `or` node holding on its own.
+    /// Whether a record satisfies this node's conditions.
     fn matches(
-        &self,
-        table: Schema,
-        fields: &std::collections::HashMap<&str, &serde_json::value::RawValue>,
-        now: NaiveDateTime,
-    ) -> bool {
-        (self.matches_own(table, fields, now)
-            && self
-                .and_children
-                .iter()
-                .all(|child| child.matches(table, fields, now)))
-            || self
-                .or_children
-                .iter()
-                .any(|child| child.matches(table, fields, now))
-    }
-
-    /// Whether a record satisfies this node's own conditions.
-    fn matches_own(
         &self,
         table: Schema,
         fields: &std::collections::HashMap<&str, &serde_json::value::RawValue>,
@@ -1616,77 +1390,12 @@ impl FilterNode {
                 }
             }
 
-            for operation in field.operations {
-                let held_values = self.operations.iter().find(|candidate| {
-                    candidate.field.key == field.key && candidate.kind == operation.kind
-                });
-                let Some(held_values) = held_values else {
-                    continue;
-                };
-
-                let matched = match &held_values.values {
-                    Values::Texts(patterns) => {
-                        // A JSON payload matches within its serialized text, other
-                        // fields within their value.
-                        let subject = if field.family == FieldFamily::Json {
-                            raw.map(|raw| raw.get().to_string())
-                        } else {
-                            text.clone()
-                        };
-                        subject.as_deref().is_some_and(|subject| {
-                            // A case-folding operation lowers both sides, the way the
-                            // Python matcher does before comparing.
-                            let subject = fold(subject, operation.insensitive);
-                            patterns.iter().any(|pattern| {
-                                text_matches(
-                                    &subject,
-                                    held_values.kind,
-                                    &fold(pattern, operation.insensitive),
-                                )
-                            })
-                        })
-                    }
-                    Values::Bytes(patterns) => text.as_deref().is_some_and(|text| {
-                        let value = latin1::encode(text);
-                        patterns
-                            .iter()
-                            .any(|pattern| bytes_match(&value, held_values.kind, pattern))
-                    }),
-                    _ => false,
-                };
-                if !matched {
-                    return false;
-                }
-            }
-
-            match field.family {
-                FieldFamily::Timestamp => {
-                    let Some(stamp) = record_timestamp(text.as_deref()) else {
-                        if self.needs_timestamp() {
-                            return false;
-                        }
-
-                        continue;
-                    };
-                    if !self.timestamp_matches(stamp, now) {
-                        return false;
-                    }
-                }
-                FieldFamily::Level => {
-                    let position = text.as_deref().and_then(level_position);
-                    if let Some(minimum) = self.min_level
-                        && position.is_none_or(|position| position < minimum)
-                    {
-                        return false;
-                    }
-
-                    if let Some(maximum) = self.max_level
-                        && position.is_none_or(|position| position > maximum)
-                    {
-                        return false;
-                    }
-                }
-                _ => {}
+            if field.family == FieldFamily::Timestamp
+                && (self.after.is_some() || self.before.is_some())
+                && !record_timestamp(text.as_deref())
+                    .is_some_and(|stamp| self.timestamp_matches(stamp))
+            {
+                return false;
             }
         }
 
@@ -1708,157 +1417,20 @@ impl FilterNode {
         true
     }
 
-    /// Whether any timestamp condition is set on this node.
-    fn needs_timestamp(&self) -> bool {
-        self.after.is_some()
-            || self.before.is_some()
-            || self.timespan.is_some()
-            || self.max_age.is_some()
-            || self.min_age.is_some()
-            || self.after_hour.is_some()
-            || self.before_hour.is_some()
-            || self.after_minute.is_some()
-            || self.before_minute.is_some()
+    /// Whether a record's timestamp falls within `after` and `before`.
+    fn timestamp_matches(&self, stamp: NaiveDateTime) -> bool {
+        self.after.is_none_or(|after| stamp >= after)
+            && self.before.is_none_or(|before| stamp < before)
     }
 
-    /// Whether a record's timestamp satisfies the window and age conditions.
-    fn timestamp_matches(&self, stamp: NaiveDateTime, now: NaiveDateTime) -> bool {
-        if let Some(after) = self.after
-            && stamp < after
-        {
-            return false;
-        }
-
-        if let Some(before) = self.before
-            && stamp >= before
-        {
-            return false;
-        }
-
-        let (span_start, span_end) = self.timespan_bounds(now);
-        if span_start.is_some_and(|start| stamp < start) {
-            return false;
-        }
-
-        if span_end.is_some_and(|end| stamp >= end) {
-            return false;
-        }
-
-        if let Some(max_age) = self.max_age
-            && stamp <= now - max_age
-        {
-            return false;
-        }
-
-        if let Some(min_age) = self.min_age
-            && stamp > now - min_age
-        {
-            return false;
-        }
-
-        use chrono::Timelike;
-
-        let windows = [
-            (self.after_hour, self.before_hour, 24, stamp.hour()),
-            (self.after_minute, self.before_minute, 60, stamp.minute()),
-        ];
-        for (after, before, span, value) in windows {
-            let Some((minimum, maximum, contiguous)) = clock_window(after, before, span) else {
-                continue;
-            };
-
-            let within_minimum = value >= minimum;
-            let within_maximum = value < maximum;
-            let held = if contiguous {
-                within_minimum && within_maximum
-            } else {
-                within_minimum || within_maximum
-            };
-            if !held {
-                return false;
-            }
-        }
-
-        true
-    }
-
-    /// The bounds a `timespan` adds, anchored after, before, or at the clock, in that
-    /// precedence.
-    ///
-    /// The matcher, the compiler, and the subsampling bounds all read the anchor rule
-    /// from here so the three cannot disagree about what a timespan means.
-    fn timespan_bounds(
-        &self,
-        now: NaiveDateTime,
-    ) -> (Option<NaiveDateTime>, Option<NaiveDateTime>) {
-        let Some(timespan) = self.timespan else {
-            return (None, None);
-        };
-
-        if let Some(after) = self.after {
-            (None, Some(after + timespan))
-        } else if let Some(before) = self.before {
-            (Some(before - timespan), None)
-        } else {
-            (Some(now - timespan), Some(now))
-        }
-    }
-
-    /// This node's conditions joined with its subfilter groups', collapsing to one
-    /// condition when an `or` group is present.
-    ///
-    /// An `and` node's conditions extend this node's. An `or` node matches on its
-    /// own, its conditions grouped to hold together, and one with no conditions
-    /// matches everything.
+    /// The filter's conditions as SQL.
     fn combined_conditions(
         &self,
         table: Schema,
         dialect: SqlDialect,
         now: NaiveDateTime,
     ) -> Vec<SimpleExpr> {
-        self.combined_conditions_with_address(table, dialect, now, true)
-    }
-
-    /// [`Self::combined_conditions`], optionally without this node's own address selector.
-    ///
-    /// Only this node's is dropped. A child's selector narrows the result further and is not
-    /// implied by the branch's equality, so it stays.
-    fn combined_conditions_with_address(
-        &self,
-        table: Schema,
-        dialect: SqlDialect,
-        now: NaiveDateTime,
-        address: bool,
-    ) -> Vec<SimpleExpr> {
-        let mut ands = self.conditions_with_address(table, dialect, now, address);
-        for child in &self.and_children {
-            ands.extend(child.combined_conditions(table, dialect, now));
-        }
-
-        if self.or_children.is_empty() {
-            return ands;
-        }
-
-        let mut terms = Vec::new();
-        if !ands.is_empty() {
-            terms.push(all_of(ands));
-        }
-
-        for child in &self.or_children {
-            let grouped = child.combined_conditions(table, dialect, now);
-            terms.push(if grouped.is_empty() {
-                Expr::value(true)
-            } else {
-                all_of(grouped)
-            });
-        }
-
-        vec![
-            terms
-                .into_iter()
-                .reduce(|combined, term| combined.or(term))
-                .expect("an or group always carries terms"),
-        ]
+        self.conditions_with_address(table, dialect, now, true)
     }
 
     /// This node's conditions, optionally without the address selector's own.
@@ -1912,8 +1484,6 @@ impl FilterNode {
                 });
             }
 
-            self.operation_conditions(&mut conditions, field, dialect);
-
             if address
                 && field.family == FieldFamily::Address
                 && let Some(selector) = &self.address
@@ -1921,25 +1491,16 @@ impl FilterNode {
                 conditions.push(selector.condition(field.key, self.root.as_deref(), dialect));
             }
 
-            match field.family {
-                FieldFamily::Timestamp => {
-                    self.window_conditions(&mut conditions, &column, now, dialect);
-                    self.subsample_conditions(&mut conditions, table, field.key, now, dialect);
-                    self.clock_conditions(&mut conditions, field.key, dialect);
+            if field.family == FieldFamily::Timestamp {
+                if let Some(after) = self.after {
+                    conditions.push(column.clone().gte(timestamp_value(after, dialect)));
                 }
-                FieldFamily::Level => {
-                    let levels = <Level as FilterValues>::VALUES;
-                    if let Some(minimum) = self.min_level {
-                        let qualifying = levels[minimum..].iter().map(|level| Value::from(*level));
-                        conditions.push(column.clone().is_in(qualifying));
-                    }
 
-                    if let Some(maximum) = self.max_level {
-                        let qualifying = levels[..=maximum].iter().map(|level| Value::from(*level));
-                        conditions.push(column.clone().is_in(qualifying));
-                    }
+                if let Some(before) = self.before {
+                    conditions.push(column.clone().lt(timestamp_value(before, dialect)));
                 }
-                _ => {}
+
+                self.subsample_conditions(&mut conditions, table, field.key, now, dialect);
             }
         }
 
@@ -1956,71 +1517,21 @@ impl FilterNode {
         conditions
     }
 
-    /// The window operator conditions on the timestamp column.
-    fn window_conditions(
-        &self,
-        conditions: &mut Vec<SimpleExpr>,
-        column: &Expr,
-        now: NaiveDateTime,
-        dialect: SqlDialect,
-    ) {
-        if let Some(after) = self.after {
-            conditions.push(column.clone().gte(timestamp_value(after, dialect)));
-        }
-
-        if let Some(before) = self.before {
-            conditions.push(column.clone().lt(timestamp_value(before, dialect)));
-        }
-
-        let (span_start, span_end) = self.timespan_bounds(now);
-        if let Some(start) = span_start {
-            conditions.push(column.clone().gte(timestamp_value(start, dialect)));
-        }
-
-        if let Some(end) = span_end {
-            conditions.push(column.clone().lt(timestamp_value(end, dialect)));
-        }
-
-        if let Some(max_age) = self.max_age {
-            conditions.push(column.clone().gt(timestamp_value(now - max_age, dialect)));
-        }
-
-        if let Some(min_age) = self.min_age {
-            conditions.push(column.clone().lte(timestamp_value(now - min_age, dialect)));
-        }
-    }
-
-    /// The effective start and end of the node's time range, like the Python
-    /// `_get_time_bounds`, the tightest bound winning on each side.
+    /// The effective start and end of the node's time range, the tightest bound winning
+    /// on each side.
     fn time_bounds(&self, now: NaiveDateTime) -> (Option<NaiveDateTime>, Option<NaiveDateTime>) {
-        let mut starts = Vec::new();
-        let mut ends = Vec::new();
-        if let Some(after) = self.after {
-            starts.push(after);
-        }
-
-        if let Some(before) = self.before {
-            ends.push(before);
-        }
-
-        let (span_start, span_end) = self.timespan_bounds(now);
-        starts.extend(span_start);
-        ends.extend(span_end);
-
-        if let Some(max_age) = self.max_age {
-            starts.push(now - max_age);
-        }
-
-        if let Some(min_age) = self.min_age {
-            ends.push(now - min_age);
-        }
-
-        if let Some(plan) = self.condition_plan(now) {
-            starts.extend(plan.start);
-            ends.extend(plan.end);
-        }
-
-        (starts.into_iter().max(), ends.into_iter().min())
+        let plan = self.condition_plan(now);
+        let start = self
+            .after
+            .into_iter()
+            .chain(plan.as_ref().and_then(|plan| plan.start))
+            .max();
+        let end = self
+            .before
+            .into_iter()
+            .chain(plan.as_ref().and_then(|plan| plan.end))
+            .min();
+        (start, end)
     }
 
     /// The subsampling conditions, each a membership test against the timestamps the
@@ -2075,84 +1586,12 @@ impl FilterNode {
         }
     }
 
-    /// The time-of-day window conditions on the timestamp column.
-    ///
-    /// A window whose lower bound exceeds its upper wraps around midnight so the two
-    /// comparisons join with `OR` instead of `AND`, like the in-memory matching.
-    fn clock_conditions(
-        &self,
-        conditions: &mut Vec<SimpleExpr>,
-        key: &'static str,
-        dialect: SqlDialect,
-    ) {
-        let windows = [
-            (self.after_hour, self.before_hour, 24, "hour", "%H"),
-            (self.after_minute, self.before_minute, 60, "minute", "%M"),
-        ];
-        for (after, before, span, part, format) in windows {
-            let Some((minimum, maximum, contiguous)) = clock_window(after, before, span) else {
-                continue;
-            };
-
-            let value = clock_part(key, part, format, dialect);
-            let within_minimum = value.clone().gte(minimum);
-            let within_maximum = value.lt(maximum);
-            if contiguous {
-                conditions.push(within_minimum.and(within_maximum));
-            } else {
-                conditions.push(within_minimum.or(within_maximum));
-            }
-        }
-    }
-
     /// The equality values held for one field.
     fn values_of(&self, field: &FilterField) -> Option<&Values> {
         self.equalities
             .iter()
             .find(|(key, _)| *key == field.key)
             .map(|(_, values)| values)
-    }
-
-    /// Compile one field's operation filters, in the operations' declared order.
-    fn operation_conditions(
-        &self,
-        conditions: &mut Vec<SimpleExpr>,
-        field: &'static FilterField,
-        dialect: SqlDialect,
-    ) {
-        for operation in field.operations {
-            let held = self.operations.iter().find(|candidate| {
-                candidate.field.key == field.key && candidate.kind == operation.kind
-            });
-            let Some(held) = held else {
-                continue;
-            };
-
-            let condition = match &held.values {
-                Values::Texts(patterns) => {
-                    // A JSON payload matches against its serialized text so the
-                    // column casts before the comparison, like the Python layer's.
-                    let column = Expr::col(Alias::new(field.key));
-                    let subject = if field.family == FieldFamily::Json {
-                        column.cast_as(Alias::new("TEXT"))
-                    } else {
-                        column.into()
-                    };
-                    match_text_patterns(
-                        subject,
-                        held.kind,
-                        patterns,
-                        dialect,
-                        operation.insensitive,
-                    )
-                }
-                Values::Bytes(patterns) => {
-                    match_bytes_patterns(field.key, held.kind, patterns, dialect)
-                }
-                _ => unreachable!("operation values are text or bytes"),
-            };
-            conditions.push(condition);
-        }
     }
 }
 
@@ -2166,8 +1605,7 @@ pub struct FilterKey {
     pub role: Role,
     /// The field the key filters on, for the keys that name one.
     ///
-    /// An operation or window key does not always carry its field's name, a log's
-    /// `contains` searches its content and a timestamp's `after` names no field.
+    /// A window key names no field of its own, a timestamp's `after` bounds `timestamp`.
     pub field: Option<&'static str>,
 }
 
@@ -2189,35 +1627,23 @@ pub enum Arity {
 pub enum Role {
     /// Compare a field whole, several values matching any of them.
     Equality,
-    /// Match within a field's content.
-    Operation(OperationKind),
     /// The address that relative selector segments resolve against.
     Root,
-    /// Bound a timestamp, absolutely or by age.
+    /// Bound a timestamp or thin the result over time.
     Window(Window),
-    /// Bound an ordered field, currently only a log level.
-    Bound,
     /// Hold a shape of a column rather than a value of it.
     Computed,
     /// Hold a condition tree, `where`.
     Condition,
     /// Order, limit, or offset the result rather than narrow it.
     Query,
-    /// Combine whole subfilters.
-    Group,
 }
 
 /// Which way a window bounds a timestamp.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Window {
-    /// An absolute bound, `after` and `before`.
+    /// A bound, `after` and `before`, as a time or a duration back from now.
     Absolute,
-    /// A bound relative to now, `max_age` and `min_age`.
-    Age,
-    /// A span, `timespan`.
-    Span,
-    /// A bound on the time of day rather than the date.
-    Clock,
     /// Thin the result to one row per interval.
     Subsample,
 }
@@ -2234,49 +1660,12 @@ impl Schema {
             .any(|field| field.key == key && field.family == FieldFamily::JsonValue)
     }
 
-    /// The subfilters one `or` or `and` wire value carries.
-    ///
-    /// A plain text value parses as YAML first. The result is one subfilter mapping, a
-    /// sequence of them, or nothing, and a sequence element may itself be YAML text of
-    /// one mapping, the way the Python `FromYAML` layers read it.
-    fn group_children(self, value: &WireValue) -> Result<Vec<Parsed>, Refusal> {
-        let parsed;
-        let value = match value {
-            WireValue::Text(text) => {
-                parsed = parse_yaml(text)?;
-                &parsed
-            }
-            WireValue::Yaml(value) => *value,
-        };
-
-        let one = |element: &Yaml| -> Result<Parsed, Refusal> {
-            let parsed;
-            let element = match element {
-                Yaml::String(text) => {
-                    parsed = parse_yaml(text)?;
-                    &parsed
-                }
-                _ => element,
-            };
-            match element {
-                Yaml::Mapping(mapping) => Parsed::from_yaml(self, mapping),
-                _ => Err(Refusal::invalid("a subfilter must be a mapping")),
-            }
-        };
-
-        match value {
-            Yaml::Null => Ok(Vec::new()),
-            Yaml::Sequence(elements) => elements.iter().map(one).collect(),
-            other => Ok(vec![one(other)?]),
-        }
-    }
-
     /// The field and query filter keys the native compiler serves for a table.
     ///
     /// Generated from the entity's field families, never written out. Equality for
-    /// every native family, each field's operation filters, the window operators a
-    /// timestamp brings, the ordered bounds a level brings, the table's computed
-    /// predicates, and the query keys every table shares.
+    /// every native family, the root an address brings, the window and subsample keys a
+    /// timestamp brings, the table's computed predicates, `where`, and the query keys
+    /// every table shares.
     pub(crate) fn supported_keys(self) -> Vec<&'static str> {
         self.filter_keys().into_iter().map(|key| key.key).collect()
     }
@@ -2296,33 +1685,16 @@ impl Schema {
 
         let mut keys = Vec::new();
         for field in self.fields {
-            // A field's own key lists before the operations that search within it
-            // because a reader looking for a field wants the whole-value comparison
-            // first. A field whose own key is delegated still brings its operations,
-            // which is how an email filters on its parts without comparing whole.
-            if field.family.native() && !self.delegated.contains(&field.key) {
-                let arity = if field.family.scalar() {
-                    Arity::Flag
-                } else {
-                    Arity::Value
-                };
-                keys.push(keyed(field.key, arity, Role::Equality, Some(field.key)));
-            }
-
-            // An operation matches within a field's content so it always takes a
-            // value and names the field it searches.
-            keys.extend(field.operations.iter().map(|operation| {
-                keyed(
-                    operation.key,
-                    Arity::Value,
-                    Role::Operation(operation.kind),
-                    Some(field.key),
-                )
-            }));
-
             if !field.family.native() || self.delegated.contains(&field.key) {
                 continue;
             }
+
+            let arity = if field.family.scalar() {
+                Arity::Flag
+            } else {
+                Arity::Value
+            };
+            keys.push(keyed(field.key, arity, Role::Equality, Some(field.key)));
 
             let window = |key, kind| keyed(key, Arity::Value, Role::Window(kind), Some(field.key));
             match field.family {
@@ -2331,21 +1703,11 @@ impl Schema {
                 }
                 FieldFamily::Timestamp => {
                     keys.extend(["after", "before"].map(|key| window(key, Window::Absolute)));
-                    keys.push(window("timespan", Window::Span));
-                    keys.extend(["max_age", "min_age"].map(|key| window(key, Window::Age)));
-                    keys.extend(
-                        ["after_hour", "before_hour", "after_minute", "before_minute"]
-                            .map(|key| window(key, Window::Clock)),
-                    );
                     keys.extend(
                         ["subsample_every", "subsample", "subsample_select"]
                             .map(|key| window(key, Window::Subsample)),
                     );
                 }
-                FieldFamily::Level => keys.extend(
-                    bound_keys(field)
-                        .map(|key| keyed(key, Arity::Value, Role::Bound, Some(field.key))),
-                ),
                 _ => {}
             }
         }
@@ -2364,7 +1726,6 @@ impl Schema {
         keys.extend(
             ["order", "limit", "offset"].map(|key| keyed(key, Arity::Value, Role::Query, None)),
         );
-        keys.extend(["or", "and"].map(|key| keyed(key, Arity::Value, Role::Group, None)));
         keys
     }
 
@@ -2396,8 +1757,6 @@ impl Schema {
             "order" => return Ok(KeyRole::Order),
             "limit" => return Ok(KeyRole::Limit),
             "offset" => return Ok(KeyRole::Offset),
-            "or" => return Ok(KeyRole::Group(GroupOp::Or)),
-            "and" => return Ok(KeyRole::Group(GroupOp::And)),
             "where" => return Ok(KeyRole::Where),
             _ => {}
         }
@@ -2420,67 +1779,32 @@ impl Schema {
                 return Ok(KeyRole::Equality(field));
             }
 
-            for operation in field.operations {
-                if operation.key == key {
-                    return Ok(KeyRole::Operation(field, operation.kind));
-                }
-            }
-
             match field.family {
                 FieldFamily::Address if key == "root" => {
                     return Ok(KeyRole::Root);
                 }
                 FieldFamily::Timestamp => {
-                    let operator = match key {
-                        "after" => Some(WindowOp::After),
-                        "before" => Some(WindowOp::Before),
-                        "timespan" => Some(WindowOp::Timespan),
-                        "max_age" => Some(WindowOp::MaxAge),
-                        "min_age" => Some(WindowOp::MinAge),
+                    let role = match key {
+                        "after" => Some(KeyRole::Window(WindowOp::After)),
+                        "before" => Some(KeyRole::Window(WindowOp::Before)),
+                        "subsample_every" => Some(KeyRole::Subsample(SubsampleOp::Every)),
+                        "subsample" => Some(KeyRole::Subsample(SubsampleOp::Count)),
+                        "subsample_select" => Some(KeyRole::Subsample(SubsampleOp::Select)),
                         _ => None,
                     };
-                    if let Some(operator) = operator {
-                        return Ok(KeyRole::Window(operator));
-                    }
-
-                    let operator = match key {
-                        "after_hour" => Some(ClockOp::AfterHour),
-                        "before_hour" => Some(ClockOp::BeforeHour),
-                        "after_minute" => Some(ClockOp::AfterMinute),
-                        "before_minute" => Some(ClockOp::BeforeMinute),
-                        _ => None,
-                    };
-                    if let Some(operator) = operator {
-                        return Ok(KeyRole::Clock(operator));
-                    }
-
-                    let operator = match key {
-                        "subsample_every" => Some(SubsampleOp::Every),
-                        "subsample" => Some(SubsampleOp::Count),
-                        "subsample_select" => Some(SubsampleOp::Select),
-                        _ => None,
-                    };
-                    if let Some(operator) = operator {
-                        return Ok(KeyRole::Subsample(operator));
-                    }
-                }
-                FieldFamily::Level => {
-                    let [minimum, maximum] = bound_keys(field);
-                    if key == minimum {
-                        return Ok(KeyRole::Bound(BoundOp::Minimum));
-                    }
-
-                    if key == maximum {
-                        return Ok(KeyRole::Bound(BoundOp::Maximum));
+                    if let Some(role) = role {
+                        return Ok(role);
                     }
                 }
                 _ => {}
             }
         }
 
-        // The Python filter models forbid extra fields so an unrecognized key is a
-        // validation error rather than a delegated construct.
-        Err(Refusal::invalid(format!("unknown filter key {key:?}")))
+        // An unrecognized key is a validation error rather than a delegated construct,
+        // a removed key such as `type_prefix` included, so its caller hears of `where`.
+        Err(Refusal::invalid(format!(
+            "unknown filter key {key:?}, filter on fields with `where`"
+        )))
     }
 
     /// Parse an order value, `field`, `field:asc`, or `field:desc` over the entity's
@@ -2538,15 +1862,6 @@ impl Schema {
         buckets.add_group_by([bucket_expression(key, origin, width, dialect)]);
         Expr::col(Alias::new(key)).in_subquery(buckets)
     }
-}
-
-/// The bound keys a level field brings, `min_` and `max_` prefixed on its key.
-fn bound_keys(field: &FilterField) -> [&'static str; 2] {
-    // The record level fields are all named `level` today, and the keys have to be
-    // `'static` for the classification lists so the prefix join is spelled out here
-    // and checked against the field at runtime.
-    debug_assert_eq!(field.key, "level");
-    ["min_level", "max_level"]
 }
 
 /// The position of a level name in severity order.
@@ -2727,22 +2042,6 @@ fn divide_rounding_half_even(total: i64, divisor: i64) -> i64 {
     } else {
         quotient
     }
-}
-
-/// One time-of-day window's bounds, and whether the window is contiguous.
-///
-/// `None` when neither side is bounded. A lower bound above the upper wraps around
-/// midnight so its two comparisons join with `OR` instead of `AND`. The matcher and
-/// the compiler both read the defaulting and the wrap rule from here so the two
-/// cannot disagree about what a window means.
-fn clock_window(after: Option<u32>, before: Option<u32>, span: u32) -> Option<(u32, u32, bool)> {
-    if after.is_none() && before.is_none() {
-        return None;
-    }
-
-    let minimum = after.unwrap_or(0);
-    let maximum = before.unwrap_or(span);
-    Some((minimum, maximum, minimum <= maximum))
 }
 
 /// The hour or minute of the stored timestamp, per backend.
@@ -2939,18 +2238,6 @@ pub(crate) fn match_bytes_patterns(
         .unwrap_or_else(|| Expr::value(false))
 }
 
-/// Lower a value for a case-folding comparison, leaving it alone for a plain one.
-///
-/// Python's `str.lower` folds by Unicode so the in-memory comparison does too, which
-/// is deliberately not the ASCII fold the backends apply in SQL.
-fn fold(text: &str, insensitive: bool) -> std::borrow::Cow<'_, str> {
-    if insensitive {
-        std::borrow::Cow::Owned(text.to_lowercase())
-    } else {
-        std::borrow::Cow::Borrowed(text)
-    }
-}
-
 /// Whether a text value matches one pattern by an operation's kind.
 pub(crate) fn text_matches(value: &str, kind: OperationKind, pattern: &str) -> bool {
     match kind {
@@ -3114,31 +2401,6 @@ mod tests {
     }
 
     #[test]
-    fn one_statement_resolves_the_clock_once() {
-        // A caller's clock reaches every age-relative condition in the statement, and
-        // reaches all of them as the same instant. Resolving per condition would let
-        // `min_age` and `max_age` straddle a tick and render a window that excludes a
-        // row sitting exactly on the boundary.
-        let now = NaiveDateTime::parse_from_str("2026-07-31 12:00:00", "%Y-%m-%d %H:%M:%S")
-            .expect("the instant parses");
-        let sql = RecordFilter::parse(
-            RecordTable::Messages,
-            &pairs(&[("max_age", "PT1H"), ("min_age", "PT1H")]),
-        )
-        .expect("the filter parses")
-        .statement(SqlDialect::SqliteText, Some(now))
-        .to_string(SqliteQueryBuilder);
-
-        // Both bounds land on the same hour-old instant so the pair reads as one point
-        // rather than as a window whose ends were measured a tick apart.
-        assert!(
-            sql.contains("\"timestamp\" > '2026-07-31 11:00:00.000000'")
-                && sql.contains("\"timestamp\" <= '2026-07-31 11:00:00.000000'"),
-            "{sql}"
-        );
-    }
-
-    #[test]
     fn a_composite_key_narrows_a_paged_write_by_row_value() {
         // Without a page the conditions apply in place, whatever the key looks like.
         let plain = EntityFilter::parse(EntityTable::Variables, &pairs(&[("name", "x")]))
@@ -3176,13 +2438,12 @@ mod tests {
     }
 
     #[test]
-    fn an_email_filters_by_its_parts_and_delegates_whole() {
+    fn an_email_compares_normalized_and_delegates_what_it_cannot_normalize() {
         // Equality normalizes the value first because the filter model types the field
         // as a validated address and so compares a normalized one against the column.
         let sql = entity_sql(EntityTable::Users, &[("email", "Ada@Example.COM")]);
         assert!(sql.contains("\"email\" = 'ada@example.com'"), "{sql}");
         assert!(EntityFilter::supported_keys(EntityTable::Users).contains(&"email"));
-        assert!(EntityFilter::supported_keys(EntityTable::Users).contains(&"email_contains"));
 
         // An address the normalizer does not understand delegates, rather than comparing
         // unnormalized and quietly missing the row it names.
@@ -3190,49 +2451,19 @@ mod tests {
             EntityFilter::parse(EntityTable::Users, &pairs(&[("email", "a@localhost")])),
             Err(Refusal::Delegated)
         );
-
-        // The operations fold case, which on the SQLite family is a pair of `lower`
-        // calls and on PostgreSQL is `ILIKE`, matching what SQLAlchemy renders.
-        let sql = entity_sql(EntityTable::Users, &[("email_prefix", "Ada")]);
-        assert!(
-            sql.contains("lower(\"email\") LIKE lower('Ada%') ESCAPE '^'"),
-            "{sql}"
-        );
-
-        let postgres = EntityFilter::parse(EntityTable::Users, &pairs(&[("email_prefix", "Ada")]))
-            .unwrap()
-            .statement(SqlDialect::Postgres, None)
-            .to_string(sea_query::PostgresQueryBuilder);
-        assert!(
-            postgres.contains("\"email\" ILIKE 'Ada%' ESCAPE '^'"),
-            "{postgres}"
-        );
-
-        // A username does not fold so it keeps the case-sensitive rendering every
-        // record text field has.
-        let sql = entity_sql(EntityTable::Users, &[("username_prefix", "Ada")]);
-        assert!(sql.contains("\"username\" GLOB 'Ada*'"), "{sql}");
     }
 
     #[test]
     fn the_entity_grammar_is_the_record_one_without_the_record_families() {
-        // A variable's address takes the selector grammar and its root, and its name
-        // takes the text operations.
+        // A variable's address takes the selector grammar and its root.
         let keys = EntityFilter::supported_keys(EntityTable::Variables);
-        for key in [
-            "address",
-            "root",
-            "name",
-            "name_contains",
-            "value",
-            "internal",
-        ] {
+        for key in ["address", "root", "name", "value", "internal", "where"] {
             assert!(keys.contains(&key), "{key} missing from {keys:?}");
         }
 
-        // No entity carries a timestamp or a level so the window, clock, subsample,
-        // and bound operators never reach their surface.
-        for key in ["after", "before_hour", "subsample_every", "min_level"] {
+        // No entity carries a timestamp so the window and subsample keys never reach its
+        // surface.
+        for key in ["after", "subsample_every"] {
             assert!(!keys.contains(&key), "{key} present in {keys:?}");
             assert!(matches!(
                 EntityFilter::parse(EntityTable::Variables, &pairs(&[(key, "1")])),
@@ -3240,8 +2471,7 @@ mod tests {
             ));
         }
 
-        // The query keys every table shares are here, subfilter groups included.
-        for key in ["order", "limit", "offset", "or", "and"] {
+        for key in ["order", "limit", "offset"] {
             assert!(keys.contains(&key), "{key} missing from {keys:?}");
         }
     }
@@ -3370,16 +2600,7 @@ mod tests {
             }
         }
 
-        // A timespan bounds both sides at once.
-        assert!(
-            RecordFilter::parse(
-                RecordTable::Particles,
-                &pairs(&[("subsample", "10"), ("timespan", "1h")]),
-            )
-            .is_ok()
-        );
-
-        // So do a duration counted back and a `where` bound.
+        // A duration counted back and a `where` bound each close a side.
         assert!(
             RecordFilter::parse(
                 RecordTable::Particles,
@@ -3441,12 +2662,10 @@ mod tests {
             pairs(&[("root", "sensor")]),
             pairs(&[("root", "@a"), ("root", "@b")]),
             pairs(&[("after", "yesterday")]),
-            pairs(&[("timespan", "-PT5S")]),
-            pairs(&[("timespan", "0")]),
-            pairs(&[("timespan", "week")]),
-            pairs(&[("after_hour", "25")]),
-            pairs(&[("before_minute", "61")]),
-            pairs(&[("after_hour", "9"), ("after_hour", "10")]),
+            pairs(&[("type_prefix", "a")]),
+            pairs(&[("min_level", "warning")]),
+            pairs(&[("timespan", "1h")]),
+            pairs(&[("or", "{address: '@a'}")]),
         ] {
             assert!(
                 matches!(
@@ -3467,7 +2686,7 @@ mod tests {
         assert!(RecordFilter::parse(RecordTable::Particles, &connection).is_ok());
         assert!(RecordFilter::parse(RecordTable::Alerts, &connection).is_err());
 
-        let level = pairs(&[("min_level", "warning")]);
+        let level = pairs(&[("level", "warning")]);
         assert!(RecordFilter::parse(RecordTable::Alerts, &level).is_ok());
         assert!(RecordFilter::parse(RecordTable::Messages, &level).is_err());
     }
@@ -3480,29 +2699,20 @@ mod tests {
             "address",
             "timestamp",
             "after",
-            "timespan",
             "connection",
-            "connection_contains",
-            "connection_suffix",
             "direction",
             "data",
-            "contains",
-            "prefix",
-            "suffix",
+            "where",
             "order",
             "limit",
         ] {
             assert!(keys.contains(&expected), "{expected} missing");
         }
 
+        // A JSON payload is reached through `where` paths, never compared whole.
         let keys = RecordFilter::supported_keys(RecordTable::Alerts);
-        for expected in ["type_contains", "data_prefix", "min_level"] {
-            assert!(keys.contains(&expected), "{expected} missing");
-        }
-
-        // A JSON payload carries operation filters but no equality key of its own.
+        assert!(keys.contains(&"level"));
         assert!(!keys.contains(&"data"));
-        assert!(RecordFilter::supported_keys(RecordTable::Logs).contains(&"min_level"));
     }
 
     #[test]
@@ -3511,7 +2721,7 @@ mod tests {
             RecordTable::Alerts,
             &pairs(&[
                 ("address", "@sensor.temp"),
-                ("min_level", "warning"),
+                ("where", "level >= warning"),
                 ("order", "timestamp:desc"),
                 ("limit", "10"),
             ]),
@@ -3588,23 +2798,6 @@ mod tests {
     }
 
     #[test]
-    fn an_or_group_refuses_expansion() {
-        // The selector sits on one side of the OR, so a row matching the other side carries an
-        // address no branch would seek to, and expanding would drop it.
-        let filter = RecordFilter::parse(
-            RecordTable::Logs,
-            &pairs(&[
-                ("address", "@driver:all"),
-                ("or", "{level: error}"),
-                ("limit", "10"),
-            ]),
-        )
-        .unwrap();
-
-        assert!(filter.expansion_scope().is_none());
-    }
-
-    #[test]
     fn the_expansion_seeks_once_per_branch_and_merges() {
         let branches = ["@driver".to_string(), "@driver.connection".to_string()];
         let sql = listing(&[("order", "timestamp:desc")])
@@ -3675,122 +2868,6 @@ mod tests {
     }
 
     #[test]
-    fn boolean_groups_compile_the_matching_semantics() {
-        // An or subfilter's conditions hold together as one term.
-        let filter = RecordFilter::parse(
-            RecordTable::Messages,
-            &pairs(&[
-                ("or", "{connection: network, direction: receive}"),
-                ("connection", "serial"),
-            ]),
-        )
-        .unwrap();
-        let sql = filter
-            .statement(SqlDialect::SqliteText, None)
-            .to_string(SqliteQueryBuilder);
-        assert!(
-            sql.contains(
-                "WHERE \"connection\" = 'serial' OR (\"connection\" = 'network' AND \
-                 \"direction\" = 'receive')"
-            ),
-            "{sql}"
-        );
-
-        // An empty or subfilter matches everything.
-        let open = RecordFilter::parse(
-            RecordTable::Messages,
-            &pairs(&[("or", "{}"), ("connection", "serial")]),
-        )
-        .unwrap();
-        let sql = open
-            .statement(SqlDialect::SqliteText, None)
-            .to_string(SqliteQueryBuilder);
-        assert!(
-            sql.contains("WHERE \"connection\" = 'serial' OR TRUE"),
-            "{sql}"
-        );
-
-        // And subfilters extend the node's conditions.
-        let both = RecordFilter::parse(
-            RecordTable::Messages,
-            &pairs(&[("and", "[{connection: serial}, {direction: send}]")]),
-        )
-        .unwrap();
-        let sql = both
-            .statement(SqlDialect::SqliteText, None)
-            .to_string(SqliteQueryBuilder);
-        assert!(
-            sql.contains("WHERE \"connection\" = 'serial' AND \"direction\" = 'send'"),
-            "{sql}"
-        );
-
-        // Groups nest recursively.
-        let nested = RecordFilter::parse(
-            RecordTable::Messages,
-            &pairs(&[("or", "{and: [{connection: network}, {direction: send}]}")]),
-        )
-        .unwrap();
-        let sql = nested
-            .statement(SqlDialect::SqliteText, None)
-            .to_string(SqliteQueryBuilder);
-        assert!(
-            sql.contains("WHERE \"connection\" = 'network' AND \"direction\" = 'send'"),
-            "{sql}"
-        );
-    }
-
-    #[test]
-    fn and_subfilters_hoist_their_query_controls() {
-        let filter = RecordFilter::parse(
-            RecordTable::Messages,
-            &pairs(&[
-                ("limit", "3"),
-                ("and", "{limit: 5, offset: 2, order: \"timestamp:desc\"}"),
-            ]),
-        )
-        .unwrap();
-        assert_eq!(filter.limit(), Some(3));
-
-        let sql = filter
-            .statement(SqlDialect::SqliteText, None)
-            .to_string(SqliteQueryBuilder);
-        assert!(
-            sql.contains("ORDER BY \"timestamp\" DESC LIMIT 3 OFFSET 2"),
-            "{sql}"
-        );
-
-        let tighter = RecordFilter::parse(
-            RecordTable::Messages,
-            &pairs(&[("limit", "5"), ("and", "{limit: 3}")]),
-        )
-        .unwrap();
-        assert_eq!(tighter.limit(), Some(3));
-    }
-
-    #[test]
-    fn or_subfilters_refuse_query_controls() {
-        for rejected in ["{limit: 5}", "{offset: 2}", "{order: timestamp}"] {
-            let outcome = RecordFilter::parse(RecordTable::Messages, &pairs(&[("or", rejected)]));
-            assert!(matches!(outcome, Err(Refusal::Invalid(_))), "{rejected}");
-        }
-
-        // A nested and hoists into the or subfilter, which then refuses.
-        let hoisted = RecordFilter::parse(
-            RecordTable::Messages,
-            &pairs(&[("or", "{and: {limit: 5}}")]),
-        );
-        assert!(matches!(hoisted, Err(Refusal::Invalid(_))));
-    }
-
-    #[test]
-    fn malformed_groups_refuse_as_invalid() {
-        for rejected in ["not: [valid", "5", "[5]", "abc", "{connection: {a: b}}"] {
-            let outcome = RecordFilter::parse(RecordTable::Messages, &pairs(&[("or", rejected)]));
-            assert!(matches!(outcome, Err(Refusal::Invalid(_))), "{rejected}");
-        }
-    }
-
-    #[test]
     fn address_selectors_compile_with_roots() {
         let filter = RecordFilter::parse(
             RecordTable::Messages,
@@ -3817,94 +2894,6 @@ mod tests {
     }
 
     #[test]
-    fn text_operations_compile_per_backend() {
-        let filter = RecordFilter::parse(
-            RecordTable::Alerts,
-            &pairs(&[("type_contains", "temp_high"), ("type_prefix", "d[o]or")]),
-        )
-        .unwrap();
-
-        let sql = filter
-            .statement(SqlDialect::SqliteText, None)
-            .to_string(SqliteQueryBuilder);
-        assert!(sql.contains("\"type\" GLOB '*temp_high*'"), "{sql}");
-        assert!(sql.contains("\"type\" GLOB 'd[[]o]or*'"), "{sql}");
-
-        let sql = filter
-            .statement(SqlDialect::Postgres, None)
-            .to_string(sea_query::PostgresQueryBuilder);
-        assert!(
-            sql.contains("\"type\" LIKE '%temp^_high%' ESCAPE '^'"),
-            "{sql}"
-        );
-        assert!(sql.contains("\"type\" LIKE 'd[o]or%' ESCAPE '^'"), "{sql}");
-    }
-
-    #[test]
-    fn repeated_operation_values_combine_with_or() {
-        let filter = RecordFilter::parse(
-            RecordTable::Logs,
-            &pairs(&[("contains", "warm"), ("contains", "cold")]),
-        )
-        .unwrap();
-
-        let sql = filter
-            .statement(SqlDialect::SqliteText, None)
-            .to_string(SqliteQueryBuilder);
-        assert!(
-            sql.contains("(\"content\" GLOB '*warm*') OR (\"content\" GLOB '*cold*')"),
-            "{sql}"
-        );
-    }
-
-    #[test]
-    fn json_operations_match_the_serialized_text() {
-        let filter =
-            RecordFilter::parse(RecordTable::Alerts, &pairs(&[("data_contains", "sensor")]))
-                .unwrap();
-
-        let sql = filter
-            .statement(SqlDialect::SqliteText, None)
-            .to_string(SqliteQueryBuilder);
-        assert!(
-            sql.contains("CAST(\"data\" AS TEXT) GLOB '*sensor*'"),
-            "{sql}"
-        );
-    }
-
-    #[test]
-    fn bytes_operations_compile_whole_byte_matches() {
-        let filter = RecordFilter::parse(
-            RecordTable::Messages,
-            &pairs(&[("contains", "ab"), ("prefix", "x"), ("suffix", "yz")]),
-        )
-        .unwrap();
-
-        let sql = filter
-            .statement(SqlDialect::SqliteText, None)
-            .to_string(SqliteQueryBuilder);
-        assert!(sql.contains("instr(\"data\", x'6162') > 0"), "{sql}");
-        assert!(sql.contains("substr(\"data\", 1, 1) = x'78'"), "{sql}");
-        assert!(sql.contains("substr(\"data\", -2) = x'797A'"), "{sql}");
-
-        let sql = filter
-            .statement(SqlDialect::Postgres, None)
-            .to_string(sea_query::PostgresQueryBuilder);
-        assert!(
-            sql.contains("ceres_tokenize_bytes(\"data\") LIKE '%61 62 %' ESCAPE '^'"),
-            "{sql}"
-        );
-        assert!(
-            sql.contains("ceres_tokenize_bytes(\"data\") LIKE '78 %' ESCAPE '^'"),
-            "{sql}"
-        );
-        assert!(
-            sql.contains("ceres_tokenize_bytes(\"data\") LIKE '%79 7a ' ESCAPE '^'"),
-            "{sql}"
-        );
-    }
-
-    #[test]
     fn bytes_equality_binds_the_stored_blob() {
         let filter = RecordFilter::parse(
             RecordTable::Messages,
@@ -3916,31 +2905,6 @@ mod tests {
             .statement(SqlDialect::SqliteText, None)
             .to_string(SqliteQueryBuilder);
         assert!(sql.contains("\"data\" IN (x'6162', x'6364')"), "{sql}");
-    }
-
-    #[test]
-    fn empty_patterns_match_like_the_python_layer() {
-        // All-empty text patterns collapse to a bare true.
-        let all_empty =
-            RecordFilter::parse(RecordTable::Logs, &pairs(&[("contains", "")])).unwrap();
-        let sql = all_empty
-            .statement(SqlDialect::SqliteText, None)
-            .to_string(SqliteQueryBuilder);
-        assert!(sql.contains("WHERE TRUE"), "{sql}");
-
-        // A mixed set keeps the empty pattern as a wildcard-only match.
-        let mixed = RecordFilter::parse(
-            RecordTable::Logs,
-            &pairs(&[("contains", ""), ("contains", "x")]),
-        )
-        .unwrap();
-        let sql = mixed
-            .statement(SqlDialect::SqliteText, None)
-            .to_string(SqliteQueryBuilder);
-        assert!(
-            sql.contains("(\"content\" GLOB '**') OR (\"content\" GLOB '*x*')"),
-            "{sql}"
-        );
     }
 
     #[test]
@@ -4024,50 +2988,6 @@ mod tests {
             parse_timestamp("yesterday"),
             Err(Refusal::Invalid(_))
         ));
-    }
-
-    #[test]
-    fn clock_windows_compile_per_backend() {
-        let filter = RecordFilter::parse(
-            RecordTable::Messages,
-            &pairs(&[("after_hour", "9"), ("before_hour", "17")]),
-        )
-        .unwrap();
-        let sql = filter
-            .statement(SqlDialect::SqliteText, None)
-            .to_string(SqliteQueryBuilder);
-        assert!(
-            sql.contains(
-                "CAST(strftime('%H', \"timestamp\") AS INTEGER) >= 9 AND \
-                 CAST(strftime('%H', \"timestamp\") AS INTEGER) < 17"
-            ),
-            "{sql}"
-        );
-
-        let sql = filter
-            .statement(SqlDialect::Postgres, None)
-            .to_string(sea_query::PostgresQueryBuilder);
-        assert!(
-            sql.contains("(date_part('hour', \"timestamp\" AT TIME ZONE 'UTC')) >= 9"),
-            "{sql}"
-        );
-
-        // A wrapped window joins its bounds with OR instead.
-        let wrapped = RecordFilter::parse(
-            RecordTable::Messages,
-            &pairs(&[("after_minute", "45"), ("before_minute", "10")]),
-        )
-        .unwrap();
-        let sql = wrapped
-            .statement(SqlDialect::SqliteText, None)
-            .to_string(SqliteQueryBuilder);
-        assert!(
-            sql.contains(
-                "CAST(strftime('%M', \"timestamp\") AS INTEGER) >= 45 OR \
-                 CAST(strftime('%M', \"timestamp\") AS INTEGER) < 10"
-            ),
-            "{sql}"
-        );
     }
 
     #[test]

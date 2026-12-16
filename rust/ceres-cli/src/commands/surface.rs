@@ -13,7 +13,7 @@
 //! questions, and the compiler is the one that answers the second.
 
 use ceres_database::{
-    Arity, EntityFilter, EntityTable, FilterKey, OperationKind, RecordFilter, RecordTable, Role,
+    Arity, EntityFilter, EntityTable, FilterKey, RecordFilter, RecordTable, Role,
     Table as DynamicTable, Window,
 };
 use ceres_entities::FieldFamily;
@@ -594,14 +594,6 @@ fn filter_help(key: FilterKey, plural: &str) -> String {
                 format!("Only {plural} with this {field}. Repeat to match any of several.")
             }
         },
-        Role::Operation(kind) => {
-            let matching = match kind {
-                OperationKind::Contains => "contains",
-                OperationKind::Prefix => "starts with",
-                OperationKind::Suffix => "ends with",
-            };
-            format!("Only {plural} whose {field} {matching} this.")
-        }
         Role::Root => "Resolve relative address selectors against this address.".to_string(),
         Role::Window(Window::Absolute) => {
             let side = if key.key.starts_with("after") {
@@ -609,42 +601,13 @@ fn filter_help(key: FilterKey, plural: &str) -> String {
             } else {
                 "before"
             };
-            format!("Only {plural} recorded {side} this time.")
-        }
-        Role::Window(Window::Age) => {
-            let side = if key.key.starts_with("max") {
-                "newer"
-            } else {
-                "older"
-            };
-            format!("Only {plural} {side} than this, as a duration like `2h` or `P1D`.")
-        }
-        Role::Window(Window::Span) => {
-            format!("Only {plural} inside this span, as two times or a time and a duration.")
-        }
-        Role::Window(Window::Clock) => {
-            let unit = if key.key.ends_with("hour") {
-                "hour"
-            } else {
-                "minute"
-            };
-            let side = if key.key.starts_with("after") {
-                "at or after"
-            } else {
-                "before"
-            };
-            format!("Only {plural} recorded {side} this {unit} of the day, whatever the date.")
+            format!(
+                "Only {plural} recorded {side} this time, or this long ago as a duration \
+                 such as `2h`."
+            )
         }
         Role::Window(Window::Subsample) => {
             "Thin the result, keeping one row per interval.".to_string()
-        }
-        Role::Bound => {
-            let side = if key.key.starts_with("min") {
-                "at or above"
-            } else {
-                "at or below"
-            };
-            format!("Only {plural} whose {field} is {side} this.")
         }
         Role::Computed => format!(
             "Only {plural} that are {}.",
@@ -660,10 +623,6 @@ fn filter_help(key: FilterKey, plural: &str) -> String {
             "limit" => format!("Return at most this many {plural}."),
             _ => format!("Skip this many {plural} before returning any."),
         },
-        Role::Group => {
-            let joining = if key.key == "or" { "any" } else { "all" };
-            format!("Only {plural} matching {joining} of these subfilters, as a JSON or YAML list.")
-        }
     }
 }
 

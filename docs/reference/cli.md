@@ -248,8 +248,8 @@ Retrieve alerts.
 | `--field` `[ALIAS:]FIELD` |  | Output only this field, optionally renamed. Repeatable. |
 | `--header` |  | Write a CSV header row, which is the default. `--no-header` omits it. |
 | `--root` `VALUE` |  | Resolve relative address selectors against this address. |
-| `--after` `VALUE` |  | Only alerts recorded at or after this time. |
-| `--before` `VALUE` |  | Only alerts recorded before this time. |
+| `--after` `VALUE` |  | Only alerts recorded at or after this time, or this long ago as a duration such as `2h`. |
+| `--before` `VALUE` |  | Only alerts recorded before this time, or this long ago as a duration such as `2h`. |
 | `--subsample-every` `VALUE` |  | Thin the result, keeping one row per interval. |
 | `--subsample` `VALUE` |  | Thin the result, keeping one row per interval. |
 | `--subsample-select` `VALUE` |  | Thin the result, keeping one row per interval. |
@@ -266,8 +266,8 @@ Count alerts.
 | --- | --- | --- |
 | `-o`, `--output` `PATH` |  | Write to this file rather than standard output. |
 | `--root` `VALUE` |  | Resolve relative address selectors against this address. |
-| `--after` `VALUE` |  | Only alerts recorded at or after this time. |
-| `--before` `VALUE` |  | Only alerts recorded before this time. |
+| `--after` `VALUE` |  | Only alerts recorded at or after this time, or this long ago as a duration such as `2h`. |
+| `--before` `VALUE` |  | Only alerts recorded before this time, or this long ago as a duration such as `2h`. |
 | `--where` `VALUE` |  | Only alerts meeting this condition, `field operator value` such as `data.depth > 10` or a YAML tree such as `{or: [{level: {ge: warning}}]}`. Repeatable. |
 | `--every` `SPAN` |  | Count per hour, day or month in UTC rather than in total. |
 
@@ -279,8 +279,8 @@ Check whether any alerts match, reporting through the exit status.
 | --- | --- | --- |
 | `-o`, `--output` `PATH` |  | Write to this file rather than standard output. |
 | `--root` `VALUE` |  | Resolve relative address selectors against this address. |
-| `--after` `VALUE` |  | Only alerts recorded at or after this time. |
-| `--before` `VALUE` |  | Only alerts recorded before this time. |
+| `--after` `VALUE` |  | Only alerts recorded at or after this time, or this long ago as a duration such as `2h`. |
+| `--before` `VALUE` |  | Only alerts recorded before this time, or this long ago as a duration such as `2h`. |
 | `--where` `VALUE` |  | Only alerts meeting this condition, `field operator value` such as `data.depth > 10` or a YAML tree such as `{or: [{level: {ge: warning}}]}`. Repeatable. |
 
 #### `ceres alerts create`
@@ -315,8 +315,8 @@ Update alerts, reporting how many changed.
 | `--field` `[ALIAS:]FIELD` |  | Output only this field, optionally renamed. Repeatable. |
 | `--header` |  | Write a CSV header row, which is the default. `--no-header` omits it. |
 | `--root` `VALUE` |  | Resolve relative address selectors against this address. |
-| `--after` `VALUE` |  | Only alerts recorded at or after this time. |
-| `--before` `VALUE` |  | Only alerts recorded before this time. |
+| `--after` `VALUE` |  | Only alerts recorded at or after this time, or this long ago as a duration such as `2h`. |
+| `--before` `VALUE` |  | Only alerts recorded before this time, or this long ago as a duration such as `2h`. |
 | `--where` `VALUE` |  | Only alerts meeting this condition, `field operator value` such as `data.depth > 10` or a YAML tree such as `{or: [{level: {ge: warning}}]}`. Repeatable. |
 
 #### `ceres alerts delete`
@@ -333,8 +333,8 @@ Delete alerts, reporting how many were removed.
 | `--field` `[ALIAS:]FIELD` |  | Output only this field, optionally renamed. Repeatable. |
 | `--header` |  | Write a CSV header row, which is the default. `--no-header` omits it. |
 | `--root` `VALUE` |  | Resolve relative address selectors against this address. |
-| `--after` `VALUE` |  | Only alerts recorded at or after this time. |
-| `--before` `VALUE` |  | Only alerts recorded before this time. |
+| `--after` `VALUE` |  | Only alerts recorded at or after this time, or this long ago as a duration such as `2h`. |
+| `--before` `VALUE` |  | Only alerts recorded before this time, or this long ago as a duration such as `2h`. |
 | `--where` `VALUE` |  | Only alerts meeting this condition, `field operator value` such as `data.depth > 10` or a YAML tree such as `{or: [{level: {ge: warning}}]}`. Repeatable. |
 
 #### `ceres alerts load`
@@ -362,8 +362,8 @@ Follow new alerts as they arrive.
 | `--field` `[ALIAS:]FIELD` |  | Output only this field, optionally renamed. Repeatable. |
 | `--header` |  | Write a CSV header row, which is the default. `--no-header` omits it. |
 | `--root` `VALUE` |  | Resolve relative address selectors against this address. |
-| `--after` `VALUE` |  | Only alerts recorded at or after this time. |
-| `--before` `VALUE` |  | Only alerts recorded before this time. |
+| `--after` `VALUE` |  | Only alerts recorded at or after this time, or this long ago as a duration such as `2h`. |
+| `--before` `VALUE` |  | Only alerts recorded before this time, or this long ago as a duration such as `2h`. |
 | `--where` `VALUE` |  | Only alerts meeting this condition, `field operator value` such as `data.depth > 10` or a YAML tree such as `{or: [{level: {ge: warning}}]}`. Repeatable. |
 
 ### `ceres logs`
@@ -382,8 +382,8 @@ Retrieve logs.
 | `--field` `[ALIAS:]FIELD` |  | Output only this field, optionally renamed. Repeatable. |
 | `--header` |  | Write a CSV header row, which is the default. `--no-header` omits it. |
 | `--root` `VALUE` |  | Resolve relative address selectors against this address. |
-| `--after` `VALUE` |  | Only logs recorded at or after this time. |
-| `--before` `VALUE` |  | Only logs recorded before this time. |
+| `--after` `VALUE` |  | Only logs recorded at or after this time, or this long ago as a duration such as `2h`. |
+| `--before` `VALUE` |  | Only logs recorded before this time, or this long ago as a duration such as `2h`. |
 | `--subsample-every` `VALUE` |  | Thin the result, keeping one row per interval. |
 | `--subsample` `VALUE` |  | Thin the result, keeping one row per interval. |
 | `--subsample-select` `VALUE` |  | Thin the result, keeping one row per interval. |
@@ -400,8 +400,8 @@ Count logs.
 | --- | --- | --- |
 | `-o`, `--output` `PATH` |  | Write to this file rather than standard output. |
 | `--root` `VALUE` |  | Resolve relative address selectors against this address. |
-| `--after` `VALUE` |  | Only logs recorded at or after this time. |
-| `--before` `VALUE` |  | Only logs recorded before this time. |
+| `--after` `VALUE` |  | Only logs recorded at or after this time, or this long ago as a duration such as `2h`. |
+| `--before` `VALUE` |  | Only logs recorded before this time, or this long ago as a duration such as `2h`. |
 | `--where` `VALUE` |  | Only logs meeting this condition, `field operator value` such as `data.depth > 10` or a YAML tree such as `{or: [{level: {ge: warning}}]}`. Repeatable. |
 | `--every` `SPAN` |  | Count per hour, day or month in UTC rather than in total. |
 
@@ -413,8 +413,8 @@ Check whether any logs match, reporting through the exit status.
 | --- | --- | --- |
 | `-o`, `--output` `PATH` |  | Write to this file rather than standard output. |
 | `--root` `VALUE` |  | Resolve relative address selectors against this address. |
-| `--after` `VALUE` |  | Only logs recorded at or after this time. |
-| `--before` `VALUE` |  | Only logs recorded before this time. |
+| `--after` `VALUE` |  | Only logs recorded at or after this time, or this long ago as a duration such as `2h`. |
+| `--before` `VALUE` |  | Only logs recorded before this time, or this long ago as a duration such as `2h`. |
 | `--where` `VALUE` |  | Only logs meeting this condition, `field operator value` such as `data.depth > 10` or a YAML tree such as `{or: [{level: {ge: warning}}]}`. Repeatable. |
 
 #### `ceres logs create`
@@ -448,8 +448,8 @@ Update logs, reporting how many changed.
 | `--field` `[ALIAS:]FIELD` |  | Output only this field, optionally renamed. Repeatable. |
 | `--header` |  | Write a CSV header row, which is the default. `--no-header` omits it. |
 | `--root` `VALUE` |  | Resolve relative address selectors against this address. |
-| `--after` `VALUE` |  | Only logs recorded at or after this time. |
-| `--before` `VALUE` |  | Only logs recorded before this time. |
+| `--after` `VALUE` |  | Only logs recorded at or after this time, or this long ago as a duration such as `2h`. |
+| `--before` `VALUE` |  | Only logs recorded before this time, or this long ago as a duration such as `2h`. |
 | `--where` `VALUE` |  | Only logs meeting this condition, `field operator value` such as `data.depth > 10` or a YAML tree such as `{or: [{level: {ge: warning}}]}`. Repeatable. |
 
 #### `ceres logs delete`
@@ -466,8 +466,8 @@ Delete logs, reporting how many were removed.
 | `--field` `[ALIAS:]FIELD` |  | Output only this field, optionally renamed. Repeatable. |
 | `--header` |  | Write a CSV header row, which is the default. `--no-header` omits it. |
 | `--root` `VALUE` |  | Resolve relative address selectors against this address. |
-| `--after` `VALUE` |  | Only logs recorded at or after this time. |
-| `--before` `VALUE` |  | Only logs recorded before this time. |
+| `--after` `VALUE` |  | Only logs recorded at or after this time, or this long ago as a duration such as `2h`. |
+| `--before` `VALUE` |  | Only logs recorded before this time, or this long ago as a duration such as `2h`. |
 | `--where` `VALUE` |  | Only logs meeting this condition, `field operator value` such as `data.depth > 10` or a YAML tree such as `{or: [{level: {ge: warning}}]}`. Repeatable. |
 
 #### `ceres logs load`
@@ -495,8 +495,8 @@ Follow new logs as they arrive.
 | `--field` `[ALIAS:]FIELD` |  | Output only this field, optionally renamed. Repeatable. |
 | `--header` |  | Write a CSV header row, which is the default. `--no-header` omits it. |
 | `--root` `VALUE` |  | Resolve relative address selectors against this address. |
-| `--after` `VALUE` |  | Only logs recorded at or after this time. |
-| `--before` `VALUE` |  | Only logs recorded before this time. |
+| `--after` `VALUE` |  | Only logs recorded at or after this time, or this long ago as a duration such as `2h`. |
+| `--before` `VALUE` |  | Only logs recorded before this time, or this long ago as a duration such as `2h`. |
 | `--where` `VALUE` |  | Only logs meeting this condition, `field operator value` such as `data.depth > 10` or a YAML tree such as `{or: [{level: {ge: warning}}]}`. Repeatable. |
 
 ### `ceres messages`
@@ -515,8 +515,8 @@ Retrieve messages.
 | `--field` `[ALIAS:]FIELD` |  | Output only this field, optionally renamed. Repeatable. |
 | `--header` |  | Write a CSV header row, which is the default. `--no-header` omits it. |
 | `--root` `VALUE` |  | Resolve relative address selectors against this address. |
-| `--after` `VALUE` |  | Only messages recorded at or after this time. |
-| `--before` `VALUE` |  | Only messages recorded before this time. |
+| `--after` `VALUE` |  | Only messages recorded at or after this time, or this long ago as a duration such as `2h`. |
+| `--before` `VALUE` |  | Only messages recorded before this time, or this long ago as a duration such as `2h`. |
 | `--subsample-every` `VALUE` |  | Thin the result, keeping one row per interval. |
 | `--subsample` `VALUE` |  | Thin the result, keeping one row per interval. |
 | `--subsample-select` `VALUE` |  | Thin the result, keeping one row per interval. |
@@ -533,8 +533,8 @@ Count messages.
 | --- | --- | --- |
 | `-o`, `--output` `PATH` |  | Write to this file rather than standard output. |
 | `--root` `VALUE` |  | Resolve relative address selectors against this address. |
-| `--after` `VALUE` |  | Only messages recorded at or after this time. |
-| `--before` `VALUE` |  | Only messages recorded before this time. |
+| `--after` `VALUE` |  | Only messages recorded at or after this time, or this long ago as a duration such as `2h`. |
+| `--before` `VALUE` |  | Only messages recorded before this time, or this long ago as a duration such as `2h`. |
 | `--where` `VALUE` |  | Only messages meeting this condition, `field operator value` such as `data.depth > 10` or a YAML tree such as `{or: [{level: {ge: warning}}]}`. Repeatable. |
 | `--every` `SPAN` |  | Count per hour, day or month in UTC rather than in total. |
 
@@ -546,8 +546,8 @@ Check whether any messages match, reporting through the exit status.
 | --- | --- | --- |
 | `-o`, `--output` `PATH` |  | Write to this file rather than standard output. |
 | `--root` `VALUE` |  | Resolve relative address selectors against this address. |
-| `--after` `VALUE` |  | Only messages recorded at or after this time. |
-| `--before` `VALUE` |  | Only messages recorded before this time. |
+| `--after` `VALUE` |  | Only messages recorded at or after this time, or this long ago as a duration such as `2h`. |
+| `--before` `VALUE` |  | Only messages recorded before this time, or this long ago as a duration such as `2h`. |
 | `--where` `VALUE` |  | Only messages meeting this condition, `field operator value` such as `data.depth > 10` or a YAML tree such as `{or: [{level: {ge: warning}}]}`. Repeatable. |
 
 #### `ceres messages create`
@@ -582,8 +582,8 @@ Update messages, reporting how many changed.
 | `--field` `[ALIAS:]FIELD` |  | Output only this field, optionally renamed. Repeatable. |
 | `--header` |  | Write a CSV header row, which is the default. `--no-header` omits it. |
 | `--root` `VALUE` |  | Resolve relative address selectors against this address. |
-| `--after` `VALUE` |  | Only messages recorded at or after this time. |
-| `--before` `VALUE` |  | Only messages recorded before this time. |
+| `--after` `VALUE` |  | Only messages recorded at or after this time, or this long ago as a duration such as `2h`. |
+| `--before` `VALUE` |  | Only messages recorded before this time, or this long ago as a duration such as `2h`. |
 | `--where` `VALUE` |  | Only messages meeting this condition, `field operator value` such as `data.depth > 10` or a YAML tree such as `{or: [{level: {ge: warning}}]}`. Repeatable. |
 
 #### `ceres messages delete`
@@ -600,8 +600,8 @@ Delete messages, reporting how many were removed.
 | `--field` `[ALIAS:]FIELD` |  | Output only this field, optionally renamed. Repeatable. |
 | `--header` |  | Write a CSV header row, which is the default. `--no-header` omits it. |
 | `--root` `VALUE` |  | Resolve relative address selectors against this address. |
-| `--after` `VALUE` |  | Only messages recorded at or after this time. |
-| `--before` `VALUE` |  | Only messages recorded before this time. |
+| `--after` `VALUE` |  | Only messages recorded at or after this time, or this long ago as a duration such as `2h`. |
+| `--before` `VALUE` |  | Only messages recorded before this time, or this long ago as a duration such as `2h`. |
 | `--where` `VALUE` |  | Only messages meeting this condition, `field operator value` such as `data.depth > 10` or a YAML tree such as `{or: [{level: {ge: warning}}]}`. Repeatable. |
 
 #### `ceres messages load`
@@ -629,8 +629,8 @@ Follow new messages as they arrive.
 | `--field` `[ALIAS:]FIELD` |  | Output only this field, optionally renamed. Repeatable. |
 | `--header` |  | Write a CSV header row, which is the default. `--no-header` omits it. |
 | `--root` `VALUE` |  | Resolve relative address selectors against this address. |
-| `--after` `VALUE` |  | Only messages recorded at or after this time. |
-| `--before` `VALUE` |  | Only messages recorded before this time. |
+| `--after` `VALUE` |  | Only messages recorded at or after this time, or this long ago as a duration such as `2h`. |
+| `--before` `VALUE` |  | Only messages recorded before this time, or this long ago as a duration such as `2h`. |
 | `--where` `VALUE` |  | Only messages meeting this condition, `field operator value` such as `data.depth > 10` or a YAML tree such as `{or: [{level: {ge: warning}}]}`. Repeatable. |
 
 ### `ceres particles`
@@ -649,8 +649,8 @@ Retrieve particles.
 | `--field` `[ALIAS:]FIELD` |  | Output only this field, optionally renamed. Repeatable. |
 | `--header` |  | Write a CSV header row, which is the default. `--no-header` omits it. |
 | `--root` `VALUE` |  | Resolve relative address selectors against this address. |
-| `--after` `VALUE` |  | Only particles recorded at or after this time. |
-| `--before` `VALUE` |  | Only particles recorded before this time. |
+| `--after` `VALUE` |  | Only particles recorded at or after this time, or this long ago as a duration such as `2h`. |
+| `--before` `VALUE` |  | Only particles recorded before this time, or this long ago as a duration such as `2h`. |
 | `--subsample-every` `VALUE` |  | Thin the result, keeping one row per interval. |
 | `--subsample` `VALUE` |  | Thin the result, keeping one row per interval. |
 | `--subsample-select` `VALUE` |  | Thin the result, keeping one row per interval. |
@@ -667,8 +667,8 @@ Count particles.
 | --- | --- | --- |
 | `-o`, `--output` `PATH` |  | Write to this file rather than standard output. |
 | `--root` `VALUE` |  | Resolve relative address selectors against this address. |
-| `--after` `VALUE` |  | Only particles recorded at or after this time. |
-| `--before` `VALUE` |  | Only particles recorded before this time. |
+| `--after` `VALUE` |  | Only particles recorded at or after this time, or this long ago as a duration such as `2h`. |
+| `--before` `VALUE` |  | Only particles recorded before this time, or this long ago as a duration such as `2h`. |
 | `--where` `VALUE` |  | Only particles meeting this condition, `field operator value` such as `data.depth > 10` or a YAML tree such as `{or: [{level: {ge: warning}}]}`. Repeatable. |
 | `--every` `SPAN` |  | Count per hour, day or month in UTC rather than in total. |
 
@@ -680,8 +680,8 @@ Check whether any particles match, reporting through the exit status.
 | --- | --- | --- |
 | `-o`, `--output` `PATH` |  | Write to this file rather than standard output. |
 | `--root` `VALUE` |  | Resolve relative address selectors against this address. |
-| `--after` `VALUE` |  | Only particles recorded at or after this time. |
-| `--before` `VALUE` |  | Only particles recorded before this time. |
+| `--after` `VALUE` |  | Only particles recorded at or after this time, or this long ago as a duration such as `2h`. |
+| `--before` `VALUE` |  | Only particles recorded before this time, or this long ago as a duration such as `2h`. |
 | `--where` `VALUE` |  | Only particles meeting this condition, `field operator value` such as `data.depth > 10` or a YAML tree such as `{or: [{level: {ge: warning}}]}`. Repeatable. |
 
 #### `ceres particles create`
@@ -716,8 +716,8 @@ Update particles, reporting how many changed.
 | `--field` `[ALIAS:]FIELD` |  | Output only this field, optionally renamed. Repeatable. |
 | `--header` |  | Write a CSV header row, which is the default. `--no-header` omits it. |
 | `--root` `VALUE` |  | Resolve relative address selectors against this address. |
-| `--after` `VALUE` |  | Only particles recorded at or after this time. |
-| `--before` `VALUE` |  | Only particles recorded before this time. |
+| `--after` `VALUE` |  | Only particles recorded at or after this time, or this long ago as a duration such as `2h`. |
+| `--before` `VALUE` |  | Only particles recorded before this time, or this long ago as a duration such as `2h`. |
 | `--where` `VALUE` |  | Only particles meeting this condition, `field operator value` such as `data.depth > 10` or a YAML tree such as `{or: [{level: {ge: warning}}]}`. Repeatable. |
 
 #### `ceres particles delete`
@@ -734,8 +734,8 @@ Delete particles, reporting how many were removed.
 | `--field` `[ALIAS:]FIELD` |  | Output only this field, optionally renamed. Repeatable. |
 | `--header` |  | Write a CSV header row, which is the default. `--no-header` omits it. |
 | `--root` `VALUE` |  | Resolve relative address selectors against this address. |
-| `--after` `VALUE` |  | Only particles recorded at or after this time. |
-| `--before` `VALUE` |  | Only particles recorded before this time. |
+| `--after` `VALUE` |  | Only particles recorded at or after this time, or this long ago as a duration such as `2h`. |
+| `--before` `VALUE` |  | Only particles recorded before this time, or this long ago as a duration such as `2h`. |
 | `--where` `VALUE` |  | Only particles meeting this condition, `field operator value` such as `data.depth > 10` or a YAML tree such as `{or: [{level: {ge: warning}}]}`. Repeatable. |
 
 #### `ceres particles load`
@@ -763,8 +763,8 @@ Follow new particles as they arrive.
 | `--field` `[ALIAS:]FIELD` |  | Output only this field, optionally renamed. Repeatable. |
 | `--header` |  | Write a CSV header row, which is the default. `--no-header` omits it. |
 | `--root` `VALUE` |  | Resolve relative address selectors against this address. |
-| `--after` `VALUE` |  | Only particles recorded at or after this time. |
-| `--before` `VALUE` |  | Only particles recorded before this time. |
+| `--after` `VALUE` |  | Only particles recorded at or after this time, or this long ago as a duration such as `2h`. |
+| `--before` `VALUE` |  | Only particles recorded before this time, or this long ago as a duration such as `2h`. |
 | `--where` `VALUE` |  | Only particles meeting this condition, `field operator value` such as `data.depth > 10` or a YAML tree such as `{or: [{level: {ge: warning}}]}`. Repeatable. |
 
 ### `ceres user-variables`
