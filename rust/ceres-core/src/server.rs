@@ -200,8 +200,13 @@ impl Host for PyHost {
         username: String,
         email: String,
         password: String,
+        admin: bool,
     ) -> Result<Option<UserRecord>, HostError> {
-        host_call!(self, "create_first_user", (username, email, password))
+        host_call!(
+            self,
+            "create_first_user",
+            (username, email, password, admin)
+        )
     }
 
     async fn change_password(
@@ -712,7 +717,7 @@ impl NativeServer {
     /// While the listener serves, the native crates' log records at `log_level` and above go
     /// to `log` too, until `stop`.
     ///
-    /// `setup_code` admits first-administrator setup from another machine while no user
+    /// `setup_code` admits first-account setup from another machine while no user
     /// exists, written `XXXX-XXXX` in Crockford's base32. Raises `ValueError` when it is
     /// malformed.
     #[staticmethod]

@@ -98,7 +98,7 @@ impl BoundServer {
 
     /// Serve the router until stopped, renewing a managed certificate meanwhile.
     pub async fn serve(self, router: Router) -> Result<(), Error> {
-        // The peer address tells first-administrator setup whether a request is local.
+        // The peer address tells first-account setup whether a request is local.
         let service = router.into_make_service_with_connect_info::<SocketAddr>();
         match self.tls {
             Some(tls) => {

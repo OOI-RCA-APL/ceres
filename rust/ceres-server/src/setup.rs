@@ -12,7 +12,7 @@ const LENGTH: usize = 8;
 /// limits guessing however many requests arrive at once.
 pub(crate) static SETUP_CHECKS: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
-/// A code admitting first-administrator setup from another machine, written `XXXX-XXXX`.
+/// A code admitting first-account setup from another machine, written `XXXX-XXXX`.
 ///
 /// Parsing reads a code the way Crockford's base32 does, ignoring case, dashes and
 /// spaces and reading `O` as `0` and `I` or `L` as `1`, so a code retyped from another

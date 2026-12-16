@@ -64,7 +64,7 @@ const form = useForm({
 </script>
 
 <template>
-  <c-sign-in-page v-if="engine.auth.setup != null" title="Create Administrator">
+  <c-sign-in-page v-if="engine.auth.setup != null" title="Create Account">
     <c-setup-form :code="setupCode" :setup="engine.auth.setup" @created="enter()" />
     <template #after>
       <c-trust-link :authority="engine.auth.authority" class="mt-3" />

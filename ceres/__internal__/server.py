@@ -24,7 +24,7 @@ class CLIServerInfo(DataObject):
     port: int
     token: str
     setup_code: str | None = None
-    """The code admitting first-administrator setup from another machine, while the web
+    """The code admitting first-account setup from another machine, while the web
     console serves with authentication on."""
 
 

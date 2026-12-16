@@ -77,10 +77,16 @@ export const useAuth = defineStore('auth', () => {
     return identity
   }
 
-  type Administrator = { username: string; email: string; password: string; code: string | null }
+  type FirstAccount = {
+    username: string
+    email: string
+    password: string
+    admin: boolean
+    code: string | null
+  }
 
-  /** Create the first administrator while no user exists, signing in as it. */
-  async function createAdministrator({ code, ...account }: Administrator): Promise<Identity> {
+  /** Create the first account while no user exists, signing in as it. */
+  async function createFirstAccount({ code, ...account }: FirstAccount): Promise<Identity> {
     identity = await client.post('/api/auth/setup', {
       data: { ...account, code, cookie: getAuthorizationCookieType() },
       parse: IdentityModel,
@@ -197,7 +203,7 @@ export const useAuth = defineStore('auth', () => {
 
   return {
     login,
-    createAdministrator,
+    createFirstAccount,
     refresh,
     logout,
     loadFeatures,

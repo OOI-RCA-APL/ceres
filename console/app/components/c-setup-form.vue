@@ -8,7 +8,7 @@ import { useNotify } from '@/notify'
 import { setupCodeDigits, setupCodeLength } from '@/setup-code'
 import { useValidate } from '@/validate'
 
-/** The form creating the first administrator, asking for the setup code on another machine. */
+/** The form creating the first account, asking for the setup code on another machine. */
 const { code = null, setup } = defineProps<{
   /** A setup code the link carried, filling the code boxes. */
   code?: string | null
@@ -29,6 +29,7 @@ const form = useForm({
     username: setup.username ?? '',
     email: '',
     password: '',
+    admin: true,
   },
   validators: {
     code: (digits: string) =>
@@ -41,19 +42,19 @@ const form = useForm({
   },
   async onSubmit({ code, ...account }) {
     const identity = await guard(
-      engine.auth.createAdministrator({ ...account, code: setup.code ? code : null }),
+      engine.auth.createFirstAccount({ ...account, code: setup.code ? code : null }),
       {
         'bad-credentials-error': () => {
-          notify.error('Failed to create the administrator. The setup code is incorrect.')
+          notify.error('Failed to create the account. The setup code is incorrect.')
         },
         'setup-closed-error': () => {
-          notify.error('An administrator already exists. Log in instead.')
+          notify.error('An account already exists. Log in instead.')
           void engine.auth.loadFeatures()
         },
       },
     )
 
-    notify.success(`Created administrator "${identity.user.username}".`, { icon: icons.admin })
+    notify.success(`Created account "${identity.user.username}".`, { icon: icons.user })
     emit('created')
   },
 })
@@ -62,7 +63,7 @@ const form = useForm({
 <template>
   <form class="flex flex-col gap-2 p-4" @submit.prevent="form.submit()">
     <c-text class="mb-2" variant="description">
-      No user exists yet. The account created here administers this engine.
+      No user exists yet. Create the first account to sign in to this engine.
     </c-text>
     <template v-if="setup.code">
       <c-text element="label" variant="label">Setup Code</c-text>
@@ -104,12 +105,19 @@ const form = useForm({
         />
       </template>
     </c-input>
+    <c-switch
+      v-model="form.data.admin"
+      class="mt-1"
+      description="Manages users and the engine."
+      label="Administrator"
+      size="sm"
+    />
     <c-button
       block
       class="mt-2"
       color="primary"
       :disabled="form.validation !== 'valid'"
-      label="Create Administrator"
+      label="Create Account"
       :loading="form.state === 'submitting'"
       type="submit"
     />

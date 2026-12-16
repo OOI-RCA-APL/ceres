@@ -575,6 +575,7 @@ mod tests {
             username: String,
             _email: String,
             _password: String,
+            _admin: bool,
         ) -> Result<Option<UserRecord>, HostError> {
             let mut created = self.created.lock().unwrap();
             if created.is_some() {
@@ -624,7 +625,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn setup_creates_the_first_administrator_from_this_machine_once() {
+    async fn setup_creates_the_first_account_from_this_machine_once() {
         let app = setup_app();
 
         let features = send_locally(

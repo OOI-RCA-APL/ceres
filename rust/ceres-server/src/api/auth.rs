@@ -69,7 +69,7 @@ pub(crate) async fn me(
 /// Report the optional behavior the console adapts itself to before and after login.
 ///
 /// `authority` carries the fingerprint of the authority `/ca.crt` serves, null unless Ceres
-/// manages the HTTPS certificate. `setup` is null unless first-administrator setup is open,
+/// manages the HTTPS certificate. `setup` is null unless first-account setup is open,
 /// its `code` saying whether this request must present the setup code and its `username`
 /// suggesting the engine's account name to a visitor on this machine.
 pub(crate) async fn features(
@@ -97,10 +97,11 @@ pub(crate) async fn features(
     )
 }
 
-/// Create the first administrator while no user exists, answering with its identity.
+/// Create the first account while no user exists, answering with its identity.
 ///
-/// A request from another machine presents the setup code the engine printed, and a wrong
-/// one stalls like a wrong password.
+/// The account administers the engine unless `admin` is false. A request from another
+/// machine presents the setup code the engine printed, and a wrong one stalls like a wrong
+/// password.
 pub(crate) async fn setup(
     State(state): State<Arc<AppState>>,
     extensions: Extensions,
@@ -111,6 +112,7 @@ pub(crate) async fn setup(
     let username = body.required_string("username");
     let email = body.required_string("email");
     let password = body.required_string("password");
+    let admin = body.optional_bool("admin").unwrap_or(true);
     let code = body.optional_string("code");
     let kind = body.cookie();
     body.finish()?;
@@ -140,7 +142,7 @@ pub(crate) async fn setup(
     };
     match state
         .host
-        .create_first_user(username, email, password)
+        .create_first_user(username, email, password, admin)
         .await?
     {
         Some(user) => settings.identity_response(user, None, kind),

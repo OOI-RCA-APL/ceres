@@ -47,7 +47,7 @@ pub struct AppConfig {
     pub authority: Option<Authority>,
     /// The server sending live video over WebRTC, `None` when WebRTC is off.
     pub webrtc: Option<Arc<WebrtcServer>>,
-    /// The code that admits first-administrator setup from another machine, `None` to
+    /// The code that admits first-account setup from another machine, `None` to
     /// admit it from this machine alone.
     pub setup_code: Option<SetupCode>,
 }
@@ -107,7 +107,7 @@ pub(crate) struct AppState {
 }
 
 impl AppState {
-    /// Whether first-administrator setup is open, which needs authentication on and no
+    /// Whether first-account setup is open, which needs authentication on and no
     /// user yet.
     pub(crate) async fn setup_open(&self) -> Result<bool, HostError> {
         if self.auth.is_none() {

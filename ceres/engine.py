@@ -1121,7 +1121,7 @@ class Engine(Node):
                 and await self.users.where().first() is None
             ):
                 self.log.info(
-                    "No user exists yet. Open the web console to create the first administrator, "
+                    "No user exists yet. Open the web console to create the first account, "
                     "or from another machine use the link `ceres console url` prints."
                 )
 

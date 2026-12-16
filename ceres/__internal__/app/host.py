@@ -138,14 +138,14 @@ class Host:
         return _record(user)
 
     async def has_users(self) -> str:
-        """Answer whether any user exists, which closes first-administrator setup."""
+        """Answer whether any user exists, which closes first-account setup."""
         return json.dumps({"ok": await self._any_user()})
 
     async def _any_user(self) -> bool:
         return await self._engine.users.where().first() is not None
 
-    async def create_first_user(self, username: str, email: str, password: str) -> str:
-        """Create the first user as an administrator, answering with nobody once one exists.
+    async def create_first_user(self, username: str, email: str, password: str, admin: bool) -> str:
+        """Create the first user, answering with nobody once one exists.
 
         The lock makes checking and creating one step for every listener sharing this host.
         """
@@ -154,7 +154,7 @@ class Host:
                 if await self._any_user():
                     return _record(None)
 
-                data = {"username": username, "email": email, "password": password, "admin": True}
+                data = {"username": username, "email": email, "password": password, "admin": admin}
                 user = await self._engine.users.create(validate(User.Create, data))
 
             return _record(user)

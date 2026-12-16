@@ -185,14 +185,15 @@ pub trait Host: Send + Sync + 'static {
         password: String,
     ) -> Result<Option<UserRecord>, HostError>;
 
-    /// Whether any user exists, which closes first-administrator setup.
+    /// Whether any user exists, which closes first-account setup.
     ///
     /// A host without users of its own reports `true` so setup never opens on it.
     async fn has_users(&self) -> Result<bool, HostError> {
         Ok(true)
     }
 
-    /// Create the first user as an administrator, `None` when a user already exists.
+    /// Create the first user, an administrator when `admin` is set, `None` when a user
+    /// already exists.
     ///
     /// The host checks and creates in one step so two setups racing cannot both succeed.
     async fn create_first_user(
@@ -200,8 +201,9 @@ pub trait Host: Send + Sync + 'static {
         username: String,
         email: String,
         password: String,
+        admin: bool,
     ) -> Result<Option<UserRecord>, HostError> {
-        let _ = (username, email, password);
+        let _ = (username, email, password, admin);
         Ok(None)
     }
 
