@@ -2,7 +2,7 @@ import { defineStore } from 'pinia'
 import * as z from 'zod'
 
 import { useClient } from '@/api/client'
-import { type EntityFilter, type FilterOperators, UUIDEntityModel } from '@/api/entity'
+import { type EntityFilter, UUIDEntityModel } from '@/api/entity'
 
 export type User = z.infer<typeof UserModel>
 export const UserModel = UUIDEntityModel.extend({
@@ -16,22 +16,14 @@ export type UserCreate = Omit<User, 'id'> & { password: string }
 
 export type UserOrder = 'username' | 'username:desc' | 'email' | 'email:desc'
 
-export type UserFilter = FilterOperators<
-  EntityFilter &
-    Partial<{
-      username: string | string[] | null
-      username_contains: string | string[] | null
-      username_prefix: string | string[] | null
-      username_suffix: string | string[] | null
-      email: string | string[] | null
-      email_contains: string | string[] | null
-      email_prefix: string | string[] | null
-      email_suffix: string | string[] | null
-      admin: boolean | null
-      disabled: boolean | null
-      order: UserOrder | null
-    }>
->
+export type UserFilter = EntityFilter &
+  Partial<{
+    username: string | string[] | null
+    email: string | string[] | null
+    admin: boolean | null
+    disabled: boolean | null
+    order: UserOrder | null
+  }>
 
 export const useUsers = defineStore('users', () => {
   const client = useClient()
@@ -46,9 +38,16 @@ export const useUsers = defineStore('users', () => {
     }
   }
 
-  async function getAll(filter?: UserFilter): Promise<User[]> {
+  async function getAll(filter?: UserFilter | null, search = ''): Promise<User[]> {
+    const text = search.trim()
+    const where =
+      text === ''
+        ? undefined
+        : JSON.stringify({
+            or: [{ username: { icontains: text } }, { email: { icontains: text } }],
+          })
     return await client.get('/api/users', {
-      query: filter,
+      query: { ...filter, where },
       parse: z.array(UserModel),
     })
   }

@@ -1,6 +1,4 @@
 <script lang="ts" setup>
-import { orderBy, uniqBy } from 'lodash-es'
-
 import { useQuery } from '@/api/client'
 import { useEngine } from '@/api/engine'
 import icons from '@/icons'
@@ -12,18 +10,9 @@ const engine = useEngine()
 
 let search = $ref('')
 
-// Two queries because the engine matches one field per filter, and a search box that only found
-// usernames would miss a user looked up by their address.
 const query = useQuery({
   queryKey: debouncedComputed(() => ['users', search], 100),
-  queryFn: async () => {
-    const [usernameMatches, emailMatches] = await Promise.all([
-      engine.users.getAll({ username_contains: search }),
-      engine.users.getAll({ email_contains: search }),
-    ])
-
-    return orderBy(uniqBy([...usernameMatches, ...emailMatches], 'id'), 'username')
-  },
+  queryFn: () => engine.users.getAll({ order: 'username' }, search),
   placeholderData: (previous) => previous,
 })
 

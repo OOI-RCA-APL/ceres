@@ -80,6 +80,13 @@ def _filter[T](model: type[T], arguments: dict[str, Any], limit: int | None = No
     """Validate a filter from the request's query pairs."""
     data = _pairs(arguments)
 
+    if "where" in data:
+        conditions = data["where"]
+        if not isinstance(conditions, list):
+            conditions = [conditions]
+
+        data["where"] = [validate_yaml(Any, condition) for condition in conditions]
+
     # A YAML-valued key arrives as text here and the model takes values as passed, so
     # the parse happens at this edge for the query to compare typed values. A repeated
     # pair folds into a list, whose elements parse one by one.

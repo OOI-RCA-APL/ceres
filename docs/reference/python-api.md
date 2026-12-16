@@ -209,6 +209,10 @@ from the package, `from ceres import Component`.
     options:
       heading_level: 3
 
+::: ceres.particle.ParticleWhere
+    options:
+      heading_level: 3
+
 ::: ceres.particle.RegexParticle
     options:
       heading_level: 3
@@ -310,11 +314,23 @@ from the package, `from ceres import Component`.
     options:
       heading_level: 3
 
+::: ceres.message.MessageWhere
+    options:
+      heading_level: 3
+
 ::: ceres.alert.Alert
     options:
       heading_level: 3
 
+::: ceres.alert.AlertWhere
+    options:
+      heading_level: 3
+
 ::: ceres.logs.LogEntry
+    options:
+      heading_level: 3
+
+::: ceres.logs.LogEntryWhere
     options:
       heading_level: 3
 
