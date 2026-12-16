@@ -1795,6 +1795,7 @@ mod tests {
                 version: "0.0.0".to_string(),
                 authority: None,
                 webrtc: None,
+                setup_code: None,
             });
             apply_compression(app, None)
                 .oneshot(request.body(body.into()).unwrap())

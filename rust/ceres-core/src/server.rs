@@ -21,7 +21,7 @@ use ceres_entities::{RecordAggregateRequest, RecordCountBucket};
 use ceres_server::axum::Router;
 use ceres_server::{
     Answer, AppConfig, AuthSettings, Authority, BoundServer, CertificateStatus, ConsolePaths,
-    GateUser, Host, HostError, LiveSource, Notice, Report, Served, Stopper, StreamClose,
+    GateUser, Host, HostError, LiveSource, Notice, Report, Served, SetupCode, Stopper, StreamClose,
     UserRecord, WebrtcServer, apply_compression, apply_cors, build_router, redirect_router,
 };
 use pyo3::exceptions::{PyRuntimeError, PyValueError};
@@ -183,6 +183,25 @@ impl Host for PyHost {
         password: String,
     ) -> Result<Option<UserRecord>, HostError> {
         host_call!(self, "verify_login", (username, password))
+    }
+
+    async fn has_users(&self) -> Result<bool, HostError> {
+        let envelope = self
+            .call("has_users", ())
+            .await
+            .map_err(HostError::Internal)?;
+        Envelope::parse(&envelope)
+            .map_err(HostError::Internal)?
+            .into_flag()
+    }
+
+    async fn create_first_user(
+        &self,
+        username: String,
+        email: String,
+        password: String,
+    ) -> Result<Option<UserRecord>, HostError> {
+        host_call!(self, "create_first_user", (username, email, password))
     }
 
     async fn change_password(
@@ -464,6 +483,17 @@ impl<'a> Envelope<'a> {
         ))
     }
 
+    /// The boolean a question's envelope carries.
+    fn into_flag(self) -> Result<bool, HostError> {
+        if let Some(error) = self.typed_error() {
+            return Err(error);
+        }
+
+        let answer = self.ok.map_or("null", |answer| answer.get());
+        serde_json::from_str(answer)
+            .map_err(|error| HostError::Internal(format!("malformed host answer. {error}")))
+    }
+
     /// The user record a lookup envelope carries, `None` when it names nobody.
     fn into_user_record(self) -> Result<Option<UserRecord>, HostError> {
         if let Some(error) = self.typed_error() {
@@ -607,6 +637,7 @@ impl NativeServer {
         port: u16,
         console: Option<ConsolePaths>,
         cli_token: Option<String>,
+        setup_code: Option<SetupCode>,
         authority: Option<Authority>,
         webrtc: Option<Arc<WebrtcServer>>,
         tls: Option<&ceres_config::ServerHttpsConfig>,
@@ -632,6 +663,7 @@ impl NativeServer {
             webrtc,
             console,
             cli_token,
+            setup_code,
             version: env!("CARGO_PKG_VERSION").to_string(),
             auth,
             host: Arc::new(PyHost {
@@ -679,8 +711,12 @@ impl NativeServer {
     ///
     /// While the listener serves, the native crates' log records at `log_level` and above go
     /// to `log` too, until `stop`.
+    ///
+    /// `setup_code` admits first-administrator setup from another machine while no user
+    /// exists, written `XXXX-XXXX` in Crockford's base32. Raises `ValueError` when it is
+    /// malformed.
     #[staticmethod]
-    #[pyo3(signature = (host, config, console_directory, favicon_ico, favicon_png, favicon_svg, *, tls, records=None, log=None, log_level=None))]
+    #[pyo3(signature = (host, config, console_directory, favicon_ico, favicon_png, favicon_svg, *, tls, records=None, log=None, log_level=None, setup_code=None))]
     #[allow(clippy::too_many_arguments)]
     fn web(
         #[gen_stub(override_type(type_repr = "typing.Any"))] host: Py<PyAny>,
@@ -693,7 +729,14 @@ impl NativeServer {
         records: Option<&crate::store::Store>,
         #[gen_stub(override_type(type_repr = "typing.Any"))] log: Option<Py<PyAny>>,
         log_level: Option<LevelInput>,
+        setup_code: Option<&str>,
     ) -> PyResult<Self> {
+        let setup_code = setup_code
+            .map(|code| {
+                SetupCode::parse(code)
+                    .ok_or_else(|| PyValueError::new_err(format!("malformed setup code {code:?}")))
+            })
+            .transpose()?;
         let config = &config.inner;
         let locals = Arc::new(OnceLock::new());
         // Held from before the WebRTC server binds, so the port it binds reaches the log.
@@ -713,6 +756,7 @@ impl NativeServer {
             },
             tls,
             records,
+            setup_code,
             locals,
             sink.clone(),
         );
@@ -757,6 +801,7 @@ impl NativeServer {
         console: ConsolePaths,
         tls: bool,
         records: Option<&crate::store::Store>,
+        setup_code: Option<SetupCode>,
         locals: Arc<OnceLock<pyo3_async_runtimes::TaskLocals>>,
         sink: Option<Arc<LogSink>>,
     ) -> PyResult<Self> {
@@ -782,6 +827,7 @@ impl NativeServer {
             port,
             Some(console),
             None,
+            setup_code,
             config.https.as_ref().and_then(Authority::of),
             webrtc,
             tls,
@@ -836,6 +882,7 @@ impl NativeServer {
             0,
             None,
             Some(token),
+            None,
             None,
             None,
             None,

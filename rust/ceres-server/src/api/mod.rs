@@ -51,6 +51,7 @@ pub(crate) fn documented_routes() -> Vec<schema::Documented> {
         Get "/api" => "Redirect to the OpenAPI document.", "engine", open: true;
         Get "/api/openapi.json" => "Serve the OpenAPI document.", "engine", open: true;
         Post "/api/auth/login" => "Authenticate and receive an identity.", "auth", open: true;
+        Post "/api/auth/setup" => "Create the first administrator while no user exists.", "auth", open: true;
         Post "/api/auth/refresh" => "Reissue the caller's identity.", "auth", open: true;
         Post "/api/auth/logout" => "Delete the authorization cookie.", "auth", open: true;
         Post "/api/auth/impersonate" => "Take on another user's identity.", "auth", open: true;

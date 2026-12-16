@@ -119,6 +119,7 @@ class Host:
         self._releases: dict[int, Callable[[], Awaitable[Any]]] = {}
         self._pulls: dict[int, asyncio.Task[Any]] = {}
         self._handles = count(1)
+        self._setup = asyncio.Lock()
 
     @property
     def engine(self) -> Engine:
@@ -135,6 +136,30 @@ class Host:
             return _record(None)
 
         return _record(user)
+
+    async def has_users(self) -> str:
+        """Answer whether any user exists, which closes first-administrator setup."""
+        return json.dumps({"ok": await self._any_user()})
+
+    async def _any_user(self) -> bool:
+        return await self._engine.users.where().first() is not None
+
+    async def create_first_user(self, username: str, email: str, password: str) -> str:
+        """Create the first user as an administrator, answering with nobody once one exists.
+
+        The lock makes checking and creating one step for every listener sharing this host.
+        """
+        try:
+            async with self._setup:
+                if await self._any_user():
+                    return _record(None)
+
+                data = {"username": username, "email": email, "password": password, "admin": True}
+                user = await self._engine.users.create(validate(User.Create, data))
+
+            return _record(user)
+        except Error as error:
+            return _failure(error)
 
     async def change_password(self, id: UUID, old_password: str, new_password: str) -> str:
         """Replace a user's password, refusing when the old one does not match."""

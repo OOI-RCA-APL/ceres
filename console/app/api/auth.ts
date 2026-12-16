@@ -37,9 +37,19 @@ export const AuthorityModel = z.object({
   fingerprint: z.string(),
 })
 
+export type AuthSetup = z.infer<typeof AuthSetupModel>
+/** First-administrator setup while no user exists. */
+export const AuthSetupModel = z.object({
+  /** Whether this browser must present the setup code, being on another machine. */
+  code: z.boolean(),
+  /** The engine's account name, suggested to a browser on the engine's own machine. */
+  username: z.string().nullish(),
+})
+
 export const AuthFeaturesModel = z.object({
   impersonate: z.boolean(),
   authority: AuthorityModel.nullish(),
+  setup: AuthSetupModel.nullish(),
 })
 
 function getAuthorizationCookieType() {
@@ -61,6 +71,18 @@ export const useAuth = defineStore('auth', () => {
   async function login(username: string, password: string): Promise<Identity> {
     identity = await client.post('/api/auth/login', {
       data: { username, password, cookie: getAuthorizationCookieType() },
+      parse: IdentityModel,
+    })
+
+    return identity
+  }
+
+  type Administrator = { username: string; email: string; password: string; code: string | null }
+
+  /** Create the first administrator while no user exists, signing in as it. */
+  async function createAdministrator({ code, ...account }: Administrator): Promise<Identity> {
+    identity = await client.post('/api/auth/setup', {
+      data: { ...account, code, cookie: getAuthorizationCookieType() },
       parse: IdentityModel,
     })
 
@@ -175,6 +197,7 @@ export const useAuth = defineStore('auth', () => {
 
   return {
     login,
+    createAdministrator,
     refresh,
     logout,
     loadFeatures,
@@ -189,6 +212,8 @@ export const useAuth = defineStore('auth', () => {
     canImpersonate: computed(() => features?.impersonate === true),
     /** The authority clients trust for a managed certificate, `null` without one. */
     authority: computed(() => features?.authority ?? null),
+    /** First-administrator setup, `null` once a user exists or before the features load. */
+    setup: computed(() => features?.setup ?? null),
     // Either signal is enough, because either one alone goes missing. A refreshed token comes back
     // without `impersonated_by`, and a stash can be lost with the tab. Whichever survives has to
     // still offer the way out, and stopping without a stash signs out rather than stranding anyone.

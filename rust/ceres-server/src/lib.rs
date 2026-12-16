@@ -18,6 +18,7 @@ mod layers;
 mod redirect;
 mod scrub;
 mod serve;
+mod setup;
 mod tls;
 mod trust;
 
@@ -30,6 +31,7 @@ pub use host::{Answer, GateUser, Host, HostError, Served, StreamClose, UserRecor
 pub use layers::{apply_compression, apply_cors};
 pub use redirect::redirect_router;
 pub use serve::{BoundServer, Stopper};
+pub use setup::SetupCode;
 pub use tls::{
     Error as TlsError, Managed, Notice, RENEWAL_INTERVAL, Renewal, Report,
     Status as CertificateStatus, SubjectName, fingerprint, hostname, write_pair,
@@ -45,6 +47,7 @@ mod tests {
     use tower::ServiceExt;
 
     use super::*;
+    use crate::api::auth::account_name;
     use crate::host::NoHost;
 
     /// Send one request through a router and return the response.
@@ -80,6 +83,7 @@ mod tests {
         build_router(AppConfig {
             authority: None,
             webrtc: None,
+            setup_code: None,
             console: Some(ConsolePaths {
                 directory: directory.to_path_buf(),
                 favicon_ico: directory.join("favicon.ico"),
@@ -156,6 +160,7 @@ mod tests {
         let app = build_router(AppConfig {
             authority: None,
             webrtc: None,
+            setup_code: None,
             console: Some(ConsolePaths {
                 directory: directory.path().to_path_buf(),
                 favicon_ico: directory.path().join("favicon.ico"),
@@ -344,6 +349,7 @@ mod tests {
         build_router(AppConfig {
             authority: None,
             webrtc: None,
+            setup_code: None,
             console: None,
             cli_token: None,
             auth: Some(settings(allow_impersonate)),
@@ -359,6 +365,7 @@ mod tests {
         build_router(AppConfig {
             authority: None,
             webrtc: None,
+            setup_code: None,
             console: None,
             cli_token: None,
             auth: Some(settings(allow_impersonate)),
@@ -452,6 +459,7 @@ mod tests {
         let disabled = build_router(AppConfig {
             authority: None,
             webrtc: None,
+            setup_code: None,
             console: None,
             cli_token: None,
             auth: None,
@@ -475,6 +483,7 @@ mod tests {
         let app = build_router(AppConfig {
             authority: None,
             webrtc: None,
+            setup_code: None,
             console: None,
             cli_token: None,
             auth: Some(settings(false)),
@@ -511,6 +520,172 @@ mod tests {
             UNAUTHORIZED,
             br#"{"__error__":true,"type":"bad-credentials-error"}"#
         );
+    }
+
+    /// A host with no users until setup creates the first.
+    #[derive(Default)]
+    struct EmptyHost {
+        created: std::sync::Mutex<Option<(uuid::Uuid, String)>>,
+    }
+
+    impl EmptyHost {
+        fn record(id: uuid::Uuid, username: &str) -> UserRecord {
+            UserRecord {
+                id,
+                admin: true,
+                disabled: false,
+                payload: serde_json::json!({"id": id.to_string(), "username": username}),
+            }
+        }
+    }
+
+    #[async_trait::async_trait]
+    impl Host for EmptyHost {
+        async fn user(&self, id: uuid::Uuid) -> Result<Option<UserRecord>, HostError> {
+            let created = self.created.lock().unwrap();
+            Ok(created
+                .as_ref()
+                .filter(|(created, _)| *created == id)
+                .map(|(id, username)| Self::record(*id, username)))
+        }
+
+        async fn verify_login(
+            &self,
+            _username: String,
+            _password: String,
+        ) -> Result<Option<UserRecord>, HostError> {
+            Ok(None)
+        }
+
+        async fn change_password(
+            &self,
+            _user: uuid::Uuid,
+            _old_password: String,
+            _new_password: String,
+        ) -> Result<Option<UserRecord>, HostError> {
+            Ok(None)
+        }
+
+        async fn has_users(&self) -> Result<bool, HostError> {
+            Ok(self.created.lock().unwrap().is_some())
+        }
+
+        async fn create_first_user(
+            &self,
+            username: String,
+            _email: String,
+            _password: String,
+        ) -> Result<Option<UserRecord>, HostError> {
+            let mut created = self.created.lock().unwrap();
+            if created.is_some() {
+                return Ok(None);
+            }
+
+            let id = uuid::Uuid::new_v4();
+            let user = Self::record(id, &username);
+            *created = Some((id, username));
+            Ok(Some(user))
+        }
+    }
+
+    const SETUP_CODE: &str = "K7QM-2X9T";
+
+    fn setup_app() -> axum::Router {
+        build_router(AppConfig {
+            authority: None,
+            webrtc: None,
+            setup_code: SetupCode::parse(SETUP_CODE),
+            console: None,
+            cli_token: None,
+            auth: Some(settings(false)),
+            host: std::sync::Arc::new(EmptyHost::default()),
+            version: "0.0.0".to_string(),
+        })
+    }
+
+    /// Send one request from this machine's loopback address, as a browser on the engine's
+    /// own machine does.
+    async fn send_locally(
+        app: &axum::Router,
+        request: axum::http::request::Builder,
+        body: serde_json::Value,
+    ) -> axum::response::Response {
+        let peer = std::net::SocketAddr::from(([127, 0, 0, 1], 50000));
+        let request = request
+            .header(header::CONTENT_TYPE, "application/json")
+            .extension(axum::extract::ConnectInfo(peer))
+            .body(Body::from(serde_json::to_vec(&body).unwrap()))
+            .unwrap();
+        app.clone().oneshot(request).await.unwrap()
+    }
+
+    fn administrator() -> serde_json::Value {
+        serde_json::json!({"username": "first", "email": "first@example.com", "password": PASSWORD})
+    }
+
+    #[tokio::test]
+    async fn setup_creates_the_first_administrator_from_this_machine_once() {
+        let app = setup_app();
+
+        let features = send_locally(
+            &app,
+            Request::get("/api/auth/features"),
+            serde_json::json!(null),
+        )
+        .await;
+        let setup = &json_of(features).await["setup"];
+        assert_eq!(setup["code"], false);
+        assert_eq!(setup["username"].as_str(), account_name().as_deref());
+
+        let response = send_locally(&app, Request::post("/api/auth/setup"), administrator()).await;
+        let body = json_of(assert_response!(response, OK)).await;
+        assert_eq!(body["user"]["username"], "first");
+        assert!(body["token"].is_string());
+
+        let features = send_locally(
+            &app,
+            Request::get("/api/auth/features"),
+            serde_json::json!(null),
+        )
+        .await;
+        assert_eq!(json_of(features).await["setup"], serde_json::Value::Null);
+
+        assert_response!(
+            send_locally(&app, Request::post("/api/auth/setup"), administrator()).await,
+            CONFLICT,
+            br#"{"__error__":true,"type":"setup-closed-error"}"#
+        );
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn setup_from_another_machine_needs_the_setup_code() {
+        let app = setup_app();
+        let features = json_of(request!(app, get "/api/auth/features")).await;
+        assert_eq!(
+            features["setup"],
+            serde_json::json!({"code": true, "username": null})
+        );
+
+        let mut wrong = administrator();
+        wrong["code"] = "K7QM-2X9V".into();
+        for body in [administrator(), wrong] {
+            assert_response!(
+                request_json!(app, post "/api/auth/setup", body),
+                UNAUTHORIZED,
+                br#"{"__error__":true,"type":"bad-credentials-error"}"#
+            );
+        }
+
+        // A proxy on this machine connects from loopback, so its forwarding header counts.
+        let forwarded = Request::post("/api/auth/setup").header("x-forwarded-for", "203.0.113.7");
+        assert_response!(
+            send_locally(&app, forwarded, administrator()).await,
+            UNAUTHORIZED
+        );
+
+        let mut right = administrator();
+        right["code"] = "k7qm 2x9t".into();
+        assert_response!(request_json!(app, post "/api/auth/setup", right), OK);
     }
 
     #[tokio::test]
@@ -653,6 +828,7 @@ mod tests {
         let unrestricted = build_router(AppConfig {
             authority: None,
             webrtc: None,
+            setup_code: None,
             console: None,
             cli_token: None,
             auth: None,
@@ -1104,6 +1280,7 @@ mod tests {
         let app = build_router(AppConfig {
             authority: None,
             webrtc: None,
+            setup_code: None,
             console: None,
             cli_token: None,
             auth: None,
@@ -1160,6 +1337,7 @@ mod tests {
         let app = build_router(AppConfig {
             authority: None,
             webrtc: None,
+            setup_code: None,
             console: None,
             cli_token: Some("cli-test-token".to_string()),
             auth: None,

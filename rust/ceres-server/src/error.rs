@@ -39,6 +39,8 @@ errors! {
     not_permitted => FORBIDDEN, "not-permitted-error";
     bad_credentials => UNAUTHORIZED, "bad-credentials-error";
     authentication_disabled => FORBIDDEN, "authentication-disabled-error";
+    /// First-administrator setup refused because a user already exists.
+    setup_closed => CONFLICT, "setup-closed-error";
 }
 
 /// One validation problem, in the `{type, location, message}` shape of the wire.

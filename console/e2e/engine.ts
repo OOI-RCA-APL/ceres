@@ -124,12 +124,28 @@ export class Engine {
   }
 
   /** Copies the fixture project into a scratch directory, sets up its database and the
-  "Procedures" workspace, and runs it on `port`. */
-  static async start(port: number): Promise<Engine> {
+  "Procedures" workspace, and runs it on `port`. With `setup` the engine starts with no user,
+  open for first-administrator setup, and otherwise with an "owner" account closing it. */
+  static async start(port: number, { setup = false } = {}): Promise<Engine> {
     const directory = await mkdtemp(path.join(tmpdir(), 'ceres-e2e-'))
     await cp(projectSource, directory, { recursive: true })
     await writeFile(path.join(directory, 'ceres.yaml'), configuration(port))
     await command(directory, 'database', 'migrate', '--yes')
+    if (!setup) {
+      await command(
+        directory,
+        'users',
+        'create',
+        '--username',
+        'owner',
+        '--email',
+        'owner@example.com',
+        '--password',
+        password,
+        '--admin',
+      )
+    }
+
     await command(
       directory,
       'workspaces',

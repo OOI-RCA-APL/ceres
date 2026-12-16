@@ -156,6 +156,7 @@ async def _serve(
     database_path: Path | None = None,
     log: object = None,
     components: Sequence[Component] = (),
+    setup_code: str | None = None,
 ) -> AsyncIterator[tuple[Engine, httpx.AsyncClient]]:
     """Serve an engine natively on a loopback port and yield a client against it.
 
@@ -221,6 +222,7 @@ async def _serve(
             tls=False,
             records=records,
             log=log,
+            setup_code=setup_code,
         )
     else:
         native = NativeServer.cli(host, engine.config.server, cli_token, records)
@@ -316,7 +318,38 @@ async def test_bad_credentials_are_refused() -> None:
         assert response.json()["type"] == "bad-credentials-error"
 
 
-async def test_the_authorization_cookie_authenticates_and_logs_out() -> None:
+_ADMINISTRATOR = {"username": "first", "email": "first@example.com", "password": ADMIN_PASSWORD}
+
+
+async def test_the_first_administrator_is_created_from_this_machine_once() -> None:
+    async with _serve() as (engine, client):
+        setup = (await client.get("/api/auth/features")).json()["setup"]
+        assert setup["code"] is False
+
+        response = await client.post("/api/auth/setup", json=_ADMINISTRATOR)
+        assert response.status_code == 200
+        assert response.json()["user"]["admin"] is True
+        assert (await client.get("/api/auth/features")).json()["setup"] is None
+
+        response = await client.post(
+            "/api/auth/setup", json={**_ADMINISTRATOR, "username": "second"}
+        )
+        assert response.status_code == 409
+        assert response.json()["type"] == "setup-closed-error"
+        assert await engine.users.count() == 1
+
+
+async def test_setup_through_a_proxy_needs_the_setup_code() -> None:
+    forwarded = {"X-Forwarded-For": "203.0.113.7"}
+    async with _serve(setup_code="K7QM-2X9T") as (engine, client):
+        features = (await client.get("/api/auth/features", headers=forwarded)).json()
+        assert features["setup"] == {"code": True, "username": None}, features
+
+        response = await client.post(
+            "/api/auth/setup", json={**_ADMINISTRATOR, "code": "k7qm2x9t"}, headers=forwarded
+        )
+        assert response.status_code == 200
+        assert await engine.users.where(User.admin).count() == 1
     async with _serve() as (engine, client):
         user = await _create_user(engine, "admin", ADMIN_PASSWORD, admin=True)
         response = await client.post(

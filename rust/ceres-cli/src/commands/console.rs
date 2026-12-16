@@ -4,22 +4,25 @@ use std::net::IpAddr;
 use std::process::Command;
 
 use ceres_config::ConfigMeta;
+use serde::Deserialize;
+use serde::de::IgnoredAny;
 
+use crate::client::Client;
 use crate::error::{Result, fail, failure};
 use crate::output::Output;
 use crate::project::Project;
 
-/// Write the project's web console URL to stdout.
+/// Write the project's web console URL to stdout, or its setup link while the running
+/// engine waits for its first administrator.
 pub fn url(project: &Project, output: &Output) -> Result<()> {
-    let meta = project.load_meta()?;
-    output.put(console_url(&meta)?);
+    output.put(console_link(project)?);
     Ok(())
 }
 
-/// Open the project's web console in a browser.
+/// Open the project's web console in a browser, on its setup link while the running
+/// engine waits for its first administrator.
 pub fn open(project: &Project) -> Result<()> {
-    let meta = project.load_meta()?;
-    let url = console_url(&meta)?;
+    let url = console_link(project)?;
 
     let program = if cfg!(target_os = "macos") {
         "open"
@@ -33,6 +36,29 @@ pub fn open(project: &Project) -> Result<()> {
         .map_err(|error| failure!("Failed to open {url}. {error}"))?;
 
     Ok(())
+}
+
+/// The console URL, or its setup link while a running engine has no user yet.
+fn console_link(project: &Project) -> Result<String> {
+    let url = console_url(&project.load_meta()?)?;
+    Ok(match pending_setup_code(project) {
+        Some(code) => format!("{url}/login?setup={code}"),
+        None => url,
+    })
+}
+
+/// What the engine reports about first-administrator setup, open while `setup` is set.
+#[derive(Deserialize)]
+struct Features {
+    setup: Option<IgnoredAny>,
+}
+
+/// The setup code of a running engine that still waits for its first administrator.
+fn pending_setup_code(project: &Project) -> Option<String> {
+    let client = Client::connect_alive(project)?;
+    let code = client.setup_code()?.to_string();
+    let features: Features = serde_json::from_str(&client.get("auth/features", &[]).ok()?).ok()?;
+    features.setup.is_some().then_some(code)
 }
 
 /// Build the web console URL from the project's server configuration.

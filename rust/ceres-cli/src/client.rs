@@ -36,6 +36,11 @@ impl Client {
         if client.alive() { Some(client) } else { None }
     }
 
+    /// The setup code the running engine admits first-administrator setup with, if any.
+    pub fn setup_code(&self) -> Option<&str> {
+        self.info.setup_code.as_deref()
+    }
+
     /// Check whether the server is reachable and responding.
     pub fn alive(&self) -> bool {
         let agent = agent(Some(Duration::from_secs(2)));
@@ -265,6 +270,7 @@ mod tests {
             info: ServerInfo {
                 port,
                 token: "token".into(),
+                setup_code: None,
             },
         };
 

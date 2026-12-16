@@ -71,6 +71,7 @@ export type ErrorType =
   | 'already-exists-error'
   | 'bad-credentials-error'
   | 'not-permitted-error'
+  | 'setup-closed-error'
   | 'validation-failed-error'
 
 type BaseErrorInfo = {

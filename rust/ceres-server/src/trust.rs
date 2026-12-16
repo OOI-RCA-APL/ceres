@@ -91,6 +91,7 @@ mod tests {
         build_router(AppConfig {
             authority,
             webrtc: None,
+            setup_code: None,
             console: Some(ConsolePaths {
                 directory: directory.to_path_buf(),
                 favicon_ico: directory.join("favicon.ico"),

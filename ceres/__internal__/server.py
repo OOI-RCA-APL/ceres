@@ -1,3 +1,4 @@
+import secrets
 import traceback
 from pathlib import Path
 from typing import TYPE_CHECKING, Final, override
@@ -22,6 +23,19 @@ class CLIServerInfo(DataObject):
 
     port: int
     token: str
+    setup_code: str | None = None
+    """The code admitting first-administrator setup from another machine, while the web
+    console serves with authentication on."""
+
+
+_SETUP_CODE_DIGITS = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"
+"""Crockford's base32 digits, the alphabet a setup code is written in."""
+
+
+def _create_setup_code() -> str:
+    """Create a random setup code, written `XXXX-XXXX`."""
+    digits = "".join(secrets.choice(_SETUP_CODE_DIGITS) for _ in range(8))
+    return f"{digits[:4]}-{digits[4:]}"
 
 
 class Server(Tasklet):
@@ -125,6 +139,7 @@ class Server(Tasklet):
     @override
     async def __run__(self) -> None:
         self._cli_token = str(uuid4())
+        setup_code = None if self._config.authentication is None else _create_setup_code()
 
         # Operations register on import so the module has to load before anything serves.
         import ceres.__internal__.app.operations  # noqa: F401
@@ -173,6 +188,7 @@ class Server(Tasklet):
                     records=records,
                     log=self._engine.log,
                     log_level=log_level.value,
+                    setup_code=setup_code,
                 )
 
             if serves_https:
@@ -187,7 +203,7 @@ class Server(Tasklet):
 
         # The info file records the port the control server actually bound.
         self._project.write_cli_server_info(
-            CLIServerInfo(port=self._cli_port, token=self._cli_token)
+            CLIServerInfo(port=self._cli_port, token=self._cli_token, setup_code=setup_code)
         )
 
         try:

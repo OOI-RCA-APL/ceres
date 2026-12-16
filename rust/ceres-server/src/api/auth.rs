@@ -4,13 +4,14 @@
 //! password change, where the authenticated gate runs first. The order is part of the
 //! wire contract.
 
+use std::net::SocketAddr;
 use std::sync::Arc;
 use std::time::Duration;
 
 use axum::Json;
 use axum::body::Bytes;
-use axum::extract::State;
-use axum::http::{HeaderMap, StatusCode, header};
+use axum::extract::{ConnectInfo, State};
+use axum::http::{Extensions, HeaderMap, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use serde_json::json;
 use uuid::Uuid;
@@ -21,6 +22,7 @@ use crate::body::Body;
 use crate::cookie::{self, CookieType};
 use crate::error::ApiError;
 use crate::host::UserRecord;
+use crate::setup::SETUP_CHECKS;
 
 /// How long a failed credential check stalls, mitigating brute-force attempts.
 const WRONG_PASSWORD_DELAY: Duration = Duration::from_millis(2500);
@@ -67,8 +69,14 @@ pub(crate) async fn me(
 /// Report the optional behavior the console adapts itself to before and after login.
 ///
 /// `authority` carries the fingerprint of the authority `/ca.crt` serves, null unless Ceres
-/// manages the HTTPS certificate.
-pub(crate) async fn features(State(state): State<Arc<AppState>>) -> Response {
+/// manages the HTTPS certificate. `setup` is null unless first-administrator setup is open,
+/// its `code` saying whether this request must present the setup code and its `username`
+/// suggesting the engine's account name to a visitor on this machine.
+pub(crate) async fn features(
+    State(state): State<Arc<AppState>>,
+    extensions: Extensions,
+    headers: HeaderMap,
+) -> Result<Response, ApiError> {
     let impersonate = state
         .auth
         .as_ref()
@@ -78,7 +86,94 @@ pub(crate) async fn features(State(state): State<Arc<AppState>>) -> Response {
         .as_ref()
         .and_then(|authority| authority.fingerprint())
         .map(|fingerprint| json!({"fingerprint": fingerprint}));
-    Json(json!({"impersonate": impersonate, "authority": authority})).into_response()
+    let local = is_local(&extensions, &headers);
+    let setup = state
+        .setup_open()
+        .await?
+        .then(|| json!({"code": !local, "username": local.then(account_name).flatten()}));
+    Ok(
+        Json(json!({"impersonate": impersonate, "authority": authority, "setup": setup}))
+            .into_response(),
+    )
+}
+
+/// Create the first administrator while no user exists, answering with its identity.
+///
+/// A request from another machine presents the setup code the engine printed, and a wrong
+/// one stalls like a wrong password.
+pub(crate) async fn setup(
+    State(state): State<Arc<AppState>>,
+    extensions: Extensions,
+    headers: HeaderMap,
+    bytes: Bytes,
+) -> Result<Response, ApiError> {
+    let mut body = Body::parse(&bytes)?;
+    let username = body.required_string("username");
+    let email = body.required_string("email");
+    let password = body.required_string("password");
+    let code = body.optional_string("code");
+    let kind = body.cookie();
+    body.finish()?;
+
+    let Some(settings) = state.auth.as_ref() else {
+        return Err(ApiError::authentication_disabled());
+    };
+    if !state.setup_open().await? {
+        return Err(ApiError::setup_closed());
+    }
+
+    if !is_local(&extensions, &headers) {
+        let _checking = SETUP_CHECKS.lock().await;
+        let admitted = state
+            .setup_code
+            .as_ref()
+            .zip(code.as_deref())
+            .is_some_and(|(expected, given)| expected.matches(given));
+        if !admitted {
+            tokio::time::sleep(WRONG_PASSWORD_DELAY).await;
+            return Err(ApiError::bad_credentials());
+        }
+    }
+
+    let (Some(username), Some(email), Some(password)) = (username, email, password) else {
+        unreachable!("finishing the body refused missing fields");
+    };
+    match state
+        .host
+        .create_first_user(username, email, password)
+        .await?
+    {
+        Some(user) => settings.identity_response(user, None, kind),
+        None => Err(ApiError::setup_closed()),
+    }
+}
+
+/// The name of the operating system account running the engine, when it also makes a valid
+/// username, which setup suggests to a visitor on this machine.
+pub(crate) fn account_name() -> Option<String> {
+    ["USER", "USERNAME"]
+        .into_iter()
+        .find_map(|variable| std::env::var(variable).ok())
+        .filter(|name| {
+            !name.is_empty()
+                && name
+                    .chars()
+                    .all(|character| character.is_ascii_alphanumeric() || "_.-".contains(character))
+        })
+}
+
+/// Whether a request comes straight from this machine rather than through a proxy.
+///
+/// A reverse proxy on this machine connects from loopback too, so any forwarding header
+/// marks the request as remote.
+fn is_local(extensions: &Extensions, headers: &HeaderMap) -> bool {
+    let loopback = extensions
+        .get::<ConnectInfo<SocketAddr>>()
+        .is_some_and(|ConnectInfo(address)| address.ip().to_canonical().is_loopback());
+    loopback
+        && !["forwarded", "x-forwarded-for", "x-real-ip"]
+            .into_iter()
+            .any(|name| headers.contains_key(name))
 }
 
 /// Authenticate a username and password, answering with a fresh identity.

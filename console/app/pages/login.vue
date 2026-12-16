@@ -23,6 +23,16 @@ const redirect = $computed(() => {
   return typeof value === 'string' && value !== '' ? value : null
 })
 
+// The setup link the engine prints carries its setup code.
+const setupCode = $computed(() => {
+  const value = navigation.route.query.setup
+  return typeof value === 'string' ? value : null
+})
+
+async function enter() {
+  await navigation.go(redirect ?? '/')
+}
+
 let isShowingPassword = $ref(false)
 
 const form = useForm({
@@ -48,17 +58,19 @@ const form = useForm({
       icon: icons.user,
     })
 
-    if (redirect != null) {
-      await navigation.go(redirect)
-    } else {
-      await navigation.go('/')
-    }
+    await enter()
   },
 })
 </script>
 
 <template>
-  <c-sign-in-page title="Login">
+  <c-sign-in-page v-if="engine.auth.setup != null" title="Create Administrator">
+    <c-setup-form :code="setupCode" :setup="engine.auth.setup" @created="enter()" />
+    <template #after>
+      <c-trust-link :authority="engine.auth.authority" class="mt-3" />
+    </template>
+  </c-sign-in-page>
+  <c-sign-in-page v-else title="Login">
     <form class="flex flex-col gap-2 p-4" @submit.prevent="form.submit()">
       <c-input
         v-model="form.data.username"
