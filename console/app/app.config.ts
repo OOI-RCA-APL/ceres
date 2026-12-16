@@ -67,6 +67,11 @@ export default defineAppConfig({
         description: 'text-2xs text-muted',
       },
     },
+    // A switch's description matches a field's, and the switch stays as compact as its rows.
+    switch: {
+      slots: { description: 'text-2xs text-muted' },
+      defaultVariants: { size: 'xs' },
+    },
     // A pill tab strip here picks a view rather than a destination. Its active segment lifts one
     // surface step instead of filling with a bright color.
     tabs: {

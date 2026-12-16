@@ -107,10 +107,9 @@ const form = useForm({
     </c-input>
     <c-switch
       v-model="form.data.admin"
-      class="mt-1"
+      class="mt-3"
       description="Manages users and the engine."
       label="Administrator"
-      size="sm"
     />
     <c-button
       block
