@@ -1742,6 +1742,7 @@ mod tests {
     #[tokio::test]
     #[ignore = "needs a scratch PostgreSQL database named by CERES_TEST_POSTGRES"]
     async fn a_user_variable_write_lands_only_on_the_revision_it_read_on_postgres() {
+        let _turn = crate::aggregate::tests::postgres_turn().await;
         user_variable_writes_compare_revisions(crate::aggregate::tests::postgres()).await;
     }
 

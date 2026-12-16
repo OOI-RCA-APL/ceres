@@ -33,6 +33,7 @@ use sea_query::{
 use uuid::Uuid;
 use yaml_serde::Value as Yaml;
 
+use crate::condition::{Condition, Evaluation, RecordView};
 use crate::credentials::normalize_email;
 use crate::entities::EntityTable;
 use crate::records::{Computed, RecordTable, Schema, Shape};
@@ -90,6 +91,8 @@ enum KeyRole {
     Bound(BoundOp),
     /// A key matching a shape of a column rather than its value.
     Computed(Computed),
+    /// A condition tree, `where`.
+    Where,
     Order,
     Limit,
     Offset,
@@ -200,6 +203,8 @@ struct FilterNode {
     max_level: Option<usize>,
     /// Computed predicates, each with whether the shape must hold or must not.
     computed: Vec<(Computed, bool)>,
+    /// Condition trees, all of which must hold.
+    conditions: Vec<Condition>,
     /// Whether the node can match at all. An explicitly empty value list matches
     /// nothing, like the Python layer's empty `IN`.
     impossible: bool,
@@ -1136,6 +1141,17 @@ impl Parsed {
                 };
                 self.node.computed.push((predicate, sense));
             }
+            KeyRole::Where => {
+                let condition = match value {
+                    WireValue::Text(text) => Condition::parse_yaml(table, text)?,
+                    WireValue::Yaml(yaml) => {
+                        let json = serde_json::to_value(yaml)
+                            .map_err(|_| Refusal::invalid("invalid where value"))?;
+                        Condition::parse(table, &json)?
+                    }
+                };
+                self.node.conditions.push(condition);
+            }
             KeyRole::Operation(field, kind) => {
                 let scalars = value.scalars(key)?;
                 if scalars.is_empty() {
@@ -1631,6 +1647,21 @@ impl FilterNode {
             }
         }
 
+        if !self.conditions.is_empty() {
+            let record = RecordView::new(fields);
+            let evaluation = Evaluation {
+                now,
+                root: self.root.as_deref(),
+            };
+            if !self
+                .conditions
+                .iter()
+                .all(|condition| condition.holds(&record, evaluation))
+            {
+                return false;
+            }
+        }
+
         true
     }
 
@@ -1869,6 +1900,15 @@ impl FilterNode {
             }
         }
 
+        let evaluation = Evaluation {
+            now,
+            root: self.root.as_deref(),
+        };
+        conditions.extend(
+            self.conditions
+                .iter()
+                .map(|condition| condition.sql(dialect, evaluation)),
+        );
         conditions
     }
 
@@ -2110,6 +2150,8 @@ pub enum Role {
     Bound,
     /// Hold a shape of a column rather than a value of it.
     Computed,
+    /// Hold a condition tree, `where`.
+    Condition,
     /// Order, limit, or offset the result rather than narrow it.
     Query,
     /// Combine whole subfilters.
@@ -2269,6 +2311,7 @@ impl Schema {
                 Some(predicate.column),
             )
         }));
+        keys.push(keyed("where", Arity::Value, Role::Condition, None));
         keys.extend(
             ["order", "limit", "offset"].map(|key| keyed(key, Arity::Value, Role::Query, None)),
         );
@@ -2306,6 +2349,7 @@ impl Schema {
             "offset" => return Ok(KeyRole::Offset),
             "or" => return Ok(KeyRole::Group(GroupOp::Or)),
             "and" => return Ok(KeyRole::Group(GroupOp::And)),
+            "where" => return Ok(KeyRole::Where),
             _ => {}
         }
 
@@ -2457,7 +2501,7 @@ fn bound_keys(field: &FilterField) -> [&'static str; 2] {
 }
 
 /// The position of a level name in severity order.
-fn level_position(value: &str) -> Option<usize> {
+pub(crate) fn level_position(value: &str) -> Option<usize> {
     <Level as FilterValues>::VALUES
         .iter()
         .position(|level| *level == value)
@@ -2656,7 +2700,12 @@ fn clock_window(after: Option<u32>, before: Option<u32>, span: u32) -> Option<(u
 ///
 /// The SQLite family reads it from the stored text, PostgreSQL from the native
 /// timestamp pinned to UTC, the way the Python layer writes both.
-fn clock_part(key: &'static str, part: &str, format: &str, dialect: SqlDialect) -> SimpleExpr {
+pub(crate) fn clock_part(
+    key: &'static str,
+    part: &str,
+    format: &str,
+    dialect: SqlDialect,
+) -> SimpleExpr {
     match dialect {
         SqlDialect::SqliteText => Func::cust(Alias::new("strftime"))
             .arg(format)
@@ -2686,7 +2735,7 @@ pub(crate) fn glob_escape(text: &str) -> String {
 }
 
 /// Wrap an already-escaped pattern in the wildcards its kind calls for.
-fn with_wildcards(text: String, kind: OperationKind, wildcard: char) -> String {
+pub(crate) fn with_wildcards(text: String, kind: OperationKind, wildcard: char) -> String {
     match kind {
         OperationKind::Contains => format!("{wildcard}{text}{wildcard}"),
         OperationKind::Prefix => format!("{text}{wildcard}"),
@@ -2711,7 +2760,7 @@ fn tokenize_bytes(value: &[u8]) -> String {
 }
 
 /// Whether one record's wire value holds a computed predicate's shape.
-fn holds(shape: Shape, raw: &serde_json::value::RawValue) -> bool {
+pub(crate) fn holds(shape: Shape, raw: &serde_json::value::RawValue) -> bool {
     match shape {
         Shape::Internal => serde_json::from_str::<String>(raw.get())
             .is_ok_and(|name| name.starts_with("__") && name.ends_with("__")),
@@ -2723,7 +2772,7 @@ fn holds(shape: Shape, raw: &serde_json::value::RawValue) -> bool {
 }
 
 /// Compile a computed predicate's shape into the condition that holds it.
-fn shape_condition(predicate: Computed, dialect: SqlDialect) -> SimpleExpr {
+pub(crate) fn shape_condition(predicate: Computed, dialect: SqlDialect) -> SimpleExpr {
     let column = || SimpleExpr::from(Expr::col(Alias::new(predicate.column)));
     match predicate.shape {
         // An internal name both opens and closes with a double underscore, which is two
@@ -2744,7 +2793,7 @@ fn shape_condition(predicate: Computed, dialect: SqlDialect) -> SimpleExpr {
 ///
 /// When every pattern is empty the whole match is true, even for a null subject,
 /// matching the answer the Python query layer's SQL builder gives.
-fn match_text_patterns(
+pub(crate) fn match_text_patterns(
     subject: SimpleExpr,
     kind: OperationKind,
     patterns: &[String],
@@ -2794,7 +2843,7 @@ fn match_text_patterns(
 ///
 /// An empty pattern is contained in, starts, and ends every value so it matches any
 /// non-null one, which byte comparison against an empty needle preserves.
-fn match_bytes_patterns(
+pub(crate) fn match_bytes_patterns(
     key: &'static str,
     kind: OperationKind,
     patterns: &[Vec<u8>],
@@ -2854,7 +2903,7 @@ fn fold(text: &str, insensitive: bool) -> std::borrow::Cow<'_, str> {
 }
 
 /// Whether a text value matches one pattern by an operation's kind.
-fn text_matches(value: &str, kind: OperationKind, pattern: &str) -> bool {
+pub(crate) fn text_matches(value: &str, kind: OperationKind, pattern: &str) -> bool {
     match kind {
         OperationKind::Contains => value.contains(pattern),
         OperationKind::Prefix => value.starts_with(pattern),
@@ -2863,7 +2912,7 @@ fn text_matches(value: &str, kind: OperationKind, pattern: &str) -> bool {
 }
 
 /// Whether a bytes value matches one pattern by an operation's kind, whole bytes.
-fn bytes_match(value: &[u8], kind: OperationKind, pattern: &[u8]) -> bool {
+pub(crate) fn bytes_match(value: &[u8], kind: OperationKind, pattern: &[u8]) -> bool {
     match kind {
         OperationKind::Contains => {
             pattern.is_empty() || value.windows(pattern.len()).any(|window| window == pattern)
@@ -2874,7 +2923,7 @@ fn bytes_match(value: &[u8], kind: OperationKind, pattern: &[u8]) -> bool {
 }
 
 /// A record's timestamp parsed from its serialized RFC 3339 form.
-fn record_timestamp(text: Option<&str>) -> Option<NaiveDateTime> {
+pub(crate) fn record_timestamp(text: Option<&str>) -> Option<NaiveDateTime> {
     let text = text?;
     if let Ok(aware) = chrono::DateTime::parse_from_rfc3339(text) {
         return Some(aware.naive_utc());
@@ -2938,7 +2987,7 @@ pub(crate) fn id_value(id: Uuid, dialect: SqlDialect) -> Value {
 ///
 /// PostgreSQL takes the aware UTC form, its timestamp columns carry a zone and a
 /// naive value would read in the session's own.
-fn timestamp_value(timestamp: NaiveDateTime, dialect: SqlDialect) -> Value {
+pub(crate) fn timestamp_value(timestamp: NaiveDateTime, dialect: SqlDialect) -> Value {
     match dialect {
         SqlDialect::SqliteText => Value::from(Parameter::timestamp_text(&timestamp)),
         SqlDialect::Postgres => Value::from(timestamp.and_utc()),

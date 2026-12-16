@@ -625,6 +625,8 @@ fn bucket_end(start: DateTime<Utc>, every: RecordCountBucket) -> DateTime<Utc> {
 
 #[cfg(test)]
 pub(crate) mod tests {
+    use tokio::sync::MutexGuard;
+
     use super::*;
     use crate::migrations::{SilentReporter, all, migrate};
 
@@ -757,6 +759,14 @@ pub(crate) mod tests {
             Vec::new(),
         );
         seeded(store).await
+    }
+
+    /// One test at a time on the scratch database, which every PostgreSQL test shares.
+    /// Each takes its turn once, before its first store.
+    pub(crate) async fn postgres_turn() -> MutexGuard<'static, ()> {
+        // The cache's `std::sync::Mutex` holds the plain name in this module.
+        static TURN: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+        TURN.lock().await
     }
 
     /// A store over the scratch database `CERES_TEST_POSTGRES` names on the local server.
@@ -976,6 +986,7 @@ pub(crate) mod tests {
     #[tokio::test]
     #[ignore = "needs a scratch PostgreSQL database named by CERES_TEST_POSTGRES"]
     async fn every_aggregate_path_on_postgres() {
+        let _turn = postgres_turn().await;
         rollup_buckets_split_and_clip(postgres_reseeded().await).await;
         cached_hours_follow_every_change(postgres_reseeded().await).await;
         field_statistics_count_numbers_only(postgres_reseeded().await).await;

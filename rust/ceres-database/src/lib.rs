@@ -12,6 +12,7 @@ mod aggregate;
 mod backend;
 mod backlog;
 mod binder;
+mod condition;
 mod credentials;
 pub mod describe;
 mod dynamic;
@@ -19,6 +20,7 @@ mod entities;
 mod filter;
 mod load;
 pub mod migrations;
+mod path;
 mod records;
 mod selector;
 mod set;
@@ -32,6 +34,7 @@ pub use backlog::{
     CHUNK_RECORDS,
 };
 pub use ceres_entities::OperationKind;
+pub use condition::Condition;
 pub use credentials::{
     Argon2Params, Credentials, Hashing, SPECIAL_USE_DOMAINS, normalize_email, verify_argon2,
     verify_bcrypt,

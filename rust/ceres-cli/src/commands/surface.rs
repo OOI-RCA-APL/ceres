@@ -667,6 +667,11 @@ fn filter_help(key: FilterKey, plural: &str) -> String {
             "Only {plural} that are {}.",
             long(key.key).replace('-', " ")
         ),
+        Role::Condition => format!(
+            "Only {plural} meeting this condition, `field operator value` such as \
+             `data.depth > 10` or a YAML tree such as `{{or: [{{level: {{ge: warning}}}}]}}`. \
+             Repeatable."
+        ),
         Role::Query => match key.key {
             "order" => "Sort by this field, `field:desc` to reverse. Repeatable.".to_string(),
             "limit" => format!("Return at most this many {plural}."),
