@@ -52,9 +52,34 @@ written, and the release workflow refuses a version that has no entry here.
   may call a query as well as an action. `component:` names another component to call, resolved
   under the job's own when relative. `GET /api/components/{id}/jobs` answers `component` and
   `call` for each job in place of `action`.
+- Records are filtered by `where` conditions on any field, data fields included, in place of the
+  keys that spelled an operator. `type_prefix`, `connection_suffix`, `data_contains`,
+  `min_level`, `timespan`, `max_age`, `after_hour` and the rest, and the `or` and `and` group keys,
+  are refused, and the CLI's matching flags are gone. `type_prefix: read` becomes
+  `type: {starts-with: read}`, `min_level: warning` becomes `level: {ge: warning}` and
+  `max_age: 1h` becomes `age: {lt: 1h}`. The keys naming a field, `address`, `type`, `level`,
+  `connection`, `direction` and `id`, keep their meaning, and `after` and `before` stay and take a
+  duration counted back from now as well as a time. Order, limit, offset and subsampling are
+  accepted only where a list is read.
+- Python drops keyword filters: `.where(...)` takes conditions built from a record class's fields,
+  such as `LogEntry.level >= Level.WARNING`, functions of the record class, or condition dicts,
+  and keeps only the `after` and `before` keywords. Ordering and paging move to `.order_by(...)`,
+  `.limit(...)` and `.offset(...)`, `where(cls=Reading)` becomes `.of(Reading)`, and a channel's
+  per-item predicate moves from `.where(function)` to `.keep(function)`.
+- A workspace's stored filters read as conditions. A filter matching the whole text of `data` or a
+  time of day has no condition form and is dropped when the workspace loads.
 
 **Engine**
 
+- A `where` condition maps fields to criteria: a value, a list of values, or operators `eq`, `ne`,
+  `lt`, `le`, `gt`, `ge`, `contains`, `starts-with`, `ends-with` and `exists`, each text operator
+  with a case-insensitive `i` twin such as `icontains`. `and`, `or` and `not` nest freely. A
+  particle's or alert's data field is written by its path, such as `data.depth` or
+  `data.samples[0]`, and compares by JSON kind, and `age` is the time since `timestamp`. The same
+  tree runs as SQL on SQLite, Turso and PostgreSQL and as the live matcher. The CLI takes
+  repeatable `--where`, one `field operator value` or a YAML tree, and the HTTP API a repeated
+  `where=`.
+- Exporter `fields` reach into particle data by path, such as `temperature:data.celsius`.
 - `ceres.yaml` takes `pruners:`, `exporters:` and `jobs:` at the top level for the whole engine,
   beside `components:`. They cover every address unless their `where` names one, an engine
   exporter writes into a mount of `server.files.mounts`, and `ceres reload` applies their changes
@@ -115,6 +140,11 @@ written, and the release workflow refuses a version that has no entry here.
   such as group memberships, where it failed with `incomplete input`.
 
 **Web Console**
+
+- Every filter in a record view, list widget or data source is a field, an operator and a value,
+  for record fields and data fields alike. "Add Filter" lists the fields each particle type
+  declares, grouped by type, with the operators and value inputs their type takes, and picking one
+  adds the type's own filter. A particle view's "Data Columns" shows chosen data fields as columns.
 
 - The Engine page lists the engine's jobs and exporters under "Maintenance", where an
   administrator rebuilds an exporter's files.

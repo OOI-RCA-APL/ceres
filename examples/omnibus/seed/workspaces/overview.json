@@ -269,7 +269,8 @@
                         "query": [
                           {
                             "id": "0193e000-0000-7000-8000-0000000002e1",
-                            "kind": "address",
+                            "field": "address",
+                            "operator": "eq",
                             "value": "@omnibus"
                           }
                         ],
@@ -298,10 +299,24 @@
                         "query": [
                           {
                             "id": "0193e000-0000-7000-8000-0000000002e2",
-                            "kind": "address",
+                            "field": "address",
+                            "operator": "eq",
                             "value": "@omnibus"
+                          },
+                          {
+                            "id": "0193e000-0000-7000-8000-0000000002e3",
+                            "field": "type",
+                            "operator": "eq",
+                            "value": "sub/navigation"
+                          },
+                          {
+                            "id": "0193e000-0000-7000-8000-0000000002e4",
+                            "field": "data.depth",
+                            "operator": "gt",
+                            "value": 5
                           }
-                        ]
+                        ],
+                        "dataColumns": ["data.depth", "data.heading"]
                       }
                     ]
                   }

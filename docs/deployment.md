@@ -350,6 +350,7 @@ Stream logs, alerts, or messages in real-time from the command line.
 
 ```sh
 ceres logs follow                           # Stream all log entries.
+ceres logs follow --where 'level >= warning'  # Stream warnings and worse.
 ceres alerts follow                         # Stream alerts.
 ceres messages select --field data --output messages.csv  # Export messages.
 ```
