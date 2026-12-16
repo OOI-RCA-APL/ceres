@@ -5,8 +5,9 @@ from typing import TYPE_CHECKING, ClassVar
 import pytest
 
 from ceres import Component, Engine, action
-from ceres.config import JobConfig
+from ceres.config import Config, JobConfig
 from ceres.data import validate
+from ceres.engine import ReloadSettingsChange
 from tests.testing import wait_for_condition
 
 if TYPE_CHECKING:
@@ -84,6 +85,32 @@ async def test_an_engine_job_calls_the_component_it_names(tmp_path: Path) -> Non
 def test_an_engine_job_names_its_component() -> None:
     with pytest.raises(ValueError, match="needs the `component` it calls"):
         Engine().jobs.add(validate(JobConfig, {"call": "ping", "schedule": "1s"}))
+
+    with pytest.raises(ValueError, match="needs the `component` it calls"):
+        validate(Config, {"jobs": [{"call": "ping", "schedule": "1s"}]})
+
+
+async def test_the_configuration_gives_the_engine_its_jobs_and_a_reload_replaces_them(
+    tmp_path: Path,
+) -> None:
+    Target.calls.clear()
+
+    async with _running(tmp_path) as engine:
+        await wait_for_condition("the engine starts", engine._started.is_set, 30)
+        path = tmp_path / "ceres.yaml"
+        path.write_text(
+            path.read_text() + "jobs:\n  - {component: other, call: ping, schedule: 1s}\n"
+        )
+
+        plan = await engine.reload(checks=(), silent=True)
+
+        assert plan.changes == [ReloadSettingsChange(changed=["jobs"])]
+        await wait_for_condition("the engine job ran", lambda: "@other" in Target.calls, 30)
+
+        path.write_text(path.read_text().split("jobs:\n  - {component")[0])
+        await engine.reload(checks=(), silent=True)
+
+        assert engine.jobs.get_all() == []
 
 
 def test_a_job_names_its_procedure_with_call() -> None:

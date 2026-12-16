@@ -1715,6 +1715,15 @@ class Config(ConfigMeta, config={"extra": "forbid"}):
     access: ComponentAccessLevel | None = None
     """Default access level for components with none declared in their ancestor chain."""
 
+    pruners: list[Annotated[PrunerConfig, Field(discriminator="prunes")]] = Field(
+        default_factory=list
+    )
+    """Pruners for the whole engine, deleting from every record unless their `where` names an
+    address."""
+
+    jobs: list[JobConfig] = Field(default_factory=list)
+    """Jobs for the whole engine, each naming the `component` it calls."""
+
     @field_validator("components")
     def _validate_components(cls, components: list[ComponentConfig]) -> list[ComponentConfig]:
         for component_name, group in group_by(components, lambda current: current.name):
@@ -1722,6 +1731,26 @@ class Config(ConfigMeta, config={"extra": "forbid"}):
                 raise ValueError(f"duplicate top-level component name '{component_name}'")
 
         return components
+
+    @field_validator("pruners")
+    def _validate_pruners(cls, pruners: list[PrunerConfig]) -> list[PrunerConfig]:
+        for name, group in group_by(pruners, lambda current: current.name):
+            if len(list(group)) > 1:
+                raise ValueError(f"duplicate engine pruner name '{name}'")
+
+        return pruners
+
+    @field_validator("jobs")
+    def _validate_jobs(cls, jobs: list[JobConfig]) -> list[JobConfig]:
+        for name, group in group_by(jobs, lambda current: current.name):
+            if len(list(group)) > 1:
+                raise ValueError(f"duplicate engine job name '{name}'")
+
+        for job in jobs:
+            if job.component is None:
+                raise ValueError(f"engine job '{job.name}' needs the `component` it calls")
+
+        return jobs
 
     @override
     async def _check_components(self) -> list[ComponentError]:

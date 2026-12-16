@@ -19,6 +19,8 @@ spelling of any multi-word key is accepted too.
 | `components` | [`components`](#components) |
 | `tags` | list of string |
 | `access` | `deny` or `view` or `operate` or `manage` |
+| `pruners` | [`pruners`](#pruners), [`pruners`](#pruners), [`pruners`](#pruners), [`pruners`](#pruners) |
+| `jobs` | [`jobs`](#jobs) |
 
 ## `service`
 
@@ -542,3 +544,66 @@ A custom export writer, a `ceres.exporter.ExportWriter` subclass and its argumen
 | --- | --- | --- | --- |
 | `class` | string | required |  |
 | `arguments` | object |  | Keyword arguments the writer class is created with. |
+
+## `pruners`
+
+Pruner configuration that periodically deletes matching `Message` records.
+
+| Key | Type | Default | Description |
+| --- | --- | --- | --- |
+| `name` | string | required |  |
+| `prunes` | string | `'message'` |  |
+| `schedule` | [`CronSchedule`](#cronschedule) or [`IntervalSchedule`](#intervalschedule) or [`OrSchedule`](#orschedule) | required |  |
+| `where` | object or list of object | required |  |
+| `grace` | string |  |  |
+
+## `pruners`
+
+Pruner configuration that periodically deletes matching `Particle` records.
+
+| Key | Type | Default | Description |
+| --- | --- | --- | --- |
+| `name` | string | required |  |
+| `prunes` | string | `'particle'` |  |
+| `schedule` | [`CronSchedule`](#cronschedule) or [`IntervalSchedule`](#intervalschedule) or [`OrSchedule`](#orschedule) | required |  |
+| `where` | object or list of object | required |  |
+| `grace` | string |  |  |
+
+## `pruners`
+
+Pruner configuration that periodically deletes matching `Alert` records.
+
+| Key | Type | Default | Description |
+| --- | --- | --- | --- |
+| `name` | string | required |  |
+| `prunes` | string | `'alert'` |  |
+| `schedule` | [`CronSchedule`](#cronschedule) or [`IntervalSchedule`](#intervalschedule) or [`OrSchedule`](#orschedule) | required |  |
+| `where` | object or list of object | required |  |
+| `grace` | string |  |  |
+
+## `pruners`
+
+Pruner configuration that periodically deletes matching `LogEntry` records.
+
+| Key | Type | Default | Description |
+| --- | --- | --- | --- |
+| `name` | string | required |  |
+| `prunes` | string | `'log-entry'` |  |
+| `schedule` | [`CronSchedule`](#cronschedule) or [`IntervalSchedule`](#intervalschedule) or [`OrSchedule`](#orschedule) | required |  |
+| `where` | object or list of object | required |  |
+| `grace` | string |  |  |
+
+## `jobs`
+
+Configuration for a scheduled job that calls a component's procedure. A job names the procedure to call, the component to call it on, the schedule on which to call it, and how many retries to attempt on failure. A component's jobs call its own procedures unless they name another component, and an engine's jobs always name one.
+
+| Key | Type | Default | Description |
+| --- | --- | --- | --- |
+| `name` | string | required | Unique job name within its component or engine, the procedure's name when omitted. |
+| `component` | any |  | Component the job calls, resolved under the job's own component when relative. The job's own component when omitted, which an engine job cannot omit. |
+| `call` | string | required | Name of the procedure to call, a query or an action. |
+| `arguments` | object |  | Keyword arguments passed to the procedure when it is called. |
+| `schedule` | [`CronSchedule`](#cronschedule) or [`IntervalSchedule`](#intervalschedule) or [`OrSchedule`](#orschedule) | required | Schedule controlling when the job runs. |
+| `retries` | integer | `0` | Number of additional attempts if the procedure raises. |
+| `retry-delay` | string | `'PT5S'` | Delay between retry attempts. |
+| `grace` | string |  | How late a scheduled run may start, the component's `scheduling.grace` when omitted. |

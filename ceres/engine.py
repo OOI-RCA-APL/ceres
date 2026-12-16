@@ -1116,6 +1116,7 @@ class Engine(Node):
             plan.applied = True
 
             self._project = None if config_path is None else Project(config_path)
+            self._sync_maintenance(self._config, config)
             self._config = config
 
             # Snapshot which components are currently running, we'll restart them at the end.
@@ -1255,6 +1256,27 @@ class Engine(Node):
             self.log.info(f"{verb.capitalize()} completed.")
 
         return plan
+
+    def _sync_maintenance(self, previous: Config, config: Config) -> None:
+        """Move the engine's pruners and jobs from what `previous` declares to what `config`
+        declares, leaving unchanged ones scheduled and ones added in code alone."""
+        for pruner in previous.pruners:
+            if pruner not in config.pruners:
+                self.pruners.remove(pruner.name)
+
+        for pruner in config.pruners:
+            if self.pruners.get(pruner.name) != pruner:
+                self.pruners.remove(pruner.name)
+                self.pruners.add(pruner)
+
+        for job in previous.jobs:
+            if job not in config.jobs:
+                self.jobs.remove(job.name)
+
+        for job in config.jobs:
+            if self.jobs.get(job.name) != job:
+                self.jobs.remove(job.name)
+                self.jobs.add(job)
 
     def _served(self, config: Config) -> Config:
         """Rewrite the server section of `config` with the development override, if any."""
