@@ -11,12 +11,20 @@ const renderedData = $computed(() => highlight(JSON.stringify(alert.data), 'json
 
 <template>
   <c-record-view-record :record="alert">
-    <c-record-view-cell class="w-0 min-w-14" name="level">
+    <c-record-view-cell
+      class="w-0 min-w-14"
+      :filter="{ field: 'level', value: alert.level }"
+      name="level"
+    >
       <div class="justify-center">
         <c-record-view-level-chip :level="alert.level" />
       </div>
     </c-record-view-cell>
-    <c-record-view-cell class="w-0 min-w-13" name="type">
+    <c-record-view-cell
+      class="w-0 min-w-13"
+      :filter="{ field: 'type', value: alert.type }"
+      name="type"
+    >
       <div class="font-mono text-3xs whitespace-nowrap">{{ alert.type }}</div>
     </c-record-view-cell>
     <c-record-view-cell name="data">

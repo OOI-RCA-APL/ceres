@@ -86,4 +86,55 @@ test.describe('the filter bar', () => {
       })
     }).toPass()
   })
+
+  test('filters to or excludes the value of a cell right-clicked', async ({
+    admin,
+    engine,
+    page,
+  }) => {
+    const name = 'Reading Cells'
+    const record = { type: 'button', name: 'Record', address: '@device', action: 'record' }
+    const workspace = {
+      layout: [
+        { height: 'auto', widgets: [{ ...record, locked: true, confirm: false }] },
+        { height: 300, widgets: [{ type: 'particles', name: 'Readings', query: [] }] },
+      ],
+      meta: {},
+    }
+    await engine.ceres(
+      'workspaces',
+      'create',
+      '--name',
+      name,
+      '--scope',
+      '@device',
+      '--data',
+      JSON.stringify(workspace),
+    )
+    await login(page, admin)
+    await page.goto('/components/@device')
+    await page.getByRole('tab', { name }).click()
+    await page.getByRole('button', { name: 'Record' }).click()
+
+    const cell = page.getByRole('cell', { name: 'reading', exact: true }).first()
+    await expect(async () => {
+      await page.reload()
+      await expect(cell).toBeVisible({ timeout: 1000 })
+    }).toPass()
+
+    /** Picks `action` on the type cell and returns the `where` the view then reads with. */
+    async function pick(action: string): Promise<unknown> {
+      const request = page.waitForRequest(
+        (sent) => sent.url().includes('/api/particles?') && sent.url().includes('where'),
+      )
+      await cell.click({ button: 'right' })
+      await page.getByRole('menuitem', { name: action }).click()
+      return JSON.parse(new URL((await request).url()).searchParams.get('where')!)
+    }
+
+    expect(await pick('Filter To This Value')).toEqual({ type: { eq: 'reading' } })
+    expect(await pick('Exclude This Value')).toEqual({
+      and: [{ type: { eq: 'reading' } }, { type: { ne: 'reading' } }],
+    })
+  })
 })

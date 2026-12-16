@@ -17,6 +17,7 @@ import { useNotify } from '@/notify'
 import { usePreferences } from '@/preferences'
 import { keepFocusWhile } from '@/utilities'
 import { isOnWidgetFrame } from '@/widget-drop'
+import { provideWidgetMenu } from '@/widget-menu'
 import type { WidgetStatus } from '@/widget-status'
 import {
   createWidget,
@@ -400,12 +401,22 @@ const menuItems = $computed<MenuItem[][]>(() => {
   ]
 })
 
+const widgetMenu = provideWidgetMenu()
+
+/** The right-click menu: what the content offered for the spot clicked, then the widget's own. */
+const contextItems = $computed<MenuItem[][]>(() => {
+  const offered = widgetMenu.offered.value
+  return offered.length === 0 ? menuItems : [offered, ...menuItems]
+})
+
 const card = useTemplateRef<HTMLElement>('card')
 
 /** Keep the widget's menu to its header and frame, since a right click on what the widget shows
-means that thing, which may open its own menu. */
+means that thing, which may open its own menu. Content offering entries for the spot opens it there
+too, with those entries first. */
 function keepMenuToFrame(event: MouseEvent) {
-  if (card.value == null || !isOnWidgetFrame(event, card.value)) {
+  const isOffered = widgetMenu.offered.value.length > 0
+  if (!isOffered && (card.value == null || !isOnWidgetFrame(event, card.value))) {
     event.stopPropagation()
   }
 }
@@ -454,7 +465,12 @@ function onFrameHover(event: PointerEvent) {
       :widget
     />
   </div>
-  <c-context-menu v-else :content="menuContent" :items="menuItems">
+  <c-context-menu
+    v-else
+    :content="menuContent"
+    :items="contextItems"
+    @update:open="(open: boolean) => !open && widgetMenu.clear()"
+  >
     <div
       ref="card"
       class="relative flex h-full flex-col overflow-hidden rounded-md"
@@ -608,6 +624,7 @@ function onFrameHover(event: PointerEvent) {
           ]"
           data-widget-frame
           @contextmenu="keepMenuToFrame"
+          @contextmenu.capture="widgetMenu.clear()"
         >
           <c-workspace-widget-restricted v-if="widget.restricted" :widget />
           <component

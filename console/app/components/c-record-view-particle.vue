@@ -27,12 +27,22 @@ function columnValue(path: string): string {
 <template>
   <c-record-view-record :record="particle">
     <c-record-view-connection :address="particle.address" :name="particle.connection" />
-    <c-record-view-cell class="w-0 min-w-13" name="type">
+    <c-record-view-cell
+      class="w-0 min-w-13"
+      :filter="{ field: 'type', value: particle.type }"
+      name="type"
+    >
       <span class="font-mono text-3xs">
         {{ particle.type }}
       </span>
     </c-record-view-cell>
-    <c-record-view-cell v-for="path in dataColumns" :key="path" class="w-0 min-w-13" :name="path">
+    <c-record-view-cell
+      v-for="path in dataColumns"
+      :key="path"
+      class="w-0 min-w-13"
+      :filter="{ field: path, value: get(particle, path) }"
+      :name="path"
+    >
       <span class="font-mono text-3xs whitespace-nowrap">{{ columnValue(path) }}</span>
     </c-record-view-cell>
     <c-record-view-cell name="data">

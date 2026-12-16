@@ -20,7 +20,11 @@ const directionColor = $computed(() => {
 <template>
   <c-record-view-record :record="message">
     <c-record-view-connection :address="message.address" :name="message.connection" />
-    <c-record-view-cell class="w-0 min-w-17" name="direction">
+    <c-record-view-cell
+      class="w-0 min-w-17"
+      :filter="{ field: 'direction', value: message.direction }"
+      name="direction"
+    >
       <div class="justify-center">
         <!-- A quiet tint, since a filled pill on every row of a dense table outshouts the data. -->
         <c-badge

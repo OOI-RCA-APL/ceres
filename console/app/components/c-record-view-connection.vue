@@ -18,7 +18,11 @@ const connection = $computed(() =>
 </script>
 
 <template>
-  <c-record-view-cell class="w-0 min-w-20" name="connection">
+  <c-record-view-cell
+    class="w-0 min-w-20"
+    :filter="{ field: 'connection', value: name }"
+    name="connection"
+  >
     <c-tooltip
       v-if="connection != null"
       :ui="{ content: 'h-auto flex-col items-start gap-0.5 py-1.5' }"

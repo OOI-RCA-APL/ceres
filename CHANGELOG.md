@@ -233,6 +233,8 @@ written, and the release workflow refuses a version that has no entry here.
   a chart or a table there, in the view the card shows. A component's "Metrics" and "Records"
   sections add theirs to the open workspace.
 - A meter follows a change of its data at once, rather than only after a reload.
+- Right-clicking a value in a record view, such as a type, level, address or data column, offers
+  "Filter To This Value" and "Exclude This Value".
 - A chart, meter or table whose data takes over a moment to load says "Loading" until it arrives,
   and abandons the request once a newer one replaces it or the widget closes.
 - The data picker lists a type whose records come in on several connections once per connection,

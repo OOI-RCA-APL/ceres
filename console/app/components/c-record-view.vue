@@ -11,11 +11,12 @@ import { recordRowHeight } from '@/components/c-record-view-record.vue'
 import { compileQuery, hasValue, seedQueryFromFilter } from '@/filters/compile'
 import { dataFieldDefinitions, definitionsForColumn } from '@/filters/definitions'
 import type { RecordKind } from '@/filters/definitions'
-import { flattenQuery, isBlock } from '@/filters/model'
+import { createCondition, flattenQuery, isBlock } from '@/filters/model'
 import icons from '@/icons'
 import { orderedHiddenColumns, provideRecordViewContext } from '@/record-view'
 import { createRecordFeed } from '@/records/feed'
 import { afterMenuCloses, debouncedComputed } from '@/utilities'
+import { useWidgetMenu } from '@/widget-menu'
 import { useWorkspace } from '@/workspace'
 import type { AlertsWidget, LogsWidget, MessagesWidget, ParticlesWidget } from '@/workspace'
 
@@ -186,6 +187,45 @@ function columnIsFiltered(name: string): boolean {
 }
 
 let filterBar = $ref<InstanceType<typeof CFilterBar> | null>(null)
+
+const widgetMenu = useWidgetMenu()
+
+/** Narrow the view to records whose `field` holds `value`, or leave those out with `ne`. Filtering
+to a value replaces any other the bar's top level requires of the field, which no record could hold
+at once. */
+function filterByValue(field: string, operator: 'eq' | 'ne', value: unknown) {
+  const kept =
+    operator === 'eq'
+      ? widget.query.filter(
+          (item) => isBlock(item) || item.field !== field || item.operator !== 'eq',
+        )
+      : widget.query
+  widget.query = [...kept, createCondition(field, operator, value)]
+}
+
+/** Offer the widget's context menu the value of the cell right-clicked, where it carries one. */
+function offerCellFilters(event: MouseEvent) {
+  const cell = event.target instanceof Element ? event.target.closest('[data-filter-field]') : null
+  const field = cell?.getAttribute('data-filter-field')
+  const encoded = cell?.getAttribute('data-filter-value')
+  if (widgetMenu == null || field == null || encoded == null) {
+    return
+  }
+
+  const value: unknown = JSON.parse(encoded)
+  widgetMenu.offer([
+    {
+      label: 'Filter To This Value',
+      icon: icons.filter,
+      onSelect: () => filterByValue(field, 'eq', value),
+    },
+    {
+      label: 'Exclude This Value',
+      icon: icons.disable,
+      onSelect: () => filterByValue(field, 'ne', value),
+    },
+  ])
+}
 
 /** How a message's data column can be spelled out, matching what the widget stores. */
 const messageDataDisplays = [
@@ -818,6 +858,7 @@ useStream(debouncedFilter as never, async (record: Record) => {
         :items="records"
         :overscan="recordOverscan"
         style="overscroll-behavior: contain"
+        @contextmenu="offerCellFilters"
       >
         <template #default="{ item }">
           <c-record-view-message

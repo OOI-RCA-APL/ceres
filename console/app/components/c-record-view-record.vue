@@ -45,7 +45,11 @@ onBeforeUnmount(() => {
         {{ timestamp }}
       </span>
     </c-record-view-cell>
-    <c-record-view-cell class="w-0 min-w-16" name="address">
+    <c-record-view-cell
+      class="w-0 min-w-16"
+      :filter="{ field: 'address', value: record.address.toString() }"
+      name="address"
+    >
       <span class="font-mono text-3xs">{{ record.address }}</span>
     </c-record-view-cell>
     <slot />
