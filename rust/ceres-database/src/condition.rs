@@ -491,6 +491,32 @@ impl Condition {
                 ))
             }
             key => {
+                // A mapping under a bare JSON field holds conditions on the paths inside it,
+                // `{data: {depth: {gt: 10}}}` meaning `{data.depth: {gt: 10}}`.
+                if let Value::Object(members) = value
+                    && schema
+                        .fields
+                        .iter()
+                        .any(|field| field.key == key && field.family == FieldFamily::Json)
+                {
+                    let mut parts = members
+                        .iter()
+                        .map(|(path, criteria)| {
+                            let joined = if path.starts_with('[') {
+                                format!("{key}{path}")
+                            } else {
+                                format!("{key}.{path}")
+                            };
+                            Self::entry(schema, &joined, criteria)
+                        })
+                        .collect::<Result<Vec<_>, _>>()?;
+                    return Ok(if parts.len() == 1 {
+                        parts.remove(0)
+                    } else {
+                        Self::And(parts)
+                    });
+                }
+
                 let subject = Subject::parse(schema, key)?;
                 let criterion = subject.criterion(value)?;
                 Ok(Self::Field(subject, criterion))

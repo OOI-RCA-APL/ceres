@@ -11,10 +11,19 @@
     - {data.depth: {gt: 10}}
     - [{data.depth: {gt: 10}}]
     - {and: [{data.depth: {gt: 10}}]}
+    - {data: {depth: {gt: 10}}}
   texts:
     - data.depth > 10
     - data.depth gt 10
     - "{data.depth: {gt: 10}}"
+    - "{data: {depth: {gt: 10}}}"
+
+- table: particles
+  canonical: {and: [{data.depth: {gt: 10}}, {"data.tags[0]": {eq: a}}]}
+  values:
+    - {data: {depth: {gt: 10}, "tags[0]": a}}
+  texts:
+    - "{data: {depth: {gt: 10}, 'tags[0]': a}}"
 
 - table: particles
   canonical: {data.depth: {eq: 10}}
