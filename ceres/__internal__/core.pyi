@@ -18,6 +18,7 @@ __all__ = [
     "ConsoleConfig",
     "DatabaseBacklogConfig",
     "DatabaseConfigHooks",
+    "EmailConfig",
     "EngineConfig",
     "EngineMetricsConfig",
     "EngineMetricsSampler",
@@ -283,12 +284,19 @@ class ConsoleConfig:
         r"""
         Path to a favicon image served by the console.
         """
+    @property
+    def url(self) -> str | None:
+        r"""
+        Address people reach the console at, such as `https://ceres.example.com`. Links in
+        mail point here, and `email` requires it.
+        """
     def __new__(
         cls,
         *,
         title: str | None = None,
         label: str | None = None,
         favicon: str | PathLike[str] | Path | None = None,
+        url: str | None = None,
     ) -> Self: ...
     def __to_dict__(self) -> dict[str, Any]:
         r"""
@@ -382,6 +390,75 @@ class DatabaseConfigHooks:
         init: Sequence[str] | None = None,
         connect: Sequence[str] | None = None,
         close: Sequence[str] | None = None,
+    ) -> Self: ...
+    def __to_dict__(self) -> dict[str, Any]:
+        r"""
+        Return the configuration as a plain dictionary of JSON-compatible values.
+
+        Called through `ceres.data.to_dict` rather than directly.
+        """
+    def __replace__(self, **changes: Any) -> Self:
+        r"""
+        Return a copy of this configuration with the given fields replaced.
+
+        Called through `copy.replace` and `ceres.data.replace` rather than
+        directly. The replacement is built through the constructor, so a change
+        that does not validate is refused here rather than later.
+        """
+    @staticmethod
+    def __json_schema__() -> dict[str, Any]:
+        r"""
+        Return the JSON Schema describing this configuration section.
+
+        Called through `ceres.data.to_json_schema` rather than directly.
+        """
+    def __eq__(self, other: Any) -> bool: ...
+    def __repr__(self) -> str: ...
+
+class EmailConfig:
+    r"""
+    The mail server the engine sends password reset and invitation mail through.
+    """
+    @property
+    def host(self) -> str:
+        r"""
+        Host name of the mail server.
+        """
+    @property
+    def port(self) -> int:
+        r"""
+        Port of the mail server, 465 for `tls`, 587 for `starttls` and 25 for `none` when
+        omitted.
+        """
+    @property
+    def security(self) -> str:
+        r"""
+        How the connection is secured: `"tls"`, `"starttls"` or `"none"`.
+        """
+    @property
+    def username(self) -> str | None:
+        r"""
+        User to sign in to the mail server as.
+        """
+    @property
+    def password(self) -> str | None:
+        r"""
+        Password to sign in to the mail server with.
+        """
+    @property
+    def sender(self) -> str:
+        r"""
+        Sender of every mail, as `address@example.com` or `Name <address@example.com>`.
+        """
+    def __new__(
+        cls,
+        *,
+        host: str | None = None,
+        port: int | None = None,
+        security: str | None = None,
+        username: str | None = None,
+        password: str | SecretStr | None = None,
+        sender: str | None = None,
     ) -> Self: ...
     def __to_dict__(self) -> dict[str, Any]:
         r"""
@@ -763,6 +840,14 @@ class NativeServer:
         r"""
         Bind the plain HTTP listener that redirects every request to the HTTPS listener
         bound on `https_port`, except `/ca.crt`, which it serves in place.
+        """
+    @staticmethod
+    def check_mail(email: EmailConfig) -> Awaitable[None]:
+        r"""
+        Connect to the mail server `email` configures and sign in without sending anything.
+
+        Raises `ConnectionError` with the mail server's answer when it cannot be reached or
+        refuses the sign-in.
         """
     @staticmethod
     def certificate_status(

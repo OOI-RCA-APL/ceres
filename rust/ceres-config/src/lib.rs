@@ -9,6 +9,7 @@
 //! user code.
 
 mod database;
+mod email;
 mod error;
 mod files;
 mod logging;
@@ -26,6 +27,7 @@ pub use database::{
     RawTursoDatabaseConfig, SharedDatabaseConfig, SqliteDatabaseConfig, TursoDatabaseConfig,
     resolve_path,
 };
+pub use email::{EmailConfig, EmailSecurity, RawEmailConfig};
 pub use error::{Problem, Problems};
 pub use files::{
     EngineMount, FileExclusion, MountAccess, RawEngineMount, RawEngineMountSetting,

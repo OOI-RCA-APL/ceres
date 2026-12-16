@@ -12,6 +12,7 @@ use ceres_macros::kebab_aliases;
 use regex_lite::Regex;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
+use url::Url;
 
 use crate::error::{Problem, Problems};
 use crate::values::TimeDelta;
@@ -121,6 +122,10 @@ pub struct RawConsoleConfig {
 
     /// Path to a favicon image served by the console.
     pub favicon: Option<PathBuf>,
+
+    /// Address people reach the console at, such as `https://ceres.example.com`. Links in
+    /// mail point here, and `email` requires it.
+    pub url: Option<String>,
 }
 
 /// Validated branding and layout options for the engine's web console.
@@ -129,16 +134,33 @@ pub struct ConsoleConfig {
     pub title: Option<String>,
     pub label: Option<String>,
     pub favicon: Option<PathBuf>,
+    /// An absolute `http` or `https` address without a trailing slash.
+    pub url: Option<String>,
 }
 
 impl TryFrom<RawConsoleConfig> for ConsoleConfig {
     type Error = Problems;
 
     fn try_from(raw: RawConsoleConfig) -> Result<Self, Problems> {
-        Ok(Self {
+        let mut problems = Problems::default();
+        let url = raw.url.and_then(|text| match Url::parse(&text) {
+            Ok(url) if matches!(url.scheme(), "http" | "https") && url.has_host() => {
+                Some(url.as_str().trim_end_matches('/').to_owned())
+            }
+            _ => {
+                problems.push(Problem::new(
+                    "url",
+                    "must be an absolute `http` or `https` address.",
+                ));
+                None
+            }
+        });
+
+        problems.into_result(Self {
             title: raw.title,
             label: raw.label,
             favicon: raw.favicon,
+            url,
         })
     }
 }

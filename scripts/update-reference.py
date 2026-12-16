@@ -67,7 +67,14 @@ _SECTIONS: list[tuple[str, tuple[str, ...]]] = [
     ),
     (
         "Access Control",
-        ("ceres.user", "ceres.user_invite", "ceres.group", "ceres.permission", "ceres.workspace"),
+        (
+            "ceres.user",
+            "ceres.user_invite",
+            "ceres.user_password_reset",
+            "ceres.group",
+            "ceres.permission",
+            "ceres.workspace",
+        ),
     ),
     ("Database", ("ceres.database", "ceres.condition")),
     ("Exporters", ("ceres.exporter",)),

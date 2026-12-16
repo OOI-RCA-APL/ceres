@@ -37,6 +37,7 @@ from ceres.__internal__.core import BCryptHashingConfig as _CoreBCryptHashingCon
 from ceres.__internal__.core import ConsoleConfig as _CoreConsoleConfig
 from ceres.__internal__.core import DatabaseBacklogConfig as _CoreDatabaseBacklogConfig
 from ceres.__internal__.core import DatabaseConfigHooks as _CoreDatabaseConfigHooks
+from ceres.__internal__.core import EmailConfig as _CoreEmailConfig
 from ceres.__internal__.core import EngineConfig as _CoreEngineConfig
 from ceres.__internal__.core import EngineMetricsConfig as _CoreEngineMetricsConfig
 from ceres.__internal__.core import LoggingConfig as _CoreLoggingConfig
@@ -1340,6 +1341,14 @@ class ConsoleConfig(RustConfigModel, _CoreConsoleConfig):
     """
 
 
+class EmailConfig(RustConfigModel, _CoreEmailConfig):
+    """The mail server the engine sends password reset and invitation mail through.
+
+    The fields and their validation live in the native `ceres.__internal__.core.EmailConfig`, this
+    subclass only wires the class into Pydantic.
+    """
+
+
 class DatabaseConfigHooks(RustConfigModel, _CoreDatabaseConfigHooks):
     """SQL statements executed at well-known points in the database lifecycle.
 
@@ -1517,6 +1526,10 @@ class ConfigCheckType(StrEnum):
     """Verify the HTTPS listener's certificate and key load, or for a managed certificate, that
     its authority can sign one."""
 
+    EMAIL = "email"
+    """Verify the mail server accepts a connection and the sign-in. The engine skips it when
+    starting so a mail outage cannot stop it."""
+
     @classmethod
     def all(cls) -> tuple[ConfigCheckType, ...]:
         """Return every defined check, useful as the default for `Config.load`."""
@@ -1544,6 +1557,17 @@ class ConfigMeta(DataObject, config=ConfigDict(extra="allow")):
     logging: LoggingConfig = Field(default_factory=LoggingConfig)
     scheduling: SchedulingConfig = Field(default_factory=SchedulingConfig)
     engine: EngineConfig = Field(default_factory=EngineConfig)
+    email: EmailConfig | None = None
+    """The mail server the engine sends mail through, absent when it sends none."""
+
+    @model_validator(mode="after")
+    def _validate_email_address(self) -> Self:
+        if self.email is not None and self.console.url is None:
+            raise ValueError(
+                "`console.url` is required with `email` because links in mail point at it."
+            )
+
+        return self
 
     @field_validator("server")
     def _validate_mount_layouts(cls, server: ServerConfig) -> ServerConfig:
@@ -1660,6 +1684,8 @@ class ConfigMeta(DataObject, config=ConfigDict(extra="allow")):
             errors.extend(await config._check_components())
         if ConfigCheckType.SERVER in checks:
             errors.extend(config._check_server())
+        if ConfigCheckType.EMAIL in checks:
+            errors.extend(await config._check_email())
 
         if errors:
             raise ConfigCombinedError(errors=errors)
@@ -1694,6 +1720,20 @@ class ConfigMeta(DataObject, config=ConfigDict(extra="allow")):
             problem = ValidationProblem(
                 type="value_error", location=["server", "https"], message=str(error)
             )
+            return [ConfigValidationError(problems=[problem])]
+
+        return []
+
+    async def _check_email(self) -> list[ConfigValidationError]:
+        from ceres.__internal__.core import NativeServer
+
+        if self.email is None:
+            return []
+
+        try:
+            await NativeServer.check_mail(self.email)
+        except (ConnectionError, ValueError) as error:
+            problem = ValidationProblem(type="value_error", location=["email"], message=str(error))
             return [ConfigValidationError(problems=[problem])]
 
         return []

@@ -1,3 +1,4 @@
+import socket
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from typing import TYPE_CHECKING, Any
@@ -15,7 +16,12 @@ from ceres.engine import (
     ReloadComponentChange,
     ReloadSettingsChange,
 )
-from ceres.error import ComponentCombinedError, ConfigCombinedError, ReloadConfigChangedError
+from ceres.error import (
+    ComponentCombinedError,
+    ConfigCombinedError,
+    ConfigValidationError,
+    ReloadConfigChangedError,
+)
 from ceres.project import Project
 from ceres.reference import Ref, unref
 
@@ -267,6 +273,41 @@ async def test_dangling_cross_tree_reference_fails_strict_first_load() -> None:
 async def test_dangling_cross_tree_reference_fails_config_checks() -> None:
     with pytest.raises(ConfigCombinedError):
         await Config.load(_cross_tree_config("@beta.missing"), checks=(ConfigCheckType.COMPONENTS,))
+
+
+def _unreachable_email(console: dict[str, str]) -> Config:
+    # Nothing listens on a port the system just handed out and took back.
+    with socket.socket() as listener:
+        listener.bind(("127.0.0.1", 0))
+        port = listener.getsockname()[1]
+
+    email = {"host": "127.0.0.1", "port": port, "security": "none", "sender": "ceres@example.com"}
+    return validate(Config, {"database": {"type": "sqlite"}, "console": console, "email": email})
+
+
+async def test_email_needs_the_console_address() -> None:
+    with pytest.raises(ValidationError, match="console.url"):
+        _unreachable_email({})
+
+
+async def test_the_email_check_reaches_the_mail_server() -> None:
+    config = _unreachable_email({"url": "https://ceres.example.com"})
+
+    with pytest.raises(ConfigCombinedError) as raised:
+        await Config.load(config, checks=(ConfigCheckType.EMAIL,))
+
+    [error] = raised.value.errors
+    assert isinstance(error, ConfigValidationError)
+    assert error.problems[0].location == ["email"]
+
+
+async def test_an_unreachable_mail_server_does_not_stop_the_engine() -> None:
+    engine = Engine()
+    await engine.load(_unreachable_email({"url": "https://ceres.example.com"}))
+
+    assert engine.config.email is not None
+
+    await engine.database.dispose()
 
 
 async def test_checking_a_configuration_logs_nothing_about_what_it_built(

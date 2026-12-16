@@ -16,6 +16,7 @@ spelling of any multi-word key is accepted too.
 | `logging` | [`logging`](#logging) |
 | `scheduling` | [`scheduling`](#scheduling) |
 | `engine` | [`engine`](#engine) |
+| `email` | [`email`](#email) |
 | `components` | [`components`](#components) |
 | `tags` | list of string |
 | `access` | `deny` or `view` or `operate` or `manage` |
@@ -172,6 +173,7 @@ Branding and layout options for the engine's web console.
 | `title` | string |  | Title shown in the console's browser tab and header. |
 | `label` | string |  | Short text shown as a chip at the right of the console's header, marking what this deployment is, such as `staging` or the branch a development server runs. |
 | `favicon` | string |  | Path to a favicon image served by the console. |
+| `url` | string |  | Address people reach the console at, such as `https://ceres.example.com`. Links in mail point here, and `email` requires it. |
 
 ## `database` with `type: sqlite`
 
@@ -274,6 +276,19 @@ How often the engine measures the resources it uses and how long it keeps their 
 | `every` | number or string |  | How often to measure, `5s` when omitted. The engine page shows the last hour of metrics at this interval. |
 | `stored-every` | number or string |  | How often to store the average and maximum of the metrics measured since the last stored row, `1m` when omitted. |
 | `keep` | number or string |  | How long stored rows stay before the engine deletes them, `24h` when omitted. |
+
+## `email`
+
+The mail server the engine sends password reset and invitation mail through.
+
+| Key | Type | Default | Description |
+| --- | --- | --- | --- |
+| `host` | string |  | Host name of the mail server. |
+| `port` | integer |  | Port of the mail server, 465 for `tls`, 587 for `starttls` and 25 for `none` when omitted. |
+| `security` | string or string or string |  | How the connection is secured: `tls`, `starttls` or `none`, `starttls` when omitted. |
+| `username` | string |  | User to sign in to the mail server as. Omit it with `password` for a relay that takes mail without signing in. |
+| `password` | string |  | Password to sign in to the mail server with. |
+| `sender` | string |  | Sender of every mail, as `address@example.com` or `Name <address@example.com>`. |
 
 ## `components`
 

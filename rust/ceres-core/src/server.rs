@@ -21,10 +21,11 @@ use ceres_entities::{RecordAggregateRequest, RecordCountBucket};
 use ceres_server::axum::Router;
 use ceres_server::{
     Answer, AppConfig, AuthSettings, Authority, BoundServer, CertificateStatus, ConsolePaths,
-    GateUser, Host, HostError, LiveSource, Notice, Report, Served, SetupCode, Stopper, StreamClose,
-    UserRecord, WebrtcServer, apply_compression, apply_cors, build_router, redirect_router,
+    GateUser, Host, HostError, LiveSource, Mailer, Notice, Report, Served, SetupCode, Stopper,
+    StreamClose, UserRecord, WebrtcServer, apply_compression, apply_cors, build_router,
+    redirect_router,
 };
-use pyo3::exceptions::{PyRuntimeError, PyValueError};
+use pyo3::exceptions::{PyConnectionError, PyRuntimeError, PyValueError};
 use pyo3::prelude::*;
 use pyo3_stub_gen::derive::{gen_stub_pyclass, gen_stub_pymethods};
 use serde_json::Value;
@@ -857,6 +858,19 @@ impl NativeServer {
 #[gen_stub_pymethods]
 #[pymethods]
 impl NativeServer {
+    /// Connect to the mail server `email` configures and sign in without sending anything.
+    ///
+    /// Raises `ConnectionError` with the mail server's answer when it cannot be reached or
+    /// refuses the sign-in.
+    #[staticmethod]
+    #[gen_stub(override_return_type(type_repr = "typing.Awaitable[None]", imports = ("typing")))]
+    fn check_mail<'py>(py: Python<'py>, email: &crate::EmailConfig) -> PyResult<Bound<'py, PyAny>> {
+        let mailer = Mailer::new(&email.inner).map_err(to_value_error)?;
+        pyo3_async_runtimes::tokio::future_into_py(py, async move {
+            mailer.test().await.map_err(PyConnectionError::new_err)
+        })
+    }
+
     /// Read the HTTPS certificate the way the listener does, without writing anything, and
     /// answer when it expires, in seconds since the Unix epoch, what startup does to a
     /// managed one, and the warning a managed one's authority draws close to expiry.

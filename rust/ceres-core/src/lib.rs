@@ -28,8 +28,8 @@ use std::net::IpAddr;
 use std::path::{Path, PathBuf};
 
 use ceres_config::{
-    ByteSize, EngineMount, MaybeSequence, MountAccess, Name, ServerCertificateConfig, TimeDelta,
-    TlsVersion,
+    ByteSize, EmailSecurity, EngineMount, MaybeSequence, MountAccess, Name,
+    ServerCertificateConfig, TimeDelta, TlsVersion,
 };
 use ceres_macros::python_config;
 use pyo3::prelude::*;
@@ -63,6 +63,27 @@ python_config! {
         label: Option<String>,
         /// Path to a favicon image served by the console.
         favicon: Option<PathBuf>,
+        /// Address people reach the console at, such as `https://ceres.example.com`. Links in
+        /// mail point here, and `email` requires it.
+        url: Option<String>,
+    }
+
+    /// The mail server the engine sends password reset and invitation mail through.
+    EmailConfig(ceres_config::EmailConfig, ceres_config::RawEmailConfig) {
+        /// Host name of the mail server.
+        host: String,
+        /// Port of the mail server, 465 for `tls`, 587 for `starttls` and 25 for `none` when
+        /// omitted.
+        port: u16,
+        /// How the connection is secured: `"tls"`, `"starttls"` or `"none"`.
+        #[python(any = "str")]
+        security: EmailSecurity,
+        /// User to sign in to the mail server as.
+        username: Option<String>,
+        /// Password to sign in to the mail server with.
+        password: Option<ceres_config::Secret>,
+        /// Sender of every mail, as `address@example.com` or `Name <address@example.com>`.
+        sender: String,
     }
 
     /// How late a scheduled job, pruner, or exporter run may still start.
@@ -244,6 +265,7 @@ fn ceres_core(module: &Bound<'_, PyModule>) -> PyResult<()> {
     logging::install_logger();
     module.add_class::<ServiceConfig>()?;
     module.add_class::<ConsoleConfig>()?;
+    module.add_class::<EmailConfig>()?;
     module.add_class::<SchedulingConfig>()?;
     module.add_class::<EngineMetricsConfig>()?;
     module.add_class::<EngineConfig>()?;

@@ -385,6 +385,10 @@ from the package, `from ceres import Component`.
     options:
       heading_level: 3
 
+::: ceres.user_password_reset.UserPasswordReset
+    options:
+      heading_level: 3
+
 ::: ceres.group.Group
     options:
       heading_level: 3
@@ -529,7 +533,7 @@ Type alias accepting either a raw JSON object or a typed `ParticleData` instance
 
 ### `Entity`
 
-`Message`, `Particle`, `Alert`, `LogEntry`, `User`, `Variable`, `UserVariable`, `UserInvite`, `Workspace`, `WorkspaceEdit`, `Group`, `GroupMembership`, `UserPermission`, `GroupPermission`
+`Message`, `Particle`, `Alert`, `LogEntry`, `User`, `Variable`, `UserVariable`, `UserInvite`, `UserPasswordReset`, `Workspace`, `WorkspaceEdit`, `Group`, `GroupMembership`, `UserPermission`, `GroupPermission`
 
 ### `ExportKey`
 

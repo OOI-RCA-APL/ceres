@@ -61,8 +61,13 @@ fn pending_setup_code(project: &Project) -> Option<String> {
     features.setup.is_some().then_some(code)
 }
 
-/// Build the web console URL from the project's server configuration.
+/// The web console's address: `console.url` when set, else one built from the server
+/// configuration.
 pub(crate) fn console_url(meta: &ConfigMeta) -> Result<String> {
+    if let Some(url) = &meta.console.url {
+        return Ok(url.clone());
+    }
+
     let Some((scheme, port)) = meta.server.console_listener() else {
         fail!(
             "Server is not configured. Add a `server.https` or `server.http` listener to \
@@ -99,6 +104,15 @@ mod tests {
         assert_eq!(console_url(&meta).unwrap(), "http://[::1]:80");
         let meta = ConfigMeta::parse("server:\n  bind: '::'\n  http: {}\n").unwrap();
         assert_eq!(console_url(&meta).unwrap(), "http://localhost:80");
+    }
+
+    #[test]
+    fn the_configured_address_wins() {
+        let meta = ConfigMeta::parse(
+            "console:\n  url: https://ceres.example.com/\nserver:\n  http:\n    port: 8080\n",
+        )
+        .unwrap();
+        assert_eq!(console_url(&meta).unwrap(), "https://ceres.example.com");
     }
 
     #[test]

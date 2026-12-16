@@ -862,6 +862,101 @@ Load user-invites from a file, reporting how many.
 | `--format` `FORMAT` |  | The file's shape. Inferred from its extension when unset. |
 | `--on-conflict` `MODE` |  | What to do about a row whose key already exists. |
 
+### `ceres user-password-resets`
+
+Manage user-password-resets.
+
+#### `ceres user-password-resets select`
+
+Retrieve user-password-resets.
+
+| Option | Required | Description |
+| --- | --- | --- |
+| `<FIELDS>` |  | Output only these fields, each optionally renamed as `alias:field`. A field may be a path into data, such as `depth:data.depth`. |
+| `-o`, `--output` `PATH` |  | Write to this file rather than standard output. |
+| `-f`, `--format` `FORMAT` |  | Render as JSON lines, CSV, or a table. JSON lines unless --output names a file the shape can be read from. |
+| `--field` `[ALIAS:]FIELD` |  | Output only this field, optionally renamed. Repeatable. |
+| `--header` |  | Write a CSV header row, which is the default. `--no-header` omits it. |
+| `--where` `VALUE` |  | Only user-password-resets meeting this condition, `field operator value` such as `data.depth > 10` or a YAML tree such as `{or: [{level: {ge: warning}}]}`. Repeatable. |
+| `--order` `VALUE` |  | Sort by this field, `field:desc` to reverse. Repeatable. |
+| `--limit` `VALUE` |  | Return at most this many user-password-resets. |
+| `--offset` `VALUE` |  | Skip this many user-password-resets before returning any. |
+
+#### `ceres user-password-resets count`
+
+Count user-password-resets.
+
+| Option | Required | Description |
+| --- | --- | --- |
+| `-o`, `--output` `PATH` |  | Write to this file rather than standard output. |
+| `--where` `VALUE` |  | Only user-password-resets meeting this condition, `field operator value` such as `data.depth > 10` or a YAML tree such as `{or: [{level: {ge: warning}}]}`. Repeatable. |
+
+#### `ceres user-password-resets any`
+
+Check whether any user-password-resets match, reporting through the exit status.
+
+| Option | Required | Description |
+| --- | --- | --- |
+| `-o`, `--output` `PATH` |  | Write to this file rather than standard output. |
+| `--where` `VALUE` |  | Only user-password-resets meeting this condition, `field operator value` such as `data.depth > 10` or a YAML tree such as `{or: [{level: {ge: warning}}]}`. Repeatable. |
+
+#### `ceres user-password-resets create`
+
+Create a user password reset.
+
+| Option | Required | Description |
+| --- | --- | --- |
+| `-o`, `--output` `PATH` |  | Write to this file rather than standard output. |
+| `-f`, `--format` `FORMAT` |  | Render as JSON lines, CSV, or a table. JSON lines unless --output names a file the shape can be read from. |
+| `--field` `[ALIAS:]FIELD` |  | Output only this field, optionally renamed. Repeatable. |
+| `--header` |  | Write a CSV header row, which is the default. `--no-header` omits it. |
+| `--user-id` `VALUE` | yes | The user password reset's user-id. |
+| `--token` `VALUE` | yes | The user password reset's token. |
+| `--expires` `VALUE` | yes | The user password reset's expires. |
+| `--created` `VALUE` | yes | The user password reset's created. |
+| `--requester-id` `VALUE` |  | The user password reset's requester-id. |
+
+#### `ceres user-password-resets update`
+
+Update user-password-resets, reporting how many changed.
+
+| Option | Required | Description |
+| --- | --- | --- |
+| `--set` `OBJECT` | yes | Values to set, as a JSON or YAML object. |
+| `--confirm` |  | Ask before writing, which is the default when standard input is a terminal. |
+| `-y`, `--no-confirm` |  | Write without asking. |
+| `--collect` |  | Output the updated rows rather than how many. Ordering is not preserved. |
+| `-o`, `--output` `PATH` |  | Write to this file rather than standard output. |
+| `-f`, `--format` `FORMAT` |  | Render as JSON lines, CSV, or a table. JSON lines unless --output names a file the shape can be read from. |
+| `--field` `[ALIAS:]FIELD` |  | Output only this field, optionally renamed. Repeatable. |
+| `--header` |  | Write a CSV header row, which is the default. `--no-header` omits it. |
+| `--where` `VALUE` |  | Only user-password-resets meeting this condition, `field operator value` such as `data.depth > 10` or a YAML tree such as `{or: [{level: {ge: warning}}]}`. Repeatable. |
+
+#### `ceres user-password-resets delete`
+
+Delete user-password-resets, reporting how many were removed.
+
+| Option | Required | Description |
+| --- | --- | --- |
+| `--confirm` |  | Ask before writing, which is the default when standard input is a terminal. |
+| `-y`, `--no-confirm` |  | Write without asking. |
+| `--collect` |  | Output the deleted rows rather than how many. Ordering is not preserved. |
+| `-o`, `--output` `PATH` |  | Write to this file rather than standard output. |
+| `-f`, `--format` `FORMAT` |  | Render as JSON lines, CSV, or a table. JSON lines unless --output names a file the shape can be read from. |
+| `--field` `[ALIAS:]FIELD` |  | Output only this field, optionally renamed. Repeatable. |
+| `--header` |  | Write a CSV header row, which is the default. `--no-header` omits it. |
+| `--where` `VALUE` |  | Only user-password-resets meeting this condition, `field operator value` such as `data.depth > 10` or a YAML tree such as `{or: [{level: {ge: warning}}]}`. Repeatable. |
+
+#### `ceres user-password-resets load`
+
+Load user-password-resets from a file, reporting how many.
+
+| Option | Required | Description |
+| --- | --- | --- |
+| `<PATH>` | yes | The file to read user-password-resets from. |
+| `--format` `FORMAT` |  | The file's shape. Inferred from its extension when unset. |
+| `--on-conflict` `MODE` |  | What to do about a row whose key already exists. |
+
 ### `ceres user-variables`
 
 Manage user-variables.

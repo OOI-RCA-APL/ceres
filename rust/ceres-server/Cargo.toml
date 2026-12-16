@@ -22,6 +22,16 @@ fancy-regex = "0.16"
 form_urlencoded = "1"
 futures-util = { version = "0.3.33", default-features = false }
 jsonwebtoken = { version = "11", default-features = false, features = ["rust_crypto"] }
+# The OS trust store verifies a mail relay, which often carries an internal authority's
+# certificate.
+lettre = { version = "0.11.26", default-features = false, features = [
+    "builder",
+    "ring",
+    "rustls-native-certs",
+    "smtp-transport",
+    "tokio1",
+    "tokio1-rustls",
+] }
 libc = "0.2"
 log = "0.4"
 percent-encoding = "2"

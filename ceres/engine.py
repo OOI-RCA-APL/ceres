@@ -1067,12 +1067,14 @@ class Engine(Node):
         self._server_override = override
 
     def _served_checks(self, checks: Sequence[ConfigCheckType]) -> Sequence[ConfigCheckType]:
-        """Answer `checks` without the server check when the configured listeners are
-        overridden rather than served."""
-        if self._server_override is None:
-            return checks
+        """Answer `checks` without the mail check, which would let a mail outage stop the
+        engine, and without the server check when the configured listeners are overridden
+        rather than served."""
+        skipped = {ConfigCheckType.EMAIL}
+        if self._server_override is not None:
+            skipped.add(ConfigCheckType.SERVER)
 
-        return tuple(check for check in checks if check != ConfigCheckType.SERVER)
+        return tuple(check for check in checks if check not in skipped)
 
     async def hash_password(self, password: str) -> PasswordHash:
         """Hash a plaintext password using the engine's database password hasher."""
