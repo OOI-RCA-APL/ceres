@@ -147,6 +147,26 @@ const hiddenColumnItems = $computed<DropdownMenuItem[]>(() =>
   })),
 )
 
+/** The data fields a particle view can show as columns of their own, each field once however
+many types declare it, the ones shown checked. */
+const dataColumnItems = $computed<DropdownMenuItem[]>(() => {
+  if (widget.type !== 'particles') {
+    return []
+  }
+
+  const particles = widget
+  return uniqBy(dataFilterDefinitions, (definition) => definition.field).map((definition) => ({
+    label: definition.label,
+    type: 'checkbox' as const,
+    checked: particles.dataColumns.includes(definition.field),
+    onUpdateChecked: (checked: boolean) => {
+      particles.dataColumns = checked
+        ? [...particles.dataColumns, definition.field]
+        : particles.dataColumns.filter((path) => path !== definition.field)
+    },
+  }))
+})
+
 /** The fields the bar's conditions name, wherever they nest, for marking filtered columns. */
 const activeFields = $computed(() => {
   const fields = new Set<string>()
@@ -743,6 +763,18 @@ useStream(debouncedFilter as never, async (record: Record) => {
       </div>
       <!-- Beside the header rather than over it, so the count stays put while the columns
       scroll under it and needs no background of its own to stay readable. -->
+      <c-dropdown-menu v-if="dataColumnItems.length > 0" :items="dataColumnItems" size="sm">
+        <button
+          :class="[
+            'border-default text-muted hover:text-default flex h-4.75 shrink-0 cursor-pointer',
+            'items-center gap-1 border-l pr-1.5 pl-2 text-3xs whitespace-nowrap',
+          ]"
+          type="button"
+        >
+          Data Columns
+          <c-icon :name="icons.chevronDown" size="9.5" />
+        </button>
+      </c-dropdown-menu>
       <c-dropdown-menu v-if="hiddenColumns.length > 0" :items="hiddenColumnItems" size="sm">
         <button
           :class="[
@@ -797,6 +829,7 @@ useStream(debouncedFilter as never, async (record: Record) => {
           <c-record-view-particle
             v-else-if="widget.type === 'particles'"
             :key="(item as Record).id"
+            :data-columns="(widget as ParticlesWidget).dataColumns"
             :particle="item as never"
           />
           <c-record-view-alert

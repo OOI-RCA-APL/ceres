@@ -61,6 +61,11 @@ export const ParticlesWidgetModel = BaseWidgetModel.extend({
   filter: ParticleFilterModel.catch(() => ({})),
   query: filterQueryModel('particles'),
   hiddenColumns: HiddenColumnsModel,
+  /** Data fields shown as columns of their own beside the data, by path such as `data.depth`. */
+  dataColumns: z
+    .string()
+    .array()
+    .catch(() => []),
 })
 
 export type AlertsWidget = z.infer<typeof AlertsWidgetModel>

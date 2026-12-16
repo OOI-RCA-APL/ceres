@@ -46,4 +46,44 @@ test.describe('the filter bar', () => {
       and: [{ type: { eq: 'reading' } }, { 'data.value': { ge: 5 } }],
     })
   })
+
+  test('shows a declared data field as a column of its own', async ({ admin, engine, page }) => {
+    const name = 'Reading Columns'
+    const record = { type: 'button', name: 'Record', address: '@device', action: 'record' }
+    const workspace = {
+      layout: [
+        { height: 'auto', widgets: [{ ...record, locked: true, confirm: false }] },
+        { height: 300, widgets: [{ type: 'particles', name: 'Readings', query: [] }] },
+      ],
+      meta: {},
+    }
+    await engine.ceres(
+      'workspaces',
+      'create',
+      '--name',
+      name,
+      '--scope',
+      '@device',
+      '--data',
+      JSON.stringify(workspace),
+    )
+    await login(page, admin)
+    await page.goto('/components/@device')
+    await page.getByRole('tab', { name }).click()
+    await page.getByRole('button', { name: 'Record' }).click()
+
+    await page.getByRole('button', { name: 'Data Columns' }).click()
+    await page.getByRole('menuitemcheckbox', { name: 'Value' }).click()
+    await page.keyboard.press('Escape')
+
+    await expect(page.getByRole('button', { name: 'Value', exact: true })).toBeVisible()
+    // A stored particle publishes no live event the way a sieved one does, so the view reads it
+    // once it is written.
+    await expect(async () => {
+      await page.reload()
+      await expect(page.getByRole('cell', { name: '1008.25', exact: true })).toBeVisible({
+        timeout: 1000,
+      })
+    }).toPass()
+  })
 })
