@@ -443,6 +443,16 @@ impl RecordDimension {
     }
 }
 
+/// The query keys that order, page or thin a list of records, which only a listing takes.
+pub const LIST_QUERY_KEYS: [&str; 6] = [
+    "order",
+    "limit",
+    "offset",
+    "subsample",
+    "subsample_every",
+    "subsample_select",
+];
+
 /// What an aggregate computes beyond the filter that picks its records.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash, Deserialize, Serialize)]
 pub struct RecordAggregateRequest {
@@ -455,16 +465,6 @@ pub struct RecordAggregateRequest {
 }
 
 impl RecordAggregateRequest {
-    /// The filter keys an aggregate refuses, since it has no row order or page.
-    pub const UNORDERED_KEYS: [&str; 6] = [
-        "order",
-        "limit",
-        "offset",
-        "subsample",
-        "subsample_every",
-        "subsample_select",
-    ];
-
     /// The segments of a particle data field path, `None` unless every segment is a plain
     /// name, which keeps the path safe to write into SQL.
     pub fn field_path(field: &str) -> Option<Vec<&str>> {

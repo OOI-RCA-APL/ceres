@@ -1192,6 +1192,19 @@ impl Parsed {
             }
             KeyRole::Window(operator) => {
                 let value = value.scalar(key)?;
+                // A duration counts back from the query's clock, so it bounds the timestamp
+                // as an `age` condition rather than a fixed time.
+                if matches!(operator, WindowOp::After | WindowOp::Before)
+                    && parse_timestamp(&value).is_err()
+                    && parse_duration(&value).is_ok()
+                {
+                    let condition = serde_json::json!({ key: value });
+                    self.node
+                        .conditions
+                        .push(Condition::parse(table, &condition)?);
+                    return Ok(());
+                }
+
                 match operator {
                     WindowOp::After => {
                         set_once(&mut self.node.after, key, parse_timestamp(&value)?)?;
@@ -1328,14 +1341,18 @@ impl Parsed {
     /// group's query controls, exactly as the Python model validator does.
     fn finish(mut self) -> Result<Self, Refusal> {
         // A count-based subsample needs a bounded time range, and whether one exists
-        // follows from which range fields are set, never from the clock.
+        // follows from which range fields are set, never from the clock. A condition
+        // bounds the range whatever clock plans it.
         if self.node.subsample.is_some() {
+            let planned = self.node.condition_plan(resolve_now(None));
             let has_start = self.node.after.is_some()
                 || self.node.timespan.is_some()
-                || self.node.max_age.is_some();
+                || self.node.max_age.is_some()
+                || planned.as_ref().is_some_and(|plan| plan.start.is_some());
             let has_end = self.node.before.is_some()
                 || self.node.timespan.is_some()
-                || self.node.min_age.is_some();
+                || self.node.min_age.is_some()
+                || planned.as_ref().is_some_and(|plan| plan.end.is_some());
             if !has_start || !has_end {
                 let subject = match (has_start, has_end) {
                     (false, false) => "Start and end time",
@@ -3055,6 +3072,7 @@ fn order_by(statement: &mut SelectStatement, term: OrderTerm, dialect: SqlDialec
 
 #[cfg(test)]
 mod tests {
+    use chrono::NaiveDate;
     use sea_query::SqliteQueryBuilder;
 
     use super::*;
@@ -3359,6 +3377,43 @@ mod tests {
                 &pairs(&[("subsample", "10"), ("timespan", "1h")]),
             )
             .is_ok()
+        );
+
+        // So do a duration counted back and a `where` bound.
+        assert!(
+            RecordFilter::parse(
+                RecordTable::Particles,
+                &pairs(&[
+                    ("subsample", "10"),
+                    ("after", "2h"),
+                    ("where", "timestamp < 2026-07-30T00:00:00Z")
+                ]),
+            )
+            .is_ok()
+        );
+    }
+
+    #[test]
+    fn a_duration_window_counts_back_from_the_clock() {
+        let now = NaiveDate::from_ymd_opt(2026, 7, 30)
+            .unwrap()
+            .and_hms_opt(12, 0, 0)
+            .unwrap();
+        let filter = RecordFilter::parse(
+            RecordTable::Particles,
+            &pairs(&[("after", "2h"), ("before", "30m")]),
+        )
+        .unwrap();
+        let sql = filter
+            .statement(SqlDialect::SqliteText, Some(now))
+            .to_string(SqliteQueryBuilder);
+
+        assert!(
+            sql.contains(
+                "\"timestamp\" >= '2026-07-30 10:00:00.000000' AND \"timestamp\" < \
+                 '2026-07-30 11:30:00.000000'"
+            ),
+            "{sql}"
         );
     }
 

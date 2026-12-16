@@ -9,8 +9,8 @@ use std::collections::BTreeMap;
 use std::sync::Mutex;
 
 use ceres_entities::{
-    FieldStatistics, RecordAggregate, RecordAggregateBucket, RecordAggregateRequest,
-    RecordCountBucket, RecordDimension, RecordTotals,
+    FieldStatistics, LIST_QUERY_KEYS, RecordAggregate, RecordAggregateBucket,
+    RecordAggregateRequest, RecordCountBucket, RecordDimension, RecordTotals,
 };
 use chrono::{DateTime, Datelike, Months, SecondsFormat, TimeDelta, TimeZone, Utc};
 use hashlink::LruCache;
@@ -81,7 +81,7 @@ impl AggregateQuery {
         let before = before.unwrap_or(now);
         let unordered = pairs
             .iter()
-            .any(|(key, _)| RecordAggregateRequest::UNORDERED_KEYS.contains(&key.as_str()));
+            .any(|(key, _)| LIST_QUERY_KEYS.contains(&key.as_str()));
         let foreign = request
             .by
             .iter()

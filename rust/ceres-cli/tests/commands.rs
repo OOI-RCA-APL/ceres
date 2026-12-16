@@ -216,12 +216,12 @@ async fn a_select_reads_the_rows_it_was_filtered_to() {
     let all = succeeded(&project.run(&["variables", "select"]));
     assert_eq!(all.lines().count(), 4, "{all}");
 
-    let filtered = succeeded(&project.run(&["variables", "select", "--address", "@motor"]));
+    let filtered = succeeded(&project.run(&["variables", "select", "--where", "address = @motor"]));
     assert_eq!(filtered.lines().count(), 2, "{filtered}");
 
     // A repeated key matches any of its values.
     let several =
-        succeeded(&project.run(&["variables", "select", "--name", "speed", "--name", "torque"]));
+        succeeded(&project.run(&["variables", "select", "--where", "name = [speed, torque]"]));
     assert_eq!(several.lines().count(), 2, "{several}");
 }
 
@@ -232,8 +232,8 @@ async fn a_projection_selects_and_renames_the_output_fields() {
     let rows = succeeded(&project.run(&[
         "variables",
         "select",
-        "--address",
-        "@motor",
+        "--where",
+        "address = @motor",
         "label:name",
         "--format",
         "csv",
@@ -252,12 +252,12 @@ async fn a_count_and_an_existence_check_report_through_their_status() {
 
     assert_eq!(succeeded(&project.run(&["variables", "count"])).trim(), "4");
 
-    let present = project.run(&["variables", "any", "--name", "speed"]);
+    let present = project.run(&["variables", "any", "--where", "name = speed"]);
     assert!(present.status.success());
     assert_eq!(succeeded(&present).trim(), "true");
 
     // Nothing matching is the answer a shell condition reads off the exit status.
-    let absent = project.run(&["variables", "any", "--name", "nope"]);
+    let absent = project.run(&["variables", "any", "--where", "name = nope"]);
     assert_eq!(absent.status.code(), Some(1));
     assert_eq!(String::from_utf8_lossy(&absent.stdout).trim(), "false");
 }
@@ -292,15 +292,20 @@ async fn a_write_goes_through_only_when_it_was_told_not_to_ask() {
 
     // Tests do not run at a terminal so a write that would ask is refused rather than
     // assumed. The rows stay exactly as they were.
-    let asked = project.run(&["variables", "delete", "--address", "@motor"]);
+    let asked = project.run(&["variables", "delete", "--where", "address = @motor"]);
     assert!(!asked.status.success());
     let refusal = String::from_utf8_lossy(&asked.stderr);
     assert!(refusal.contains("--no-confirm"), "{refusal}");
     assert_eq!(project.variables().await.len(), 4);
 
     // Saying so lets it through.
-    let deleted =
-        succeeded(&project.run(&["variables", "delete", "--address", "@motor", "--no-confirm"]));
+    let deleted = succeeded(&project.run(&[
+        "variables",
+        "delete",
+        "--where",
+        "address = @motor",
+        "--no-confirm",
+    ]));
     assert_eq!(deleted.trim(), "2");
 
     let left = project.variables().await;
@@ -318,8 +323,8 @@ async fn an_update_sets_the_values_it_was_given() {
     let updated = succeeded(&project.run(&[
         "variables",
         "update",
-        "--name",
-        "speed",
+        "--where",
+        "name = speed",
         "--set",
         "{\"value\": 9}",
         "--no-confirm",
@@ -366,12 +371,12 @@ async fn a_load_of_a_file_that_is_not_there_says_so_and_changes_nothing() {
 async fn an_unknown_flag_is_refused_with_the_one_that_was_meant() {
     let project = Project::seed().await;
 
-    let refused = project.run(&["variables", "select", "--naem", "speed"]);
+    let refused = project.run(&["variables", "select", "--wher", "name = speed"]);
     assert_eq!(refused.status.code(), Some(2));
 
     let message = String::from_utf8_lossy(&refused.stderr);
-    assert!(message.contains("--naem"), "{message}");
-    assert!(message.contains("--name"), "{message}");
+    assert!(message.contains("--wher"), "{message}");
+    assert!(message.contains("--where"), "{message}");
 }
 
 #[tokio::test]
@@ -379,16 +384,13 @@ async fn help_is_answered_without_starting_an_interpreter() {
     let project = Project::seed().await;
 
     let help = succeeded(&project.run(&["variables", "select", "--help"]));
-    // The filter surface is generated from the entity's own fields so the table's
-    // columns and the operations over them are all listed.
-    assert!(help.contains("--address"), "{help}");
-    assert!(help.contains("--name-contains"), "{help}");
+    assert!(help.contains("--where"), "{help}");
     assert!(help.contains("--limit"), "{help}");
-    // Booleans advertise the half that is not listed separately.
-    assert!(help.contains("--no-internal"), "{help}");
+    // A field or an operator is written inside a condition.
+    assert!(!help.contains("--name-contains"), "{help}");
     // And each verb carries examples written against this table's own fields.
     assert!(
-        help.contains("ceres variables select --address @motor"),
+        help.contains("ceres variables select --where 'address = @motor'"),
         "{help}"
     );
 }
@@ -397,7 +399,8 @@ async fn help_is_answered_without_starting_an_interpreter() {
 async fn a_dump_asked_for_columns_is_drawn_as_a_table() {
     let project = Project::seed().await;
 
-    let table = succeeded(&project.watched(&["variables", "select", "--address", "@motor"]));
+    let table =
+        succeeded(&project.watched(&["variables", "select", "--where", "address = @motor"]));
     assert!(table.contains('\u{256d}'), "{table}");
     assert!(table.contains("speed"), "{table}");
     assert!(table.contains("torque"), "{table}");
@@ -406,7 +409,7 @@ async fn a_dump_asked_for_columns_is_drawn_as_a_table() {
 
     // The same command without it is JSON lines, the default for every dump, so a
     // script reads the same bytes either way.
-    let piped = succeeded(&project.run(&["variables", "select", "--address", "@motor"]));
+    let piped = succeeded(&project.run(&["variables", "select", "--where", "address = @motor"]));
     assert!(piped.starts_with('{'), "{piped}");
 }
 
@@ -438,14 +441,14 @@ async fn a_one_value_answer_is_colored_like_the_same_value_in_a_row() {
     // is applied where they are written and is worth pinning here.
     let counted = succeeded(&project.run_with(
         &["--color"],
-        &["variables", "count", "--address", "@motor"],
+        &["variables", "count", "--where", "address = @motor"],
         &[],
     ));
     assert!(counted.contains('\u{1b}'), "{counted}");
     assert!(counted.contains('2'), "{counted}");
 
     // Piped, it stays the bare number a script captures.
-    let piped = succeeded(&project.run(&["variables", "count", "--address", "@motor"]));
+    let piped = succeeded(&project.run(&["variables", "count", "--where", "address = @motor"]));
     assert_eq!(piped.trim(), "2");
     assert!(!piped.contains('\u{1b}'), "{piped}");
 }
@@ -487,7 +490,12 @@ async fn a_dump_written_to_a_file_carries_no_color_into_it() {
 async fn a_dump_of_nothing_says_so_rather_than_printing_an_empty_box() {
     let project = Project::seed().await;
 
-    let drawn = project.watched(&["variables", "select", "--name", "nothing-matches-this"]);
+    let drawn = project.watched(&[
+        "variables",
+        "select",
+        "--where",
+        "name = nothing-matches-this",
+    ]);
     assert_eq!(succeeded(&drawn).trim(), "No rows.");
 }
 
@@ -500,8 +508,8 @@ async fn a_collected_write_hands_back_the_rows_it_touched() {
     let touched = succeeded(&project.run(&[
         "variables",
         "update",
-        "--address",
-        "@motor",
+        "--where",
+        "address = @motor",
         "--set",
         "{\"value\": 9}",
         "--no-confirm",
@@ -519,8 +527,8 @@ async fn a_collected_write_hands_back_the_rows_it_touched() {
     let gone = succeeded(&project.run(&[
         "variables",
         "delete",
-        "--address",
-        "@motor",
+        "--where",
+        "address = @motor",
         "--no-confirm",
         "--collect",
     ]));
@@ -536,8 +544,8 @@ async fn a_set_value_the_writer_will_not_take_says_why() {
     let unknown = project.run(&[
         "variables",
         "update",
-        "--name",
-        "speed",
+        "--where",
+        "name = speed",
         "--set",
         "{\"nope\": 1}",
         "--no-confirm",
@@ -551,8 +559,8 @@ async fn a_set_value_the_writer_will_not_take_says_why() {
     let identity = project.run(&[
         "variables",
         "update",
-        "--name",
-        "speed",
+        "--where",
+        "name = speed",
         "--set",
         "{\"address\": \"@elsewhere\"}",
         "--no-confirm",
@@ -640,8 +648,8 @@ async fn a_csv_dump_carries_its_header_even_with_no_rows() {
     let empty = succeeded(&project.run(&[
         "variables",
         "select",
-        "--name",
-        "nothing-matches-this",
+        "--where",
+        "name = nothing-matches-this",
         "--format",
         "csv",
     ]));
@@ -651,8 +659,8 @@ async fn a_csv_dump_carries_its_header_even_with_no_rows() {
     let rows = succeeded(&project.run(&[
         "variables",
         "select",
-        "--address",
-        "@motor",
+        "--where",
+        "address = @motor",
         "--format",
         "csv",
         "--no-header",
@@ -694,19 +702,24 @@ async fn the_groups_and_grants_tables_serve_the_whole_verb_set() {
     let updated = succeeded(&project.run(&[
         "groups",
         "update",
-        "--name",
-        "viewers",
+        "--where",
+        "name = viewers",
         "--set",
         "{\"description\": \"read only\"}",
         "--no-confirm",
     ]));
     assert_eq!(updated.trim(), "1", "{updated}");
 
-    let read = succeeded(&project.run(&["groups", "select", "--name", "viewers"]));
+    let read = succeeded(&project.run(&["groups", "select", "--where", "name = viewers"]));
     assert!(read.contains("\"description\":\"read only\""), "{read}");
 
-    let deleted =
-        succeeded(&project.run(&["groups", "delete", "--name", "viewers", "--no-confirm"]));
+    let deleted = succeeded(&project.run(&[
+        "groups",
+        "delete",
+        "--where",
+        "name = viewers",
+        "--no-confirm",
+    ]));
     assert_eq!(deleted.trim(), "1", "{deleted}");
 
     let left = succeeded(&project.run(&["groups", "count"]));
@@ -731,18 +744,20 @@ async fn a_grant_filters_and_collects_on_its_enum_columns() {
         "view",
     ]));
 
-    let matched = succeeded(&project.run(&["group-permissions", "count", "--level", "view"]));
+    let matched =
+        succeeded(&project.run(&["group-permissions", "count", "--where", "level = view"]));
     assert_eq!(matched.trim(), "1", "{matched}");
 
-    let missed = succeeded(&project.run(&["group-permissions", "count", "--level", "manage"]));
+    let missed =
+        succeeded(&project.run(&["group-permissions", "count", "--where", "level = manage"]));
     assert_eq!(missed.trim(), "0", "{missed}");
 
     // The rows a write touched come back from the write itself.
     let raised = succeeded(&project.run(&[
         "group-permissions",
         "update",
-        "--target-type",
-        "tag",
+        "--where",
+        "target_type = tag",
         "--set",
         "{\"level\": \"manage\"}",
         "--no-confirm",
@@ -759,10 +774,10 @@ async fn a_grant_refuses_a_level_the_schema_cannot_store() {
     // be turned away while the filter or the row is still being read because a value
     // that reaches the database comes back as a constraint violation naming the
     // constraint, which tells the reader nothing about what they typed.
-    let filtered = project.run(&["group-permissions", "count", "--level", "deny"]);
+    let filtered = project.run(&["group-permissions", "count", "--where", "level = deny"]);
     assert!(!filtered.status.success());
     let complaint = String::from_utf8_lossy(&filtered.stderr);
-    assert!(complaint.contains("invalid level"), "{complaint}");
+    assert!(complaint.contains("deny"), "{complaint}");
 
     let created = project.run(&[
         "group-permissions",
@@ -802,8 +817,12 @@ async fn a_user_grant_reads_and_writes_like_a_group_grant() {
         "operate",
     ]));
 
-    let read =
-        succeeded(&project.run(&["user-permissions", "select", "--target-type", "component"]));
+    let read = succeeded(&project.run(&[
+        "user-permissions",
+        "select",
+        "--where",
+        "target_type = component",
+    ]));
     assert!(read.contains("\"target\":\"@motor\""), "{read}");
     assert!(read.contains("\"level\":\"operate\""), "{read}");
 

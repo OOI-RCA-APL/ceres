@@ -144,9 +144,9 @@ mod tests {
             RecordTable::Messages,
             &[
                 "select",
-                "--address",
-                "@sensor.temp",
-                "--max-age=2h",
+                "--where",
+                "address = @sensor.temp",
+                "--after=2h",
                 "--order",
                 "timestamp:desc",
             ],
@@ -155,8 +155,8 @@ mod tests {
         assert_eq!(
             invocation.pairs,
             vec![
-                ("address".to_string(), "@sensor.temp".to_string()),
-                ("max_age".to_string(), "2h".to_string()),
+                ("where".to_string(), "address = @sensor.temp".to_string()),
+                ("after".to_string(), "2h".to_string()),
                 ("order".to_string(), "timestamp:desc".to_string()),
             ]
         );
@@ -234,19 +234,26 @@ mod tests {
     }
 
     #[test]
-    fn a_repeated_key_folds_into_a_set() {
+    fn repeated_conditions_keep_each_value() {
         let invocation = read(
             RecordTable::Messages,
-            &["select", "--address", "@a", "--address", "@b"],
+            &[
+                "select",
+                "--where",
+                "address = @a",
+                "--where",
+                "direction = receive",
+            ],
         );
 
         assert_eq!(
             invocation.pairs,
             vec![
-                ("address".to_string(), "@a".to_string()),
-                ("address".to_string(), "@b".to_string()),
+                ("where".to_string(), "address = @a".to_string()),
+                ("where".to_string(), "direction = receive".to_string()),
             ]
         );
+        assert!(RecordFilter::parse(RecordTable::Messages, &invocation.pairs).is_ok());
     }
 
     #[test]

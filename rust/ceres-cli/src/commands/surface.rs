@@ -110,19 +110,27 @@ impl Table {
     /// run against their own data teaches them nothing.
     fn example_filter(self) -> &'static str {
         match self {
-            Self::Record(RecordTable::Alerts) => "--address @sensor.temp --max-age 24h",
-            Self::Record(RecordTable::Logs) => "--min-level warning --max-age 1h",
-            Self::Record(RecordTable::Messages) => "--address @sensor.temp --max-age 2h",
-            Self::Record(RecordTable::Particles) => "--address @sensor.temp --after 2026-01-01",
-            Self::Entity(EntityTable::UserVariables) => "--name theme",
-            Self::Entity(EntityTable::Users) => "--username ada",
-            Self::Entity(EntityTable::Variables) => "--address @motor --name speed",
-            Self::Entity(EntityTable::Workspaces) => "--name Overview",
-            Self::Entity(EntityTable::WorkspaceEdits) => "--user-id UUID",
-            Self::Entity(EntityTable::Groups) => "--name operators",
-            Self::Entity(EntityTable::GroupMemberships) => "--group-id UUID",
-            Self::Entity(EntityTable::UserPermissions) => "--user-id UUID --level manage",
-            Self::Entity(EntityTable::GroupPermissions) => "--target-type tag --target outdoor",
+            Self::Record(RecordTable::Alerts) => "--where 'address = @sensor.temp' --after 24h",
+            Self::Record(RecordTable::Logs) => "--where 'level >= warning' --after 1h",
+            Self::Record(RecordTable::Messages) => "--where 'address = @sensor.temp' --after 2h",
+            Self::Record(RecordTable::Particles) => {
+                "--where 'address = @sensor.temp' --where 'data.depth > 10' --after 2026-01-01"
+            }
+            Self::Entity(EntityTable::UserVariables) => "--where 'name = theme'",
+            Self::Entity(EntityTable::Users) => "--where 'username = ada'",
+            Self::Entity(EntityTable::Variables) => {
+                "--where 'address = @motor' --where 'name = speed'"
+            }
+            Self::Entity(EntityTable::Workspaces) => "--where 'name = Overview'",
+            Self::Entity(EntityTable::WorkspaceEdits) => "--where 'user_id = UUID'",
+            Self::Entity(EntityTable::Groups) => "--where 'name = operators'",
+            Self::Entity(EntityTable::GroupMemberships) => "--where 'group_id = UUID'",
+            Self::Entity(EntityTable::UserPermissions) => {
+                "--where '{user_id: UUID, level: manage}'"
+            }
+            Self::Entity(EntityTable::GroupPermissions) => {
+                "--where '{target_type: tag, target: outdoor}'"
+            }
         }
     }
 
@@ -178,12 +186,22 @@ impl Table {
         }
     }
 
-    /// The table's filter keys, each with the argument form its family gives it.
-    pub(crate) fn keys(self) -> Vec<FilterKey> {
-        match self {
+    /// The filter keys the command line offers a verb.
+    ///
+    /// Conditions go through `--where`, with `--after`, `--before` and `--root` beside it.
+    /// The query keys that order, page and thin a result belong to a verb that reads a list.
+    pub(crate) fn keys(self, reading: bool) -> Vec<FilterKey> {
+        let keys = match self {
             Self::Record(table) => RecordFilter::keys(table),
             Self::Entity(table) => EntityFilter::keys(table),
-        }
+        };
+        keys.into_iter()
+            .filter(|key| match key.role {
+                Role::Condition | Role::Root | Role::Window(Window::Absolute) => true,
+                Role::Query | Role::Window(Window::Subsample) => reading,
+                _ => false,
+            })
+            .collect()
     }
 
     /// The columns a create may name, which is a different surface from the filter's.
@@ -232,17 +250,17 @@ impl Table {
                 .about(format!("Retrieve {plural}."))
                 .arg(field_positional())
                 .args(row_arguments())
-                .args(self.filter_arguments()),
+                .args(self.filter_arguments(true)),
             "follow" => command
                 .about(format!("Follow new {plural} as they arrive."))
                 .arg(field_positional())
                 .args(row_arguments())
-                .args(self.filter_arguments()),
+                .args(self.filter_arguments(false)),
             "count" => {
                 let command = command
                     .about(format!("Count {plural}."))
                     .arg(output())
-                    .args(self.filter_arguments());
+                    .args(self.filter_arguments(false));
                 match self {
                     Self::Record(_) => command.arg(
                         Arg::new("every")
@@ -259,7 +277,7 @@ impl Table {
                     "Check whether any {plural} match, reporting through the exit status."
                 ))
                 .arg(output())
-                .args(self.filter_arguments()),
+                .args(self.filter_arguments(false)),
             "create" => command
                 .about(format!("Create a {singular}."))
                 .args(row_arguments())
@@ -275,12 +293,12 @@ impl Table {
                 )
                 .args(write_arguments("updated"))
                 .args(row_arguments())
-                .args(self.filter_arguments()),
+                .args(self.filter_arguments(false)),
             "delete" => command
                 .about(format!("Delete {plural}, reporting how many were removed."))
                 .args(write_arguments("deleted"))
                 .args(row_arguments())
-                .args(self.filter_arguments()),
+                .args(self.filter_arguments(false)),
             "load" => command
                 .about(format!("Load {plural} from a file, reporting how many."))
                 .arg(
@@ -343,12 +361,12 @@ impl Table {
         ]
     }
 
-    /// The filter arguments this table's verbs take.
-    fn filter_arguments(self) -> Vec<Arg> {
+    /// The filter arguments one of this table's verbs takes.
+    fn filter_arguments(self, reading: bool) -> Vec<Arg> {
         let plural = self.plural();
-        self.keys()
+        self.keys(reading)
             .into_iter()
-            .flat_map(|key| argument(key, filter_help(key, plural), FILTERING, BooleanShape::Bare))
+            .flat_map(|key| argument(key, filter_help(key, plural), FILTERING))
             .collect()
     }
 
@@ -367,7 +385,7 @@ impl Table {
                     }
                     Arity::Value => format!("The {singular}'s {field}."),
                 };
-                let mut arguments = argument(key, help, VALUES, BooleanShape::Valued);
+                let mut arguments = argument(key, help, VALUES);
 
                 // A required column is required of clap too, so a missing one is the
                 // parser's own error naming the flag. The password stays optional
@@ -481,12 +499,8 @@ pub(crate) fn long(key: &str) -> String {
 ///
 /// Argument order is preserved because a filter reads as a sequence and a reader who
 /// wrote their flags in an order expects to see it kept. A boolean arrives as the value
-/// its spelling names, or as the value it was given on the create surface.
-pub(crate) fn pairs(
-    keys: &[FilterKey],
-    matches: &clap::ArgMatches,
-    shape: BooleanShape,
-) -> Vec<(String, String)> {
+/// it was given, and `--no-key` as `false`.
+pub(crate) fn pairs(keys: &[FilterKey], matches: &clap::ArgMatches) -> Vec<(String, String)> {
     let mut placed: Vec<(usize, String, String)> = Vec::new();
     for key in keys {
         match key.arity {
@@ -502,26 +516,14 @@ pub(crate) fn pairs(
                 }
             }
             Arity::Flag => {
-                let negated = format!("no-{}", long(key.key));
-                match shape {
-                    // The positive spelling carries a value, its bare form filled in
-                    // by the parser.
-                    BooleanShape::Valued => {
-                        if let Some(value) = matches.get_one::<String>(key.key) {
-                            let index = matches.index_of(key.key).unwrap_or_default();
-                            placed.push((index, key.key.to_string(), value.clone()));
-                        }
-                    }
-                    // Only one of the pair survives, each overriding the other, so
-                    // whichever is set is the one the reader wrote last.
-                    BooleanShape::Bare => {
-                        if matches.get_flag(key.key) {
-                            let index = matches.index_of(key.key).unwrap_or_default();
-                            placed.push((index, key.key.to_string(), "true".to_string()));
-                        }
-                    }
+                // The positive spelling carries a value, its bare form filled in by the
+                // parser.
+                if let Some(value) = matches.get_one::<String>(key.key) {
+                    let index = matches.index_of(key.key).unwrap_or_default();
+                    placed.push((index, key.key.to_string(), value.clone()));
                 }
 
+                let negated = format!("no-{}", long(key.key));
                 if matches.get_flag(&negated) {
                     let index = matches.index_of(&negated).unwrap_or_default();
                     placed.push((index, key.key.to_string(), "false".to_string()));
@@ -537,24 +539,11 @@ pub(crate) fn pairs(
         .collect()
 }
 
-/// How a boolean key is spelled on a surface.
-///
-/// A create's boolean is a column value, so its flag takes an optional `true` or
-/// `false`. A filter's boolean cannot, because the verbs that filter also take
-/// positional fields and a trailing value would swallow one, so it stays a bare
-/// `--key` and `--no-key` pair.
-#[derive(Clone, Copy, PartialEq)]
-pub(crate) enum BooleanShape {
-    Valued,
-    Bare,
-}
-
 /// Declare one key as the arguments that carry it.
 ///
-/// A value key is repeatable because a field folding several values into a set is how
-/// an `IN` comparison is written. A boolean is a `--key` and `--no-key` pair, each
-/// overriding the other, so the last one wins.
-fn argument(key: FilterKey, help: String, heading: &'static str, shape: BooleanShape) -> Vec<Arg> {
+/// A value key is repeatable. A boolean takes an optional `true` or `false` and pairs
+/// with a `--no-key`, each overriding the other, so the last one wins.
+fn argument(key: FilterKey, help: String, heading: &'static str) -> Vec<Arg> {
     let name = long(key.key);
     match key.arity {
         Arity::Value => vec![
@@ -571,19 +560,13 @@ fn argument(key: FilterKey, help: String, heading: &'static str, shape: BooleanS
             // entries for nothing so it hides and the visible half names it. A reader
             // who cannot see `--no-internal` will not guess it exists.
             let help = format!("{help} Pass `--{negated}` for the opposite.");
-            let positive = match shape {
-                BooleanShape::Valued => Arg::new(key.key.to_string())
+            vec![
+                Arg::new(key.key.to_string())
                     .long(name)
                     .num_args(0..=1)
                     .default_missing_value("true")
                     .value_parser(["true", "false"])
-                    .value_name("BOOL"),
-                BooleanShape::Bare => Arg::new(key.key.to_string())
-                    .long(name)
-                    .action(ArgAction::SetTrue),
-            };
-            vec![
-                positive
+                    .value_name("BOOL")
                     .overrides_with(negated.clone())
                     .help_heading(heading)
                     .help(help),
@@ -844,36 +827,56 @@ mod tests {
         }
     }
 
-    #[test]
-    fn a_boolean_key_declares_both_of_its_spellings() {
-        // A boolean filter is a `--key` and `--no-key` pair in the surface the Python
-        // models generated so a script passing either half keeps working. Dropping the
-        // negated half is the easy mistake, and it is silent.
-        let workspaces = Table::Entity(EntityTable::Workspaces);
-        let select = workspaces.command();
-        let select = select.find_subcommand("select").unwrap();
-        let longs: Vec<_> = select
+    /// The long flags one verb of a table declares.
+    fn flags(table: Table, verb: &str) -> Vec<String> {
+        table
+            .command()
+            .find_subcommand(verb)
+            .unwrap()
             .get_arguments()
-            .filter_map(|arg| arg.get_long())
-            .collect();
+            .filter_map(|arg| arg.get_long().map(String::from))
+            .collect()
+    }
 
-        for key in workspaces.keys() {
-            if key.arity != Arity::Flag {
-                continue;
+    #[test]
+    fn a_filtered_verb_takes_conditions_and_the_window() {
+        let particles = Table::Record(RecordTable::Particles);
+        for verb in ["select", "follow", "count", "any", "update", "delete"] {
+            let flags = flags(particles, verb);
+            for flag in ["where", "after", "before", "root"] {
+                assert!(
+                    flags.iter().any(|long| long == flag),
+                    "{verb} lacks --{flag}"
+                );
             }
 
-            let name = long(key.key);
-            assert!(longs.contains(&name.as_str()), "--{name} is missing");
-            let negated = format!("no-{name}");
-            assert!(longs.contains(&negated.as_str()), "--{negated} is missing");
+            // A field or an operator is written inside a condition.
+            for flag in ["address", "type-prefix", "max-age", "after-hour"] {
+                assert!(
+                    !flags.iter().any(|long| long == flag),
+                    "{verb} has --{flag}"
+                );
+            }
         }
 
-        // The computed predicates are the ones with no column behind them, and they are
-        // booleans like any other.
-        for key in ["placed-on-engine", "owned", "show-when-logged-out"] {
-            assert!(longs.contains(&key), "--{key} is missing");
-            let negated = format!("no-{key}");
-            assert!(longs.contains(&negated.as_str()), "--{negated} is missing");
+        // Only a verb reading a list orders, pages and thins it.
+        let select = flags(particles, "select");
+        let count = flags(particles, "count");
+        for flag in ["order", "limit", "offset", "subsample"] {
+            assert!(
+                select.iter().any(|long| long == flag),
+                "select lacks --{flag}"
+            );
+            assert!(!count.iter().any(|long| long == flag), "count has --{flag}");
+        }
+    }
+
+    #[test]
+    fn a_boolean_column_declares_both_of_its_spellings() {
+        // Dropping the negated half is the easy mistake, and it is silent.
+        let flags = flags(Table::Entity(EntityTable::Workspaces), "create");
+        for flag in ["show-when-logged-out", "no-show-when-logged-out"] {
+            assert!(flags.iter().any(|long| long == flag), "--{flag} is missing");
         }
     }
 
@@ -897,32 +900,38 @@ mod tests {
     }
 
     #[test]
-    fn the_surface_parses_what_the_python_commands_took() {
-        let variables = Table::Entity(EntityTable::Variables).command();
-
-        // A repeated value key folds into a set, which is how an `IN` is written.
+    fn repeated_conditions_keep_their_order() {
+        let variables = Table::Entity(EntityTable::Variables);
         let matches = variables
-            .clone()
-            .try_get_matches_from(["variables", "select", "--name", "speed", "--name", "rate"])
+            .command()
+            .try_get_matches_from([
+                "variables",
+                "select",
+                "--where",
+                "name = speed",
+                "--limit",
+                "5",
+                "--where",
+                "address = @motor",
+            ])
             .unwrap();
         let select = matches.subcommand_matches("select").unwrap();
-        let names: Vec<_> = select.get_many::<String>("name").unwrap().collect();
-        assert_eq!(names, ["speed", "rate"]);
 
-        // A boolean takes no value of its own and the last spelling wins.
-        let matches = variables
-            .clone()
-            .try_get_matches_from(["variables", "select", "--internal", "--no-internal"])
-            .unwrap();
-        let select = matches.subcommand_matches("select").unwrap();
-        assert!(!select.get_flag("internal"));
-        assert!(select.get_flag("no-internal"));
+        assert_eq!(
+            pairs(&variables.keys(true), select),
+            [
+                ("where", "name = speed"),
+                ("limit", "5"),
+                ("where", "address = @motor"),
+            ]
+            .map(|(key, value)| (key.to_string(), value.to_string()))
+        );
 
         // An update without set values is an argument error rather than a delegation.
         assert!(
             variables
-                .clone()
-                .try_get_matches_from(["variables", "update", "--name", "speed"])
+                .command()
+                .try_get_matches_from(["variables", "update", "--where", "name = speed"])
                 .is_err()
         );
     }

@@ -804,6 +804,8 @@ mod tests {
             "/api/logs/aggregate?field=value",
             "/api/particles/aggregate?field=a..b",
             "/api/logs/aggregate?limit=5",
+            "/api/logs/count?order=timestamp",
+            "/api/logs/count?every=day&subsample=10",
         ] {
             let response = request!(
                 app, get refused,

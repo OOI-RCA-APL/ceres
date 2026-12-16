@@ -29,8 +29,8 @@ pub use filterable::{
     FieldFamily, FieldOperation, FilterField, FilterValues, Filterable, OperationKind,
 };
 pub use records::{
-    Alert, FieldStatistics, LogEntry, Message, MessageDirection, Particle, RecordAggregate,
-    RecordAggregateBucket, RecordAggregateRequest, RecordCount, RecordCountBucket, RecordDimension,
-    RecordTotals, Records, RenderRows, latin1,
+    Alert, FieldStatistics, LIST_QUERY_KEYS, LogEntry, Message, MessageDirection, Particle,
+    RecordAggregate, RecordAggregateBucket, RecordAggregateRequest, RecordCount, RecordCountBucket,
+    RecordDimension, RecordTotals, Records, RenderRows, latin1,
 };
 pub use timestamp::Timestamp;

@@ -216,51 +216,41 @@ mod tests {
     }
 
     #[test]
-    fn a_boolean_key_is_its_own_value_and_never_takes_the_next_argument() {
-        // A boolean is a `--key` and `--no-key` pair so a token following one is a
-        // positional field rather than the boolean's value. The form comes from the
-        // field's family so the surface and the compiler cannot disagree about what
-        // `--owned` is.
-        assert_eq!(
-            EntityFilter::keys(EntityTable::Workspaces)
-                .iter()
-                .find(|key| key.key == "owned")
-                .map(|key| key.arity),
-            Some(ceres_database::Arity::Flag)
+    fn a_computed_shape_is_a_condition_and_leaves_the_fields_alone() {
+        // A computed shape such as a workspace being owned is a field of the condition, so a
+        // token after the condition is a positional field rather than part of it.
+        let invocation = read(
+            EntityTable::Workspaces,
+            &[
+                "select",
+                "--where",
+                "owned = true",
+                "--where",
+                "show_when_logged_out = false",
+                "name",
+            ],
         );
-
-        let invocation = read(EntityTable::Workspaces, &["select", "--owned", "name"]);
         assert_eq!(
             invocation.pairs,
-            vec![("owned".to_string(), "true".to_string())]
+            vec![
+                ("where".to_string(), "owned = true".to_string()),
+                (
+                    "where".to_string(),
+                    "show_when_logged_out = false".to_string()
+                ),
+            ]
         );
         assert_eq!(
             invocation.projection,
             vec![("name".to_string(), "name".to_string())]
         );
+        assert!(EntityFilter::parse(EntityTable::Workspaces, &invocation.pairs).is_ok());
 
-        let invocation = read(
-            EntityTable::Workspaces,
-            &["select", "--no-show-when-logged-out"],
-        );
-        assert_eq!(
-            invocation.pairs,
-            vec![("show_when_logged_out".to_string(), "false".to_string())]
-        );
-
-        // A computed predicate is a boolean too, and a non-boolean key still takes the
-        // argument that follows it.
         let invocation = read(
             EntityTable::Variables,
-            &["select", "--no-internal", "--name", "x"],
+            &["select", "--where", "internal = false"],
         );
-        assert_eq!(
-            invocation.pairs,
-            vec![
-                ("internal".to_string(), "false".to_string()),
-                ("name".to_string(), "x".to_string()),
-            ]
-        );
+        assert!(EntityFilter::parse(EntityTable::Variables, &invocation.pairs).is_ok());
     }
 
     #[test]

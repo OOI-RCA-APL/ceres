@@ -157,15 +157,15 @@ impl Invocation {
         // A filtered verb reads the table's filter keys and a create reads its columns,
         // which are different surfaces over the same table. A load names a file rather
         // than either.
-        let (keys, shape) = match verb {
-            Verb::Create => (table.columns(), surface::BooleanShape::Valued),
-            Verb::Load => (Vec::new(), surface::BooleanShape::Bare),
-            _ => (table.keys(), surface::BooleanShape::Bare),
+        let keys = match verb {
+            Verb::Create => table.columns(),
+            Verb::Load => Vec::new(),
+            _ => table.keys(verb == Verb::Select),
         };
 
         Self {
             verb,
-            pairs: surface::pairs(&keys, matches, shape),
+            pairs: surface::pairs(&keys, matches),
             output: text("output").map(PathBuf::from),
             format: text("format"),
             // A header is written unless it was turned off, which makes a CSV

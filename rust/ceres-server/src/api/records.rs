@@ -10,7 +10,7 @@ use std::sync::Arc;
 use axum::extract::{Path, RawQuery, Request, State};
 use axum::http::HeaderMap;
 use axum::response::Response;
-use ceres_entities::{RecordAggregateRequest, RecordCountBucket, RecordDimension};
+use ceres_entities::{LIST_QUERY_KEYS, RecordAggregateRequest, RecordCountBucket, RecordDimension};
 use serde_json::json;
 
 use crate::api::query_pairs;
@@ -77,6 +77,11 @@ async fn count(
     let (every, pairs): (Vec<_>, Vec<_>) = query_pairs(query)
         .into_iter()
         .partition(|(key, _)| key == "every");
+    let problems = list_query_problems(&pairs, "a count");
+    if !problems.is_empty() {
+        return Err(ApiError::validation(problems));
+    }
+
     if let Some((_, every)) = every.last() {
         let Some(bucket) = RecordCountBucket::parse(every) else {
             return Err(ApiError::validation(vec![Problem::new(
@@ -159,17 +164,11 @@ async fn aggregate(
                     ));
                 }
             }
-            unordered if RecordAggregateRequest::UNORDERED_KEYS.contains(&unordered) => {
-                problems.push(Problem::new(
-                    "value_error",
-                    &["query", unordered],
-                    "an aggregate has no order or page",
-                ));
-            }
             _ => pairs.push((key, value)),
         }
     }
 
+    problems.extend(list_query_problems(&pairs, "an aggregate"));
     if !problems.is_empty() {
         return Err(ApiError::validation(problems));
     }
@@ -191,6 +190,22 @@ async fn aggregate(
         &["query"],
         "aggregating records needs the native database store",
     )]))
+}
+
+/// One problem for each key in `pairs` that orders, pages or thins a list, which `reading`
+/// has no list to apply to.
+fn list_query_problems(pairs: &[(String, String)], reading: &str) -> Vec<Problem> {
+    pairs
+        .iter()
+        .filter(|(key, _)| LIST_QUERY_KEYS.contains(&key.as_str()))
+        .map(|(key, _)| {
+            Problem::new(
+                "value_error",
+                &["query", key],
+                format!("{reading} has no order, page or subsample"),
+            )
+        })
+        .collect()
 }
 
 /// Serve one record by ID.
