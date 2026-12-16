@@ -167,6 +167,18 @@ particles {address: {ne: '@c'}}
 particles {address: ['@a.b', '@c']}
     "address" = '@a.b' OR "address" = '@c'
 
+particles {address: []}
+    FALSE
+
+particles {not: {address: ['@a.b', '@c']}}
+    NOT COALESCE("address" = '@a.b' OR "address" = '@c', FALSE)
+
+particles {not: {age: {lt: 210m}}}
+    NOT COALESCE("timestamp" > '2026-01-01 08:30:00.000000', FALSE)
+
+particles {type: {ne: [status, Reading]}}
+    "type" IS NOT NULL AND (NOT COALESCE("type" IN ('status', 'Reading'), FALSE))
+
 particles {type: [status, Reading]}
     "type" IN ('status', 'Reading')
 
@@ -256,3 +268,9 @@ messages {data: PONG}
 
 messages {data: {ne: PONG}}
     "data" <> x'504F4E47'
+
+variables {value: 5}
+    CAST("value" AS TEXT) = '5'
+
+variables {internal: false}
+    NOT (("name" GLOB '__*') AND ("name" GLOB '*__'))

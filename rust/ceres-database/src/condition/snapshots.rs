@@ -7,7 +7,8 @@ use std::fmt::Write;
 use chrono::NaiveDate;
 
 use super::tests::{LOG_CASES, MESSAGE_CASES, PARTICLE_CASES};
-use crate::filter::{RecordFilter, SqlDialect};
+use crate::entities::EntityTable;
+use crate::filter::{EntityFilter, RecordFilter, SqlDialect};
 use crate::records::RecordTable;
 
 /// Every fixed case with the `WHERE` clause it compiles to.
@@ -31,6 +32,13 @@ fn compiled(dialect: SqlDialect) -> String {
             writeln!(document, "{} {condition}\n    {sql}\n", table.name())
                 .expect("writing to a string");
         }
+    }
+
+    for condition in ["{value: 5}", "{internal: false}"] {
+        let pairs = [("where".into(), condition.into())];
+        let filter = EntityFilter::parse(EntityTable::Variables, &pairs).unwrap();
+        let sql = filter.where_sql(dialect, Some(now)).unwrap();
+        writeln!(document, "variables {condition}\n    {sql}\n").unwrap();
     }
 
     document

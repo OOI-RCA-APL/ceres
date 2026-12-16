@@ -19,6 +19,33 @@ use crate::migrations::{SilentReporter, all, migrate};
 use crate::records::RecordTable;
 use crate::store::{Parameter, RecordStore};
 
+#[test]
+fn subject_boundaries_respect_quoted_keys_and_array_positions() {
+    for subject in [
+        "data.reading_1.raw-value",
+        "data[0].value",
+        "data[12].value",
+        "data['a ] > b']",
+        r"data['a\' > b']",
+        "data['a[b'][2]",
+    ] {
+        let expression = format!("{subject}>=10");
+        assert_eq!(split_subject(&expression), (subject, ">=10"));
+    }
+
+    for suffix in ["'bad", r"\bad", " = 10"] {
+        let expression = format!("data{suffix}");
+        assert_eq!(split_subject(&expression), ("data", suffix));
+    }
+}
+
+#[test]
+fn scalar_text_preserves_numbers_and_booleans() {
+    for value in [json!(-12.5), json!(true), json!(false)] {
+        assert_eq!(scalar_text(&value), Some(value.to_string()));
+    }
+}
+
 /// Particles covering every JSON kind and the shapes on which the backends' extractions
 /// differ: digit keys, positions on objects, nested arrays, integers past 2^53, `10`
 /// against `10.0`, keys holding dots, quotes or brackets, and text outside ASCII.
@@ -145,6 +172,10 @@ pub(super) const PARTICLE_CASES: &[(&str, usize)] = &[
     ("{address: '@a:all'}", 8),
     ("{address: {ne: '@c'}}", 8),
     ("{address: ['@a.b', '@c']}", 7),
+    ("{address: []}", 0),
+    ("{not: {address: ['@a.b', '@c']}}", 5),
+    ("{not: {age: {lt: 210m}}}", 9),
+    ("{type: {ne: [status, Reading]}}", 8),
     ("{type: [status, Reading]}", 4),
     ("{type: {istarts-with: READ}}", 9),
     ("{type: {starts-with: read}}", 8),
@@ -504,9 +535,98 @@ fn refusal(table: RecordTable, text: &str) -> String {
 }
 
 #[test]
+fn matcher_compares_native_values_without_text_coercion() {
+    let evaluation = Evaluation {
+        now: Utc::now().naive_utc(),
+        root: None,
+    };
+    let subject = Subject::parse(particles(), "id").unwrap();
+    for (held, operand) in [
+        (Held::Uuid(Uuid::nil()), Operand::Uuid(Uuid::nil())),
+        (Held::Boolean(true), Operand::Boolean(true)),
+        (Held::Serialized("[1]".into()), Operand::Json(json!([1]))),
+    ] {
+        assert_eq!(
+            compare(&subject, &held, &operand, evaluation),
+            Some(Ordering::Equal)
+        );
+    }
+}
+
+#[test]
+fn planner_merges_equalities_only_on_the_same_column() {
+    let evaluation = Evaluation {
+        now: Utc::now().naive_utc(),
+        root: None,
+    };
+    let same = parsed("{or: [{type: a}, {type: [b, c]}]}");
+    let mixed = parsed("{or: [{type: a}, {connection: b}]}");
+    assert_eq!(
+        same.plan(evaluation).condition(),
+        parsed("{type: [a, b, c]}")
+    );
+    assert_eq!(mixed.plan(evaluation).condition(), mixed);
+}
+
+#[test]
+fn rounded_float_sorts_before_the_next_integer() {
+    let rounded = json!(9_007_199_254_740_992.0);
+    let next = json!(9_007_199_254_740_993_u64);
+    assert_eq!(json_compare(&rounded, &next), Some(Ordering::Less));
+    assert_eq!(json_compare(&next, &rounded), Some(Ordering::Greater));
+}
+
+#[test]
+fn text_equality_distinguishes_bytes_from_missing_values() {
+    for (operation, equal) in [
+        (TextOperation::Equal, true),
+        (TextOperation::NotEqual, false),
+    ] {
+        let criterion = TextCriterion {
+            operation,
+            folded: false,
+            pattern: "a".into(),
+        };
+        assert_eq!(criterion.holds(&Held::Bytes(vec![b'a'])), equal);
+        assert_eq!(criterion.holds(&Held::Bytes(vec![b'b'])), !equal);
+        assert_eq!(criterion.holds(&Held::Missing), !equal);
+    }
+}
+
+#[test]
+fn singleton_lists_compile_like_scalar_operands() {
+    for operator in ["eq", "ne", "ine", "icontains"] {
+        let list = json!({"type": {(operator): ["reading"]}});
+        let scalar = json!({"type": {(operator): "reading"}});
+        assert_eq!(
+            Condition::parse(particles(), &list).unwrap(),
+            Condition::parse(particles(), &scalar).unwrap(),
+        );
+    }
+}
+
+#[test]
+fn folded_inequality_excludes_every_listed_value() {
+    assert_eq!(
+        parsed("{type: {ine: [a, b]}}"),
+        parsed("{type: {and: [{ine: a}, {ine: b}]}}"),
+    );
+}
+
+#[test]
 fn refusals_say_what_is_wrong() {
     let particles = RecordTable::Particles;
     let cases = [
+        (
+            particles,
+            "{type: [[reading]]}",
+            "type compares single values, not lists inside lists",
+        ),
+        (
+            particles,
+            "{data.tags: [[[1, {name: a}]]]}",
+            "an array to match holds no objects",
+        ),
         (
             particles,
             "{data: 1}",

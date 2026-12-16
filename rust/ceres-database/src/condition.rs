@@ -602,9 +602,9 @@ fn split_subject(text: &str) -> (&str, &str) {
         match character {
             '\\' if quoted => escaped = true,
             '\'' if bracketed => quoted = !quoted,
-            '[' if !quoted => bracketed = true,
+            '[' => bracketed = true,
             ']' if !quoted => bracketed = false,
-            _ if quoted || bracketed => {}
+            _ if bracketed => {}
             character
                 if character.is_ascii_alphanumeric()
                     || character == '_'
@@ -1310,11 +1310,7 @@ fn compare_sql(
         }
         (Subject::Computed(predicate), Operand::Boolean(wanted)) => {
             let shape = shape_condition(*predicate, dialect);
-            let held = if *wanted { shape } else { shape.not() };
-            match comparison {
-                Comparison::NotEqual => held.not(),
-                _ => held,
-            }
+            if *wanted { shape } else { shape.not() }
         }
         (Subject::Column(_), Operand::Selector(selector)) => {
             let condition = selector_sql(subject, [selector], dialect, evaluation);
