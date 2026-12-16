@@ -436,9 +436,14 @@ def test_pin_widget_addresses_reaches_a_widget_in_a_flex_layout() -> None:
 
 def nested_query(address: str) -> list[dict[str, object]]:
     """A query whose one address condition sits two blocks deep."""
-    condition = {"id": "c1", "kind": "address", "value": address}
-    inner = {"id": "q2", "op": "or", "children": [{"id": "c2", "kind": "level", "value": "info"}]}
+    condition = {"id": "c1", "field": "address", "operator": "eq", "value": address}
+    level = {"id": "c2", "field": "level", "operator": "ge", "value": "info"}
+    inner = {"id": "q2", "op": "or", "children": [level]}
     return [{"id": "q1", "op": "and", "children": [inner, condition]}]
+
+
+EARLIER_QUERY = [{"id": "c1", "kind": "address", "value": "pump"}, {"kind": "level", "value": "x"}]
+"""A query saved before conditions took an operator, naming its field as `kind`."""
 
 
 RECORDS = {
@@ -455,6 +460,7 @@ RECORDS = {
     [
         ({"type": "files", "component": "pump"}, ["@rig.pump"]),
         ({"type": "logs", "query": nested_query("pump")}, ["@rig.pump"]),
+        ({"type": "logs", "query": EARLIER_QUERY}, ["@rig.pump"]),
         (
             {
                 "type": "chart",

@@ -47,7 +47,9 @@ _PAGE_KEYS = (
 def _query_slots(query: Any) -> Iterator[tuple[dict[str, Any], str]]:
     """Yield the `value` slot of every address condition in a filter query, at any depth.
 
-    A query is a list of conditions and of blocks holding `children`, nested arbitrarily.
+    A query is a list of conditions and of blocks holding `children`, nested arbitrarily. A
+    condition names its field as `field`, or as `kind` in a workspace saved before conditions
+    took an operator.
     """
     if not isinstance(query, list):
         return
@@ -56,7 +58,7 @@ def _query_slots(query: Any) -> Iterator[tuple[dict[str, Any], str]]:
         if not isinstance(item, dict):
             continue
 
-        if item.get("kind") == "address":
+        if item.get("field", item.get("kind")) == "address":
             yield item, "value"
 
         yield from _query_slots(item.get("children"))
