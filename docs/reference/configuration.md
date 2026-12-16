@@ -340,15 +340,16 @@ Sieve configuration that wraps a method on the owning component as a `FunctionSi
 
 ### `JobConfig`
 
-Configuration for a scheduled job that invokes a component action. A job names the action to call, the schedule on which to call it, and how many retries to attempt on failure. Jobs are typically declared inline in a component's configuration but can also be added at runtime via `system.jobs.add`.
+Configuration for a scheduled job that calls a component's procedure. A job names the procedure to call, the component to call it on, the schedule on which to call it, and how many retries to attempt on failure. A component's jobs call its own procedures unless they name another component, and an engine's jobs always name one.
 
 | Key | Type | Default | Description |
 | --- | --- | --- | --- |
-| `name` | string | required | Unique job name within the owning component. |
-| `action` | string | required | Name of the action to invoke on the component. |
-| `arguments` | object |  | Keyword arguments passed to the action when it is invoked. |
+| `name` | string | required | Unique job name within its component or engine, the procedure's name when omitted. |
+| `component` | any |  | Component the job calls, resolved under the job's own component when relative. The job's own component when omitted, which an engine job cannot omit. |
+| `call` | string | required | Name of the procedure to call, a query or an action. |
+| `arguments` | object |  | Keyword arguments passed to the procedure when it is called. |
 | `schedule` | [`CronSchedule`](#cronschedule) or [`IntervalSchedule`](#intervalschedule) or [`OrSchedule`](#orschedule) | required | Schedule controlling when the job runs. |
-| `retries` | integer | `0` | Number of additional attempts if the action raises. |
+| `retries` | integer | `0` | Number of additional attempts if the procedure raises. |
 | `retry-delay` | string | `'PT5S'` | Delay between retry attempts. |
 | `grace` | string |  | How late a scheduled run may start, the component's `scheduling.grace` when omitted. |
 

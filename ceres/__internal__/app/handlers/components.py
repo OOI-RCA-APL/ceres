@@ -383,7 +383,12 @@ class JobInfo(DataObject):
     """Description of a scheduled job on a component."""
 
     name: Name
-    action: Name
+    component: Address
+    """Address of the component the job calls."""
+
+    call: Name
+    """Name of the procedure the job calls."""
+
     schedule: str
     """Human-readable form of the job's schedule."""
     next_run: DateTime | None
@@ -421,7 +426,12 @@ async def get_component_jobs(
     return [
         JobInfo(
             name=job.name,
-            action=job.action,
+            component=(
+                component.system.address
+                if job.component is None
+                else job.component.as_absolute(component.system.address)
+            ),
+            call=job.call,
             schedule=_describe_schedule(job.schedule),
             next_run=jobs.get_next_fire_time(job.name),
         )

@@ -1,13 +1,12 @@
-from __future__ import annotations
-
 from asyncio import CancelledError
 from threading import Lock
 from time import perf_counter
 from typing import TYPE_CHECKING
 
-from ceres.__internal__.manager import BaseComponentManager
+from ceres.__internal__.manager import BaseNodeManager
 from ceres.__internal__.scheduling import add_schedule, create_scheduler
 from ceres.concurrency import sleep
+from ceres.config import JobConfig  # noqa: TC001 (APScheduler reads `_run_job` annotations)
 from ceres.error import trace
 from ceres.event import (
     JobAddedEvent,
@@ -26,20 +25,20 @@ if TYPE_CHECKING:
 
     from apscheduler.job import Job as InternalJob
 
-    from ceres.__internal__.protocols import ComponentSource
-    from ceres.config import JobConfig
+    from ceres.__internal__.protocols import NodeSource
+    from ceres.component import ComponentSystem
 
 __all__ = [
     "JobManager",
 ]
 
 
-class JobManager(BaseComponentManager):
-    """Component-scoped scheduler that runs configured jobs against the owning component.
+class JobManager(BaseNodeManager):
+    """Scheduler that runs a component's or the engine's jobs, each calling a procedure.
 
-    Each `JobConfig` is bound to an action on the component and fired according to its schedule.
-    The manager emits `JobAddedEvent`, `JobRemovedEvent`, `JobStartedEvent`, and related events
-    as jobs are registered, executed, retried, or cancelled.
+    A job calls a procedure of its own component, or of the component it names, on its
+    schedule. The manager emits `JobAddedEvent`, `JobRemovedEvent`, `JobStartedEvent`, and
+    related events from its own node as jobs are registered, run, retried, or cancelled.
     """
 
     __slots__ = (
@@ -48,7 +47,7 @@ class JobManager(BaseComponentManager):
         "_lock",
     )
 
-    def __init__(self, source: ComponentSource, /) -> None:
+    def __init__(self, source: NodeSource, /) -> None:
         super().__init__(source)
         self._scheduler = create_scheduler()
         self._jobs: dict[str, JobConfig] = {}
@@ -76,22 +75,32 @@ class JobManager(BaseComponentManager):
     def add(self, job: JobConfig) -> None:
         """Register a job to be executed according to its defined schedule.
 
+        A job calling its own component is checked against that component's procedures now.
+        One naming another component is checked when it runs, since that component may be
+        created after the job.
+
         Args:
-            job: Configuration describing the action to invoke, schedule, and retry policy.
+            job: Configuration describing the procedure to call, schedule, and retry policy.
 
         Raises:
-            ValueError: If the job's action is not bound to the owning component.
+            ValueError: If the job calls its own component and it has no such procedure, or
+                if an engine job names no component.
         """
-        binding = self.__system__.get_action_bindings().get(job.action)
-        if binding is None:
-            registered = list(self.__system__.get_action_bindings().keys())
-            raise ValueError(
-                f"action {job.action!r} does not exist on {type(self.__system__.component)}, registered actions: {registered!r}"
-            )
+        if job.component is None:
+            target = self._own_component()
+            if target is None:
+                raise ValueError(f"engine job {job.name!r} needs the `component` it calls")
+
+            if job.call not in target.get_procedure_bindings():
+                registered = list(target.get_procedure_bindings())
+                raise ValueError(
+                    f"procedure {job.call!r} does not exist on {type(target.component)}, "
+                    f"registered procedures: {registered!r}"
+                )
 
         with self._lock:
             self._jobs[job.name] = job
-            self.__system__.events.emit(JobAddedEvent, job=job.name)
+            self.__node__.events.emit(JobAddedEvent, job=job.name)
             self._sync_jobs()
 
     def get(self, name: str) -> JobConfig | None:
@@ -140,7 +149,7 @@ class JobManager(BaseComponentManager):
             job = self._jobs.pop(name, None)
 
         if job is not None:
-            self.__system__.events.emit(JobRemovedEvent, job=job.name)
+            self.__node__.events.emit(JobRemovedEvent, job=job.name)
 
         return job
 
@@ -151,6 +160,30 @@ class JobManager(BaseComponentManager):
             for job in self._scheduler.get_jobs():
                 job: InternalJob = job
                 self._scheduler.remove_job(job.id)
+
+    def _own_component(self) -> ComponentSystem | None:
+        from ceres.component import ComponentSystem
+
+        node = self.__node__
+        return node if isinstance(node, ComponentSystem) else None
+
+    def _target(self, job: JobConfig) -> ComponentSystem:
+        """The component system `job` calls, resolved as it runs."""
+        if job.component is None:
+            target = self._own_component()
+            if target is None:
+                raise LookupError(f"engine job {job.name!r} needs the `component` it calls")
+
+            return target
+
+        node = self.__node__
+        address = job.component.as_absolute(node.address)
+        engine = node.engine
+        component = None if engine is None else engine.get_component(address)
+        if component is None:
+            raise LookupError(f"job {job.name!r} calls {address}, where no component is")
+
+        return component.system
 
     def _sync_jobs(self) -> None:
         grace = self.__node__.get_resolved_grace()
@@ -166,7 +199,8 @@ class JobManager(BaseComponentManager):
                 )
 
     async def _run_job(self, job: JobConfig) -> None:
-        self.__system__.events.emit(JobStartedEvent, job=job.name)
+        events = self.__node__.events
+        events.emit(JobStartedEvent, job=job.name)
         retry = 0
         started = perf_counter()
         failed = False
@@ -174,33 +208,30 @@ class JobManager(BaseComponentManager):
         try:
             while True:
                 try:
-                    await self.__system__.call(job.action, job.arguments)
-                    self.__system__.events.emit(JobCompletedEvent, job=job.name)
+                    await self._target(job).call(job.call, job.arguments)
+                    events.emit(JobCompletedEvent, job=job.name)
                     failed = False
                     break
                 except CancelledError:
-                    self.__system__.events.emit(JobCancelledEvent, job=job.name)
+                    events.emit(JobCancelledEvent, job=job.name)
                     raise
                 except Exception as exception:
                     failed = True
-                    self.__system__.events.emit(
-                        JobExceptionEvent,
-                        job=job.name,
-                        exception=trace(exception),
-                    )
+                    events.emit(JobExceptionEvent, job=job.name, exception=trace(exception))
                     if retry >= job.retries:
                         break
 
-                    self.__system__.events.emit(
-                        JobRetryPendingEvent, job=job.name, delay=job.retry_delay
-                    )
+                    events.emit(JobRetryPendingEvent, job=job.name, delay=job.retry_delay)
                     retry += 1
                     await sleep(job.retry_delay)
-                    self.__system__.events.emit(JobRetryEvent, job=job.name)
+                    events.emit(JobRetryEvent, job=job.name)
         except CancelledError:
             # A cancelled run ends with the engine or the job, so it counts as no run.
             raise
         else:
-            self.__system__.metrics.job_ran(job.name, perf_counter() - started, failed)
+            # Run metrics are a component's, and the engine keeps none for its own jobs.
+            owner = self._own_component()
+            if owner is not None:
+                owner.metrics.job_ran(job.name, perf_counter() - started, failed)
         finally:
-            self.__system__.events.emit(JobEndedEvent, job=job.name)
+            events.emit(JobEndedEvent, job=job.name)

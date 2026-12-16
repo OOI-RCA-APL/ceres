@@ -48,6 +48,10 @@ written, and the release workflow refuses a version that has no entry here.
   dispatch's `alerts:` filter becomes `where:` and its own `limit:`, 1000 when omitted, and
   `@sieve` takes `where=` in place of `contains=`, `prefix=` and `suffix=`. An exporter's `where`
   cannot read `age` or take a duration in `after` or `before`.
+- A job names the procedure it calls with `call:` in place of `action:`, which loading refuses, and
+  may call a query as well as an action. `component:` names another component to call, resolved
+  under the job's own when relative. `GET /api/components/{id}/jobs` answers `component` and
+  `call` for each job in place of `action`.
 
 **Engine**
 

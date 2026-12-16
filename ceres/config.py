@@ -207,27 +207,33 @@ class EngineConfig(RustConfigModel, _CoreEngineConfig):
 
 
 class JobConfig(DataObject):
-    """Configuration for a scheduled job that invokes a component action.
+    """Configuration for a scheduled job that calls a component's procedure.
 
-    A job names the action to call, the schedule on which to call it, and how many
-    retries to attempt on failure. Jobs are typically declared inline in a component's
-    configuration but can also be added at runtime via `system.jobs.add`.
+    A job names the procedure to call, the component to call it on, the schedule on which to
+    call it, and how many retries to attempt on failure. A component's jobs call its own
+    procedures unless they name another component, and an engine's jobs always name one.
     """
 
     name: Name
-    """Unique job name within the owning component."""
+    """Unique job name within its component or engine, the procedure's name when omitted."""
 
-    action: Name
-    """Name of the action to invoke on the component."""
+    component: DynamicAddress | None = None
+    """Component the job calls, resolved under the job's own component when relative.
+
+    The job's own component when omitted, which an engine job cannot omit.
+    """
+
+    call: Name
+    """Name of the procedure to call, a query or an action."""
 
     arguments: Mapping[Name, Any] | None = None
-    """Keyword arguments passed to the action when it is invoked."""
+    """Keyword arguments passed to the procedure when it is called."""
 
     schedule: ScheduleExpr
     """Schedule controlling when the job runs."""
 
     retries: NonNegativeInt = 0
-    """Number of additional attempts if the action raises."""
+    """Number of additional attempts if the procedure raises."""
 
     retry_delay: PositiveTimeDelta = timedelta(seconds=5)
     """Delay between retry attempts."""
@@ -238,13 +244,18 @@ class JobConfig(DataObject):
     @model_validator(mode="before")
     @to_kwargs
     @classmethod
-    def _validate_name_as_action(cls, data: Any) -> Any:
-        # Allow `name` to be omitted when `action` is given, the action name is a sensible
-        # default identifier for a job that targets it.
+    def _validate_name_as_call(cls, data: Any) -> Any:
         if isinstance(data, Mapping):
-            if "action" in data and "name" not in data:
+            if "action" in data:
+                raise ValueError(
+                    "a job names the procedure it calls with `call:`, such as "
+                    f"`call: {data['action']}`, not with `action:`"
+                )
+
+            # The procedure's name is a sensible default identifier for a job that calls it.
+            if "call" in data and "name" not in data:
                 data = {**data}
-                data["name"] = data["action"]
+                data["name"] = data["call"]
 
         return data
 

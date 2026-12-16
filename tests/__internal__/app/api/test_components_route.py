@@ -211,7 +211,7 @@ async def test_get_component_jobs_describes_each_job() -> None:
     """Each configured job is returned with its schedule and no next run while stopped."""
     engine = Engine()
     await engine.database.migrate()
-    job = validate(JobConfig, {"name": "poke", "action": "poke", "schedule": "0 * * * *"})
+    job = validate(JobConfig, {"name": "poke", "call": "poke", "schedule": "0 * * * *"})
     config = create(ComponentConfig, {"name": "jobbed", "jobs": [job]})
     engine.attach(_JobbedComponent(__with_name__="jobbed", __with_config__=config))
 
@@ -221,7 +221,8 @@ async def test_get_component_jobs_describes_each_job() -> None:
 
     assert len(result) == 1
     assert result[0].name == "poke"
-    assert result[0].action == "poke"
+    assert result[0].component == Address("@jobbed")
+    assert result[0].call == "poke"
     assert result[0].schedule == "0 * * * *"
     assert result[0].next_run is None
 

@@ -281,7 +281,7 @@ async def test_checking_a_configuration_logs_nothing_about_what_it_built(
                 {
                     "name": "jobbed",
                     "class": "tests.test_engine:JobbedComponent",
-                    "jobs": [{"name": "poke", "action": "poke", "schedule": "0 * * * *"}],
+                    "jobs": [{"name": "poke", "call": "poke", "schedule": "0 * * * *"}],
                 }
             ],
         },

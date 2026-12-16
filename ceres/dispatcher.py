@@ -174,7 +174,7 @@ class Dispatcher(Component):
                 JobConfig(
                     name=f"dispatch-{dispatch.subject.lower().replace(' ', '-')}",
                     schedule=dispatch.schedule,
-                    action=self.dispatch.__name__,
+                    call=self.dispatch.__name__,
                     arguments={"dispatch": dispatch},
                 )
             )

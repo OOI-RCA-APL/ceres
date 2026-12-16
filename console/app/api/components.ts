@@ -143,7 +143,8 @@ export const ConnectionStateInfoModel = z.object({
 export type JobInfo = z.infer<typeof JobInfoModel>
 export const JobInfoModel = z.object({
   name: z.string(),
-  action: z.string(),
+  component: z.string(),
+  call: z.string(),
   schedule: z.string(),
   next_run: z.string().nullable(),
 })
