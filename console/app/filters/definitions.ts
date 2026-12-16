@@ -246,7 +246,12 @@ export function defaultTextField(recordKind: RecordKind): string | null {
 }
 
 /** Rank `definitions` against a typed search, prefix matches on the label or an alias first,
-then substring matches. An empty search keeps the registry order. */
+then substring matches. An empty search keeps the registry order.
+
+Record fields lead the data fields, unless the search starts on `data`, which brings the data
+fields forward. A search starting `data.` names a data field by path, matched by what follows the
+dot.
+*/
 export function matchDefinitions(
   definitions: FilterDefinition[],
   search: string,
@@ -256,19 +261,36 @@ export function matchDefinitions(
     return definitions
   }
 
+  const isDataPath = normalized.startsWith('data.')
+  const prefersData = isDataPath || 'data'.startsWith(normalized)
+  const wanted = isDataPath ? normalized.slice('data.'.length) : normalized
+  const searched = isDataPath
+    ? definitions.filter((definition) => definition.particleType != null)
+    : definitions
+
   const terms = (definition: FilterDefinition) => [
     definition.label.toLowerCase(),
     ...(definition.group == null ? [] : [definition.group.toLowerCase()]),
     ...definition.aliases,
   ]
 
-  const prefixed = definitions.filter((definition) =>
-    terms(definition).some((term) => term.startsWith(normalized)),
+  const prefixed = searched.filter((definition) =>
+    terms(definition).some((term) => term.startsWith(wanted)),
   )
-  const contained = definitions.filter(
+  const contained = searched.filter(
     (definition) =>
-      !prefixed.includes(definition) && terms(definition).some((term) => term.includes(normalized)),
+      !prefixed.includes(definition) && terms(definition).some((term) => term.includes(wanted)),
   )
 
-  return [...prefixed, ...contained]
+  const ranked = [...prefixed, ...contained]
+  const isData = (definition: FilterDefinition) => definition.particleType != null
+  // Record fields the search begins lead. A search on a portion of the word `data` is then on its
+  // way to `data.`, so every data field follows them, `d` still opening on "Direction".
+  const leading = isDataPath
+    ? ranked
+    : [
+        ...prefixed.filter((item) => !isData(item)),
+        ...(prefersData ? definitions.filter(isData) : []),
+      ]
+  return [...leading, ...ranked.filter((definition) => !leading.includes(definition))]
 }

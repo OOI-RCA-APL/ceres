@@ -137,4 +137,43 @@ test.describe('the filter bar', () => {
       and: [{ type: { eq: 'reading' } }, { type: { ne: 'reading' } }],
     })
   })
+
+  test('completes a condition typed out with its operator and value', async ({
+    admin,
+    engine,
+    page,
+  }) => {
+    const name = 'Typed Readings'
+    const workspace = {
+      layout: [{ height: 300, widgets: [{ type: 'particles', name: 'Readings', query: [] }] }],
+      meta: {},
+    }
+    await engine.ceres(
+      'workspaces',
+      'create',
+      '--name',
+      name,
+      '--scope',
+      '@device',
+      '--data',
+      JSON.stringify(workspace),
+    )
+    await login(page, admin)
+    await page.goto('/components/@device')
+    await page.getByRole('tab', { name }).click()
+
+    const bar = page.getByRole('textbox', { name: 'Filter' })
+    const filtered = page.waitForRequest((request) => {
+      const where = new URL(request.url()).searchParams.get('where')
+      return request.url().includes('/api/particles') && where?.includes('"gt":5') === true
+    })
+    // A data field answers to its own name, and the operator to any way of writing it.
+    await bar.fill('value greater_than 5')
+    await bar.press('Enter')
+
+    const where = new URL((await filtered).url()).searchParams.get('where')
+    expect(JSON.parse(where!)).toEqual({
+      and: [{ type: { eq: 'reading' } }, { 'data.value': { gt: 5 } }],
+    })
+  })
 })

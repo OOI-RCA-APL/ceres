@@ -100,6 +100,42 @@ describe('the registry', () => {
       'status/data.depth',
     ])
   })
+
+  describe('ranking record fields against data fields', () => {
+    const offered = [
+      ...definitionsFor('particles'),
+      ...dataFieldDefinitions([
+        {
+          type: 'reading',
+          connections: [],
+          fields: [
+            { name: 'address', schema: { type: 'string' } },
+            { name: 'depth', schema: { type: 'number' } },
+          ],
+        },
+      ]),
+    ]
+    const ranked = (search: string) => matchDefinitions(offered, search).map(definitionKey)
+
+    it('puts record fields first', () => {
+      expect(ranked('addr')).toEqual(['address', 'reading/data.address'])
+    })
+
+    it('follows the record fields a search begins with every data field on the word data', () => {
+      expect(ranked('da')).toEqual(['reading/data.address', 'reading/data.depth'])
+      const messages = [...definitionsFor('messages'), ...offered]
+      expect(matchDefinitions(messages, 'd').slice(0, 3).map(definitionKey)).toEqual([
+        'data',
+        'direction',
+        'reading/data.address',
+      ])
+    })
+
+    it('matches only data fields by what follows `data.`', () => {
+      expect(ranked('data.')).toEqual(['reading/data.address', 'reading/data.depth'])
+      expect(ranked('data.dep')).toEqual(['reading/data.depth'])
+    })
+  })
 })
 
 describe('hasValue', () => {
