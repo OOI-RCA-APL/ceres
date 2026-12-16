@@ -10,7 +10,8 @@ import json
 from collections.abc import Callable, Mapping, Sequence
 from datetime import datetime, timedelta
 from enum import Enum
-from typing import TYPE_CHECKING, Any, Final, Self, cast, override
+from typing import TYPE_CHECKING, Any, Final, Self, TypedDict, cast, override
+from uuid import UUID
 
 from pydantic_core import CoreSchema, core_schema
 
@@ -24,18 +25,54 @@ __all__ = [
     "ConditionField",
     "ConditionInput",
     "ConditionLike",
+    "ConditionValue",
+    "Criteria",
+    "FieldCriteria",
 ]
 
-type ConditionLike = (
-    Condition
-    | ConditionField
-    | Mapping[str, Any]
-    | Sequence[Condition | ConditionField | Mapping[str, Any]]
+type ConditionValue = str | int | float | bool | datetime | timedelta | UUID | bytes | Enum | None
+"""One value a condition compares a field with."""
+
+Criteria = TypedDict(
+    "Criteria",
+    {
+        "eq": ConditionValue | Sequence[ConditionValue],
+        "ne": ConditionValue | Sequence[ConditionValue],
+        "lt": ConditionValue,
+        "le": ConditionValue,
+        "gt": ConditionValue,
+        "ge": ConditionValue,
+        "contains": str | bytes,
+        "starts-with": str | bytes,
+        "ends-with": str | bytes,
+        "ieq": str | Sequence[str],
+        "ine": str | Sequence[str],
+        "icontains": str,
+        "istarts-with": str,
+        "iends-with": str,
+        "exists": bool,
+        "and": Sequence["Criteria"],
+        "or": Sequence["Criteria"],
+        "not": "Criteria",
+    },
+    total=False,
+)
+"""The operator map a field's condition takes, `{"gt": 10, "lt": 20}`, every operator holding."""
+
+type FieldCriteria[T] = T | Sequence[T] | Criteria
+"""A field's condition: a value it equals, a list of values it equals any of, or an operator
+map."""
+
+type ConditionLike[WhereT = Mapping[str, Any]] = (
+    Condition | ConditionField | WhereT | Sequence[Condition | ConditionField | WhereT]
 )
 """A condition, a boolean field standing alone, a mapping in the tree form configuration files
-hold, or a list of these, all of which hold."""
+hold, or a list of these, all of which hold. `WhereT` types the mapping, such as
+`ParticleWhere`."""
 
-type ConditionInput[T] = ConditionLike | bool | Callable[[type[T]], ConditionLike | bool]
+type ConditionInput[T, WhereT = Mapping[str, Any]] = (
+    ConditionLike[WhereT] | bool | Callable[[type[T]], ConditionLike[WhereT] | bool]
+)
 """What `.where(...)` takes for records of class `T`: a condition in any of its forms, or a
 function of the class returning one.
 

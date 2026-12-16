@@ -63,7 +63,7 @@ async def test_a_subtree_page_matches_the_rows_the_addresses_hold():
     manager, written = await _written()
     expected = _under(written, ["@abc", "@abc.cde", "@abc.cde.efg", "@abc.fgh"])
 
-    found = await manager.where(address="@abc:all", order="timestamp:desc", limit=10)
+    found = await manager.where(LogEntry.address == "@abc:all").order_by("timestamp:desc").limit(10)
 
     assert [str(entry.address) for entry in found] == [str(entry.address) for entry in expected]
 
@@ -72,7 +72,7 @@ async def test_a_subtree_page_stops_at_its_limit():
     manager, written = await _written()
     expected = _under(written, ["@abc", "@abc.cde", "@abc.cde.efg", "@abc.fgh"])[:2]
 
-    found = await manager.where(address="@abc:all", order="timestamp:desc", limit=2)
+    found = await manager.where(LogEntry.address == "@abc:all").order_by("timestamp:desc").limit(2)
 
     assert [str(entry.address) for entry in found] == [str(entry.address) for entry in expected]
 
@@ -88,8 +88,11 @@ async def test_every_page_of_a_subtree_is_reachable():
 
     paged: list[str] = []
     for offset in range(0, len(ordered), 2):
-        page = await manager.where(
-            address="@abc:all", order="timestamp:desc", limit=2, offset=offset
+        page = (
+            await manager.where(LogEntry.address == "@abc:all")
+            .order_by("timestamp:desc")
+            .limit(2)
+            .offset(offset)
         )
         paged.extend(str(entry.address) for entry in page)
 
@@ -100,7 +103,7 @@ async def test_ascending_order_pages_the_same_way():
     manager, written = await _written()
     ordered = list(reversed(_under(written, ["@abc", "@abc.cde", "@abc.cde.efg", "@abc.fgh"])))
 
-    found = await manager.where(address="@abc:all", order="timestamp:asc", limit=3)
+    found = await manager.where(LogEntry.address == "@abc:all").order_by("timestamp:asc").limit(3)
 
     assert [str(entry.address) for entry in found] == [str(entry.address) for entry in ordered[:3]]
 
@@ -109,7 +112,11 @@ async def test_a_descendants_selector_leaves_the_base_out():
     manager, written = await _written()
     expected = _under(written, ["@abc.cde", "@abc.cde.efg", "@abc.fgh"])
 
-    found = await manager.where(address="@abc:descendants", order="timestamp:desc", limit=10)
+    found = (
+        await manager.where(LogEntry.address == "@abc:descendants")
+        .order_by("timestamp:desc")
+        .limit(10)
+    )
 
     assert [str(entry.address) for entry in found] == [str(entry.address) for entry in expected]
 
@@ -123,7 +130,11 @@ async def test_a_children_selector_reaches_one_level_only():
     manager, written = await _written()
     expected = _under(written, ["@abc.cde", "@abc.fgh"])
 
-    found = await manager.where(address="@abc:children", order="timestamp:desc", limit=10)
+    found = (
+        await manager.where(LogEntry.address == "@abc:children")
+        .order_by("timestamp:desc")
+        .limit(10)
+    )
 
     assert [str(entry.address) for entry in found] == [str(entry.address) for entry in expected]
 
@@ -132,7 +143,11 @@ async def test_every_component_is_reached_without_the_engine():
     manager, written = await _written()
     expected = _under(written, ["@abc", "@abc.cde", "@abc.cde.efg", "@abc.fgh", "@cde"])
 
-    found = await manager.where(address="@:descendants", order="timestamp:desc", limit=10)
+    found = (
+        await manager.where(LogEntry.address == "@:descendants")
+        .order_by("timestamp:desc")
+        .limit(10)
+    )
 
     assert [str(entry.address) for entry in found] == [str(entry.address) for entry in expected]
 
@@ -146,8 +161,10 @@ async def test_an_or_group_still_reaches_rows_outside_the_selector():
     manager, written = await _written()
     expected = _under(written, ["@abc", "@abc.cde", "@abc.cde.efg", "@abc.fgh", "@cde"])
 
-    found = await manager.where(
-        address="@abc:all", or__=[{"address": "@cde"}], order="timestamp:desc", limit=10
+    found = (
+        await manager.where((LogEntry.address == "@abc:all") | (LogEntry.address == "@cde"))
+        .order_by("timestamp:desc")
+        .limit(10)
     )
 
     assert [str(entry.address) for entry in found] == [str(entry.address) for entry in expected]
@@ -180,7 +197,9 @@ async def test_a_subtree_wider_than_the_cap_still_answers_correctly():
                 written.append(entity)
 
     written.sort(key=lambda entry: entry.timestamp, reverse=True)
-    found = await manager.where(address="@wide:all", order="timestamp:desc", limit=10)
+    found = (
+        await manager.where(LogEntry.address == "@wide:all").order_by("timestamp:desc").limit(10)
+    )
 
     assert [str(entry.address) for entry in found] == [str(entry.address) for entry in written[:10]]
 
@@ -188,6 +207,8 @@ async def test_a_subtree_wider_than_the_cap_still_answers_correctly():
 async def test_a_subtree_holding_nothing_returns_nothing():
     manager, _ = await _written()
 
-    found = await manager.where(address="@none:all", order="timestamp:desc", limit=10)
+    found = (
+        await manager.where(LogEntry.address == "@none:all").order_by("timestamp:desc").limit(10)
+    )
 
     assert list(found) == []

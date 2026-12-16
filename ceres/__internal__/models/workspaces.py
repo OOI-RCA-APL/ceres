@@ -2,6 +2,7 @@
 
 """Generated models for the `workspace_edits`, `workspaces` tables."""
 
+from collections.abc import Sequence
 from typing import TYPE_CHECKING, ClassVar, Literal, TypedDict
 from uuid import UUID
 
@@ -10,14 +11,13 @@ from pydantic import Field
 from ceres.__internal__.entity import (
     BaseEntityCreate,
     BaseEntityFilter,
-    BaseEntityFilterArgs,
     BaseUUIDEntityCreate,
     BaseUUIDEntityField,
     BaseUUIDEntityFilter,
-    BaseUUIDEntityFilterArgs,
     BaseUUIDEntityOrder,
 )
 from ceres.address import Address
+from ceres.condition import Condition, ConditionField, FieldCriteria
 from ceres.data import (
     JSONSerializableDict,
     MaybeSequence,
@@ -33,14 +33,14 @@ __all__ = [
     "WorkspaceEditCreate",
     "WorkspaceEditField",
     "WorkspaceEditFilter",
-    "WorkspaceEditFilterArgs",
     "WorkspaceEditOrder",
     "WorkspaceEditUpdate",
+    "WorkspaceEditWhere",
     "WorkspaceField",
     "WorkspaceFilter",
-    "WorkspaceFilterArgs",
     "WorkspaceOrder",
     "WorkspaceUpdate",
+    "WorkspaceWhere",
 ]
 
 
@@ -62,13 +62,18 @@ type WorkspaceEditOrder = Literal[
 """Ordering keys accepted by `WorkspaceEdit` queries."""
 
 
-class WorkspaceEditFilterArgs(
-    BaseEntityFilterArgs[WorkspaceEditField, WorkspaceEditOrder], total=False
-):
-    """Keyword-argument form of `WorkspaceEditFilter` for ergonomic call sites."""
-
-    user_id: MaybeSequence[UUID] | None
-    workspace_id: MaybeSequence[UUID] | None
+WorkspaceEditWhere = TypedDict(
+    "WorkspaceEditWhere",
+    {
+        "user_id": FieldCriteria[UUID],
+        "workspace_id": FieldCriteria[UUID],
+        "and": Sequence["WorkspaceEditWhere | Condition | ConditionField"],
+        "or": Sequence["WorkspaceEditWhere | Condition | ConditionField"],
+        "not": "WorkspaceEditWhere | Condition | ConditionField",
+    },
+    total=False,
+)
+"""Conditions on `WorkspaceEdit` fields, all of which must hold."""
 
 
 class WorkspaceEditFilter(
@@ -133,18 +138,23 @@ type WorkspaceOrder = (
 """Ordering keys accepted by `Workspace` queries."""
 
 
-class WorkspaceFilterArgs(BaseUUIDEntityFilterArgs[WorkspaceField, WorkspaceOrder], total=False):
-    """Keyword-argument form of `WorkspaceFilter` for ergonomic call sites."""
-
-    name: MaybeSequence[str] | None
-    name_contains: MaybeSequence[str] | None
-    name_prefix: MaybeSequence[str] | None
-    name_suffix: MaybeSequence[str] | None
-    scope: MaybeSequence[Address] | None
-    owner_id: MaybeSequence[UUID] | None
-    show_when_logged_out: bool | None
-    placed_on_engine: bool | None
-    owned: bool | None
+WorkspaceWhere = TypedDict(
+    "WorkspaceWhere",
+    {
+        "id": FieldCriteria[UUID],
+        "name": FieldCriteria[str],
+        "scope": FieldCriteria[Address],
+        "owner_id": FieldCriteria[UUID],
+        "show_when_logged_out": FieldCriteria[bool],
+        "placed_on_engine": bool,
+        "owned": bool,
+        "and": Sequence["WorkspaceWhere | Condition | ConditionField"],
+        "or": Sequence["WorkspaceWhere | Condition | ConditionField"],
+        "not": "WorkspaceWhere | Condition | ConditionField",
+    },
+    total=False,
+)
+"""Conditions on `Workspace` fields, all of which must hold."""
 
 
 class WorkspaceFilter(BaseUUIDEntityFilter["Workspace", WorkspaceField, WorkspaceOrder]):
@@ -154,12 +164,6 @@ class WorkspaceFilter(BaseUUIDEntityFilter["Workspace", WorkspaceField, Workspac
 
     name: MaybeSequence[str] | None = None
     """Filter by `name` being equal to one or more given names."""
-    name_contains: MaybeSequence[str] | None = None
-    """Filter by `name` containing one or more given substrings."""
-    name_prefix: MaybeSequence[str] | None = None
-    """Filter by `name` starting with one or more given prefixes."""
-    name_suffix: MaybeSequence[str] | None = None
-    """Filter by `name` ending with one or more given suffixes."""
     scope: MaybeSequence[Address] | None = None
     """Filter by `scope` being equal to one or more given addresses."""
     owner_id: MaybeSequence[UUID] | None = None
@@ -201,11 +205,11 @@ class WorkspaceUpdate(TypedDict, total=False):
 for _model in (
     WorkspaceEditCreate,
     WorkspaceEditFilter,
-    WorkspaceEditFilterArgs,
     WorkspaceEditUpdate,
+    WorkspaceEditWhere,
     WorkspaceCreate,
     WorkspaceFilter,
-    WorkspaceFilterArgs,
     WorkspaceUpdate,
+    WorkspaceWhere,
 ):
     _model.__module__ = "ceres.workspace"

@@ -5,6 +5,7 @@ __all__ = [
     "DynamicAddress",
     # .alert
     "Alert",
+    "AlertWhere",
     # .channel
     "Channel",
     "ChannelReader",
@@ -101,10 +102,12 @@ __all__ = [
     "Loader",
     # .logs
     "LogEntry",
+    "LogEntryWhere",
     # .message
     "Message",
     "MessageData",
     "MessageDirection",
+    "MessageWhere",
     # .mount
     "AsyncMount",
     "Mount",
@@ -121,6 +124,7 @@ __all__ = [
     "ParseFailed",
     "Particle",
     "ParticleData",
+    "ParticleWhere",
     "RegexParticle",
     "GroupedRegexParticle",
     # .paths
@@ -171,7 +175,7 @@ from ceres.__internal__.lazy import __lazy_imports__
 
 with __lazy_imports__(__name__, export=True):
     from ceres.address import Address, AddressSelector, DynamicAddress
-    from ceres.alert import Alert
+    from ceres.alert import Alert, AlertWhere
     from ceres.channel import Channel, ChannelReader, OutputChannel
     from ceres.component import (
         Bound,
@@ -236,8 +240,8 @@ with __lazy_imports__(__name__, export=True):
     from ceres.item import Item, ItemType
     from ceres.level import Level
     from ceres.loaded import Loaded, Loader
-    from ceres.logs import LogEntry
-    from ceres.message import Message, MessageData, MessageDirection
+    from ceres.logs import LogEntry, LogEntryWhere
+    from ceres.message import Message, MessageData, MessageDirection, MessageWhere
     from ceres.mount import AsyncMount, Mount, MountAccess
     from ceres.notifier import Notification, Notifier, SMTPNotifier
     from ceres.particle import (
@@ -249,6 +253,7 @@ with __lazy_imports__(__name__, export=True):
         ParseFailed,
         Particle,
         ParticleData,
+        ParticleWhere,
         RegexParticle,
     )
     from ceres.paths import PathTemplate

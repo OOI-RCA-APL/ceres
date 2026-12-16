@@ -10,15 +10,16 @@ from ceres.__internal__.entity import (
     EntityNaming,
     EntityOutputChannel,
     EntityQuery,
+    WhereAddressKeys,
 )
 from ceres.__internal__.manager import BaseNodeManager
 from ceres.__internal__.models.variables import (
     VariableCreate,
     VariableField,
     VariableFilter,
-    VariableFilterArgs,
     VariableOrder,
     VariableUpdate,
+    VariableWhere,
 )
 from ceres.condition import ConditionField
 from ceres.data import StrEnum, validate
@@ -50,10 +51,10 @@ class _BaseVariableQuery(
     @override
     def where(  # type: ignore
         self,
-        *conditions: ConditionInput[Variable] | VariableFilter,
-        **kwargs: Unpack[VariableFilterArgs],
+        *conditions: ConditionInput[Variable, VariableWhere] | VariableFilter,
+        **keys: Unpack[WhereAddressKeys],
     ) -> VariableQuery:
-        return super().where(*conditions, **kwargs)
+        return super().where(*conditions, **keys)
 
 
 class VariableQuery(
@@ -75,7 +76,6 @@ class VariableManager(
         VariableCreate,
         VariableUpdate,
         VariableFilter,
-        VariableFilterArgs,
     ],
     _BaseVariableQuery,
 ):
@@ -218,7 +218,6 @@ class VariableOutputChannel(
     EntityOutputChannel[
         "Variable",
         VariableFilter,
-        VariableFilterArgs,
     ]
 ):
     """Output channel for streaming `Variable` instances with filtering helpers."""
@@ -236,19 +235,19 @@ class VariableOutputChannel(
     @override
     def where(  # type: ignore
         self,
-        *conditions: ConditionInput[Variable] | VariableFilter,
-        **kwargs: Unpack[VariableFilterArgs],
+        *conditions: ConditionInput[Variable, VariableWhere] | VariableFilter,
+        **keys: Unpack[WhereAddressKeys],
     ) -> VariableOutputChannel:
         """Return a new channel that only yields variables matching the given filter.
 
         Args:
             *conditions: Conditions in any form `.where(...)` takes, all of which hold.
-            **kwargs: Additional filter fields forwarded to `VariableFilter`.
+            **keys: The `root` of relative selectors.
 
         Returns:
             A filtered `VariableOutputChannel`.
         """
-        return super().where(*conditions, **kwargs)
+        return super().where(*conditions, **keys)
 
 
 class Variable(
@@ -269,7 +268,7 @@ class Variable(
     Create = VariableCreate
     Update = VariableUpdate
     Filter = VariableFilter
-    FilterArgs = VariableFilterArgs
+    Where = VariableWhere
     Field = VariableField
     Order = VariableOrder
 

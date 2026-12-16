@@ -2,7 +2,10 @@
 
 """Generated models for the `alerts` table."""
 
-from typing import TYPE_CHECKING, ClassVar, Literal
+from collections.abc import Mapping, Sequence
+from datetime import datetime, timedelta
+from typing import TYPE_CHECKING, ClassVar, Literal, TypedDict
+from uuid import UUID
 
 from pydantic import Field
 
@@ -10,12 +13,13 @@ from ceres.__internal__.record import (
     BaseRecordCreate,
     BaseRecordField,
     BaseRecordFilter,
-    BaseRecordFilterArgs,
     BaseRecordOrder,
     BaseRecordUpdate,
 )
+from ceres.condition import Condition, ConditionField, Criteria, FieldCriteria
 from ceres.data import (
     JSONSerializableDict,
+    JSONValue,
     MaybeSequence,
 )
 from ceres.level import Level
@@ -28,9 +32,9 @@ __all__ = [
     "AlertCreate",
     "AlertField",
     "AlertFilter",
-    "AlertFilterArgs",
     "AlertOrder",
     "AlertUpdate",
+    "AlertWhere",
 ]
 
 
@@ -58,19 +62,25 @@ type AlertOrder = (
 """Ordering keys accepted by `Alert` queries."""
 
 
-class AlertFilterArgs(BaseRecordFilterArgs[AlertField, AlertOrder], total=False):
-    """Keyword-argument form of `AlertFilter` for ergonomic call sites."""
-
-    level: MaybeSequence[Level] | None
-    min_level: Level | None
-    max_level: Level | None
-    type: MaybeSequence[str] | None
-    type_contains: MaybeSequence[str] | None
-    type_prefix: MaybeSequence[str] | None
-    type_suffix: MaybeSequence[str] | None
-    data_contains: MaybeSequence[str] | None
-    data_prefix: MaybeSequence[str] | None
-    data_suffix: MaybeSequence[str] | None
+AlertWhere = TypedDict(
+    "AlertWhere",
+    {
+        "id": FieldCriteria[UUID],
+        "address": FieldCriteria[str],
+        "timestamp": FieldCriteria[datetime],
+        "level": FieldCriteria[Level],
+        "type": FieldCriteria[str],
+        "data": Mapping[str, JSONValue | Criteria],
+        "after": datetime | timedelta,
+        "before": datetime | timedelta,
+        "age": FieldCriteria[timedelta],
+        "and": Sequence["AlertWhere | Condition | ConditionField"],
+        "or": Sequence["AlertWhere | Condition | ConditionField"],
+        "not": "AlertWhere | Condition | ConditionField",
+    },
+    total=False,
+)
+"""Conditions on `Alert` fields, all of which must hold."""
 
 
 class AlertFilter(BaseRecordFilter["Alert", AlertField, AlertOrder]):
@@ -80,24 +90,8 @@ class AlertFilter(BaseRecordFilter["Alert", AlertField, AlertOrder]):
 
     level: MaybeSequence[Level] | None = None
     """Filter by `level` being equal to one or more given levels."""
-    min_level: Level | None = None
-    """Filter by `level` being greater than or equal to the given level value."""
-    max_level: Level | None = None
-    """Filter by `level` being less than or equal to the given level value."""
     type: MaybeSequence[str] | None = None
     """Filter by `type` being equal to one or more given types."""
-    type_contains: MaybeSequence[str] | None = None
-    """Filter by `type` containing one or more given substrings."""
-    type_prefix: MaybeSequence[str] | None = None
-    """Filter by `type` starting with one or more given prefixes."""
-    type_suffix: MaybeSequence[str] | None = None
-    """Filter by `type` ending with one or more given suffixes."""
-    data_contains: MaybeSequence[str] | None = None
-    """Filter by whether or not the JSON text of `data` contains one or more given substrings."""
-    data_prefix: MaybeSequence[str] | None = None
-    """Filter by whether or not the JSON text of `data` starts with one or more given prefixes."""
-    data_suffix: MaybeSequence[str] | None = None
-    """Filter by whether or not the JSON text of `data` ends with one or more given suffixes."""
 
 
 class AlertCreate(BaseRecordCreate, slots=True):
@@ -120,5 +114,5 @@ class AlertUpdate(BaseRecordUpdate, total=False):
 
 
 # Present the models as part of the public module that re-exports them.
-for _model in (AlertCreate, AlertFilter, AlertFilterArgs, AlertUpdate):
+for _model in (AlertCreate, AlertFilter, AlertUpdate, AlertWhere):
     _model.__module__ = "ceres.alert"

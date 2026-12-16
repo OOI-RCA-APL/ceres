@@ -195,9 +195,7 @@ async def test_compiled_queries_fetch_natively_for_any_filter(tmp_path: Path) ->
     await check(
         particles.where(Particle.age < timedelta(days=1)).order_by("timestamp:desc").limit(1)
     )
-    await check(
-        particles.where(validate(Particle.Filter, {"or": [{"type": "sample"}, {"type": "status"}]}))
-    )
+    await check(particles.where({"or": [{"type": "sample"}, {"type": "status"}]}))
 
     # Subsampling exercises the CTE and the `floor` math function the bundled SQLite
     # compiles in specifically for it.
@@ -205,8 +203,7 @@ async def test_compiled_queries_fetch_natively_for_any_filter(tmp_path: Path) ->
         particles.where(
             after=datetime(2000, 1, 1, tzinfo=UTC),
             before=datetime(2100, 1, 1, tzinfo=UTC),
-            subsample=4,
-        )
+        ).subsample(count=4)
     )
 
     alerts = engine.database.alerts

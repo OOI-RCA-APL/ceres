@@ -2,14 +2,15 @@
 
 """Generated models for the `user_permissions`, `group_permissions` tables."""
 
+from collections.abc import Sequence
 from typing import TYPE_CHECKING, ClassVar, Literal, TypedDict
 from uuid import UUID
 
 from ceres.__internal__.entity import (
     BaseEntityCreate,
     BaseEntityFilter,
-    BaseEntityFilterArgs,
 )
+from ceres.condition import Condition, ConditionField, FieldCriteria
 from ceres.config import ComponentAccessLevel
 from ceres.data import (
     MaybeSequence,
@@ -24,16 +25,16 @@ __all__ = [
     "GroupPermissionCreate",
     "GroupPermissionField",
     "GroupPermissionFilter",
-    "GroupPermissionFilterArgs",
     "GroupPermissionOrder",
     "GroupPermissionUpdate",
+    "GroupPermissionWhere",
     "PermissionTargetType",
     "UserPermissionCreate",
     "UserPermissionField",
     "UserPermissionFilter",
-    "UserPermissionFilterArgs",
     "UserPermissionOrder",
     "UserPermissionUpdate",
+    "UserPermissionWhere",
 ]
 
 
@@ -73,15 +74,20 @@ type UserPermissionOrder = Literal[
 """Ordering keys accepted by `UserPermission` queries."""
 
 
-class UserPermissionFilterArgs(
-    BaseEntityFilterArgs[UserPermissionField, UserPermissionOrder], total=False
-):
-    """Keyword-argument form of `UserPermissionFilter` for ergonomic call sites."""
-
-    user_id: MaybeSequence[UUID] | None
-    target_type: MaybeSequence[PermissionTargetType] | None
-    target: MaybeSequence[str] | None
-    level: MaybeSequence[ComponentAccessLevel] | None
+UserPermissionWhere = TypedDict(
+    "UserPermissionWhere",
+    {
+        "user_id": FieldCriteria[UUID],
+        "target_type": FieldCriteria[PermissionTargetType],
+        "target": FieldCriteria[str],
+        "level": FieldCriteria[ComponentAccessLevel],
+        "and": Sequence["UserPermissionWhere | Condition | ConditionField"],
+        "or": Sequence["UserPermissionWhere | Condition | ConditionField"],
+        "not": "UserPermissionWhere | Condition | ConditionField",
+    },
+    total=False,
+)
+"""Conditions on `UserPermission` fields, all of which must hold."""
 
 
 class UserPermissionFilter(
@@ -145,15 +151,20 @@ type GroupPermissionOrder = Literal[
 """Ordering keys accepted by `GroupPermission` queries."""
 
 
-class GroupPermissionFilterArgs(
-    BaseEntityFilterArgs[GroupPermissionField, GroupPermissionOrder], total=False
-):
-    """Keyword-argument form of `GroupPermissionFilter` for ergonomic call sites."""
-
-    group_id: MaybeSequence[UUID] | None
-    target_type: MaybeSequence[PermissionTargetType] | None
-    target: MaybeSequence[str] | None
-    level: MaybeSequence[ComponentAccessLevel] | None
+GroupPermissionWhere = TypedDict(
+    "GroupPermissionWhere",
+    {
+        "group_id": FieldCriteria[UUID],
+        "target_type": FieldCriteria[PermissionTargetType],
+        "target": FieldCriteria[str],
+        "level": FieldCriteria[ComponentAccessLevel],
+        "and": Sequence["GroupPermissionWhere | Condition | ConditionField"],
+        "or": Sequence["GroupPermissionWhere | Condition | ConditionField"],
+        "not": "GroupPermissionWhere | Condition | ConditionField",
+    },
+    total=False,
+)
+"""Conditions on `GroupPermission` fields, all of which must hold."""
 
 
 class GroupPermissionFilter(
@@ -197,11 +208,11 @@ for _model in (
     PermissionTargetType,
     UserPermissionCreate,
     UserPermissionFilter,
-    UserPermissionFilterArgs,
     UserPermissionUpdate,
+    UserPermissionWhere,
     GroupPermissionCreate,
     GroupPermissionFilter,
-    GroupPermissionFilterArgs,
     GroupPermissionUpdate,
+    GroupPermissionWhere,
 ):
     _model.__module__ = "ceres.permission"

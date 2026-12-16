@@ -1,4 +1,4 @@
-from typing import TYPE_CHECKING, ClassVar, Unpack, override
+from typing import TYPE_CHECKING, ClassVar, override
 
 from ceres.__internal__.entity import (
     BaseEntityManager,
@@ -11,16 +11,16 @@ from ceres.__internal__.models.permissions import (
     GroupPermissionCreate,
     GroupPermissionField,
     GroupPermissionFilter,
-    GroupPermissionFilterArgs,
     GroupPermissionOrder,
     GroupPermissionUpdate,
+    GroupPermissionWhere,
     PermissionTargetType,
     UserPermissionCreate,
     UserPermissionField,
     UserPermissionFilter,
-    UserPermissionFilterArgs,
     UserPermissionOrder,
     UserPermissionUpdate,
+    UserPermissionWhere,
 )
 
 if TYPE_CHECKING:
@@ -49,10 +49,9 @@ class _BaseUserPermissionQuery(
     @override
     def where(  # type: ignore
         self,
-        *conditions: ConditionInput[UserPermission] | UserPermissionFilter,
-        **kwargs: Unpack[UserPermissionFilterArgs],
+        *conditions: ConditionInput[UserPermission, UserPermissionWhere] | UserPermissionFilter,
     ) -> UserPermissionQuery:
-        return super().where(*conditions, **kwargs)
+        return super().where(*conditions)
 
     @override
     def _get_query_class(self) -> type[UserPermissionQuery]:
@@ -78,7 +77,6 @@ class UserPermissionManager(
         UserPermissionCreate,
         UserPermissionUpdate,
         UserPermissionFilter,
-        UserPermissionFilterArgs,
     ],
     _BaseUserPermissionQuery,
 ):
@@ -124,7 +122,7 @@ class UserPermission(
     Create = UserPermissionCreate
     Update = UserPermissionUpdate
     Filter = UserPermissionFilter
-    FilterArgs = UserPermissionFilterArgs
+    Where = UserPermissionWhere
     Field = UserPermissionField
     Order = UserPermissionOrder
 
@@ -144,10 +142,9 @@ class _BaseGroupPermissionQuery(
     @override
     def where(  # type: ignore
         self,
-        *conditions: ConditionInput[GroupPermission] | GroupPermissionFilter,
-        **kwargs: Unpack[GroupPermissionFilterArgs],
+        *conditions: ConditionInput[GroupPermission, GroupPermissionWhere] | GroupPermissionFilter,
     ) -> GroupPermissionQuery:
-        return super().where(*conditions, **kwargs)
+        return super().where(*conditions)
 
     @override
     def _get_query_class(self) -> type[GroupPermissionQuery]:
@@ -173,7 +170,6 @@ class GroupPermissionManager(
         GroupPermissionCreate,
         GroupPermissionUpdate,
         GroupPermissionFilter,
-        GroupPermissionFilterArgs,
     ],
     _BaseGroupPermissionQuery,
 ):
@@ -219,7 +215,7 @@ class GroupPermission(
     Create = GroupPermissionCreate
     Update = GroupPermissionUpdate
     Filter = GroupPermissionFilter
-    FilterArgs = GroupPermissionFilterArgs
+    Where = GroupPermissionWhere
     Field = GroupPermissionField
     Order = GroupPermissionOrder
 

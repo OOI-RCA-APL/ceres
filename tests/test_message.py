@@ -28,4 +28,4 @@ async def test_message_direction_filtering():
 
 
 async def test_message_data_filtering():
-    await testing.execute_string_filter_test(Message, "data", prefixed=False)
+    await testing.execute_string_filter_test(Message, "data")

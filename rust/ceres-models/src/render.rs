@@ -157,6 +157,7 @@ const DATA_IMPORTS: &[&str] = &[
     "FromYAML",
     "JSONSerializable",
     "JSONSerializableDict",
+    "JSONValue",
     "MaybeSequence",
     "Name",
     "NonEmptyStr",
@@ -170,7 +171,10 @@ const DATA_IMPORTS: &[&str] = &[
 const CONFIG_IMPORTS: &[&str] = &["ComponentAccessLevel"];
 
 /// Base name suffixes shared by every base family.
-const BASE_SUFFIXES: &[&str] = &["Create", "Field", "Filter", "FilterArgs", "Order"];
+const BASE_SUFFIXES: &[&str] = &["Create", "Field", "Filter", "Order"];
+
+/// Names importable from `ceres.condition`, matched against the rendered body.
+const CONDITION_IMPORTS: &[&str] = &["Condition", "ConditionField", "Criteria", "FieldCriteria"];
 
 /// What a filter equality docstring calls the given values, when not the key itself.
 fn filter_noun(family: &str, key: &str) -> String {
@@ -345,44 +349,26 @@ fn default_expression(field: &Value, value: &Value) -> String {
     }
 }
 
-/// The docstring of one operation key, phrased per family.
-fn operation_doc(field: &Value, kind: &str) -> String {
-    let key = text(field, "key");
-    match family_name(field) {
-        "json" => {
-            let phrase = match kind {
-                "contains" => "contains one or more given substrings",
-                "prefix" => "starts with one or more given prefixes",
-                _ => "ends with one or more given suffixes",
-            };
-            format!("Filter by whether or not the JSON text of `{key}` {phrase}.")
-        }
-        "bytes" => {
-            let phrase = match kind {
-                "contains" => "containing one or more given byte substrings",
-                "prefix" => "starting with one or more given byte prefixes",
-                _ => "ending with one or more given byte suffixes",
-            };
-            format!("Filter by `{key}` {phrase}.")
-        }
-        _ => {
-            let phrase = match kind {
-                "contains" => "containing one or more given substrings",
-                "prefix" => "starting with one or more given prefixes",
-                _ => "ending with one or more given suffixes",
-            };
-            format!("Filter by `{key}` {phrase}.")
-        }
-    }
-}
-
-/// The annotation of one operation key, byte operations taking the payload type.
-fn operation_annotation(field: &Value) -> String {
-    if family_name(field) == "bytes" {
-        format!("MaybeSequence[{}] | None", text(field, "python"))
-    } else {
-        "MaybeSequence[str] | None".to_string()
-    }
+/// The annotation of one field's key in a `Where` mapping: the field's condition over its
+/// value type, a JSON column taking a mapping of conditions on the paths inside it.
+fn where_annotation(field: &Value, input_form: &str) -> String {
+    let python = text(field, "python");
+    let value = match family_name(field) {
+        "json" => return "Mapping[str, JSONValue | Criteria]".to_string(),
+        "values" => format!("{python}{input_form}"),
+        "bytes" => python.to_string(),
+        "address" => "str".to_string(),
+        "timestamp" => "datetime".to_string(),
+        "uuid" => "UUID".to_string(),
+        "text" => "str".to_string(),
+        "email" => "EmailAddress".to_string(),
+        "boolean" => "bool".to_string(),
+        "json_value" => "JSONSerializable".to_string(),
+        "plain_address" => "Address".to_string(),
+        "level" => "Level".to_string(),
+        other => panic!("no condition annotation for the `{other}` family"),
+    };
+    format!("FieldCriteria[{value}]")
 }
 
 /// The base class family the table's key selects.
@@ -487,45 +473,44 @@ fn render_entity(table: &Value, aliased: &[&str]) -> Vec<String> {
     lines.push(String::new());
     lines.push(String::new());
 
-    // FilterArgs.
+    // Where.
+    let typed_fields: Vec<(&str, String)> = entries(table, "fields")
+        .iter()
+        .filter(|field| !field["hidden"].as_bool().unwrap_or_default())
+        .map(|field| (text(field, "key"), where_annotation(field, input_form(field))))
+        .chain(
+            entries(table, "computed")
+                .iter()
+                .map(|computed| (text(computed, "key"), "bool".to_string())),
+        )
+        .collect();
+    lines.push(format!("{name}Where = TypedDict("));
+    lines.push(format!("    \"{name}Where\","));
+    lines.push("    {".to_string());
+    for (key, annotation) in &typed_fields {
+        lines.push(format!("        \"{key}\": {annotation},"));
+    }
+    if text(table, "kind") == "record" {
+        lines.push("        \"after\": datetime | timedelta,".to_string());
+        lines.push("        \"before\": datetime | timedelta,".to_string());
+        lines.push("        \"age\": FieldCriteria[timedelta],".to_string());
+    }
     lines.push(format!(
-        "class {name}FilterArgs({base}FilterArgs[{name}Field, {name}Order], total=False):"
+        "        \"and\": Sequence[\"{name}Where | Condition | ConditionField\"],"
     ));
     lines.push(format!(
-        "    \"\"\"Keyword-argument form of `{name}Filter` for ergonomic call sites.\"\"\""
+        "        \"or\": Sequence[\"{name}Where | Condition | ConditionField\"],"
     ));
-    lines.push(String::new());
-    for field in &regular {
-        let key = text(field, "key");
-        let family = family_name(field);
-        if family != "json" {
-            lines.push(format!(
-                "    {key}: {}",
-                filter_annotation(field, input_form(field))
-            ));
-        }
-        if family == "level" {
-            lines.push(format!("    min_{key}: Level | None"));
-            lines.push(format!("    max_{key}: Level | None"));
-        }
-        for operation in entries(field, "operations") {
-            lines.push(format!(
-                "    {}: {}",
-                text(operation, "key"),
-                operation_annotation(field)
-            ));
-        }
-    }
-    for computed in entries(table, "computed") {
-        lines.push(format!("    {}: bool | None", text(computed, "key")));
-    }
-    for field in &nullable {
-        lines.push(format!(
-            "    {}: {}",
-            text(field, "key"),
-            filter_annotation(field, "")
-        ));
-    }
+    lines.push(format!(
+        "        \"not\": \"{name}Where | Condition | ConditionField\","
+    ));
+    lines.push("    },".to_string());
+    lines.push("    total=False,".to_string());
+    lines.push(")".to_string());
+    lines.extend(docstring(
+        &format!("Conditions on `{name}` fields, all of which must hold."),
+        "",
+    ));
     lines.push(String::new());
     lines.push(String::new());
 
@@ -544,36 +529,12 @@ fn render_entity(table: &Value, aliased: &[&str]) -> Vec<String> {
     lines.push(String::new());
     for field in &regular {
         let key = text(field, "key");
-        let family = family_name(field);
-        if family != "json" {
+        if family_name(field) != "json" {
             lines.push(format!(
                 "    {key}: {} = None",
                 filter_annotation(field, "")
             ));
             lines.extend(docstring(&filter_doc(field), "    "));
-        }
-        if family == "level" {
-            lines.push(format!("    min_{key}: Level | None = None"));
-            lines.extend(docstring(
-                &format!("Filter by `{key}` being greater than or equal to the given level value."),
-                "    ",
-            ));
-            lines.push(format!("    max_{key}: Level | None = None"));
-            lines.extend(docstring(
-                &format!("Filter by `{key}` being less than or equal to the given level value."),
-                "    ",
-            ));
-        }
-        for operation in entries(field, "operations") {
-            lines.push(format!(
-                "    {}: {} = None",
-                text(operation, "key"),
-                operation_annotation(field)
-            ));
-            lines.extend(docstring(
-                &operation_doc(field, text(operation, "kind")),
-                "    ",
-            ));
         }
     }
     for computed in entries(table, "computed") {
@@ -756,7 +717,7 @@ fn header(module: &ModuleSpec, tables: &[&Value], body: &str) -> Vec<String> {
         .filter(|base| used(base))
         .collect();
     entity.sort();
-    let mut record: Vec<String> = ["Create", "Field", "Filter", "FilterArgs", "Order", "Update"]
+    let mut record: Vec<String> = ["Create", "Field", "Filter", "Order", "Update"]
         .into_iter()
         .map(|suffix| format!("BaseRecord{suffix}"))
         .filter(|base| used(base))
@@ -770,6 +731,19 @@ fn header(module: &ModuleSpec, tables: &[&Value], body: &str) -> Vec<String> {
     let config: Vec<&str> = CONFIG_IMPORTS
         .iter()
         .copied()
+        .filter(|symbol| used(symbol))
+        .collect();
+    let condition: Vec<&str> = CONDITION_IMPORTS
+        .iter()
+        .copied()
+        .filter(|symbol| used(symbol))
+        .collect();
+    let abstract_collections: Vec<&str> = ["Mapping", "Sequence"]
+        .into_iter()
+        .filter(|symbol| used(symbol))
+        .collect();
+    let dates: Vec<&str> = ["datetime", "timedelta"]
+        .into_iter()
         .filter(|symbol| used(symbol))
         .collect();
     let described: Vec<String> = tables
@@ -789,8 +763,17 @@ fn header(module: &ModuleSpec, tables: &[&Value], body: &str) -> Vec<String> {
             if tables.len() > 1 { "s" } else { "" }
         ),
         String::new(),
-        format!("from typing import TYPE_CHECKING, {}", typing.join(", ")),
     ];
+    if !abstract_collections.is_empty() {
+        lines.push(format!(
+            "from collections.abc import {}",
+            abstract_collections.join(", ")
+        ));
+    }
+    if !dates.is_empty() {
+        lines.push(format!("from datetime import {}", dates.join(", ")));
+    }
+    lines.push(format!("from typing import TYPE_CHECKING, {}", typing.join(", ")));
     if used("UUID") {
         lines.push("from uuid import UUID".to_string());
     }
@@ -811,6 +794,9 @@ fn header(module: &ModuleSpec, tables: &[&Value], body: &str) -> Vec<String> {
     }
     if used("Address") {
         lines.push("from ceres.address import Address".to_string());
+    }
+    if !condition.is_empty() {
+        lines.push(format!("from ceres.condition import {}", condition.join(", ")));
     }
     if !config.is_empty() {
         lines.push(format!("from ceres.config import {}", config.join(", ")));
@@ -838,7 +824,7 @@ fn header(module: &ModuleSpec, tables: &[&Value], body: &str) -> Vec<String> {
         .iter()
         .flat_map(|table| {
             let name = text(table, "entity");
-            ["Create", "Field", "Filter", "FilterArgs", "Order", "Update"]
+            ["Create", "Field", "Filter", "Order", "Update", "Where"]
                 .into_iter()
                 .map(move |suffix| format!("{name}{suffix}"))
         })
@@ -873,7 +859,7 @@ fn footer(module: &ModuleSpec, tables: &[&Value]) -> Vec<String> {
         .map(|spec| spec.name.to_string())
         .chain(tables.iter().flat_map(|table| {
             let name = text(table, "entity");
-            ["Create", "Filter", "FilterArgs", "Update"]
+            ["Create", "Filter", "Update", "Where"]
                 .into_iter()
                 .map(move |suffix| format!("{name}{suffix}"))
         }))

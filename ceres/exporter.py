@@ -2263,18 +2263,20 @@ class ExporterManager(BaseNodeManager):
         order: list[str] = _ORDER,
         extra: Any = None,
     ) -> Any:
-        # Range keywords would override the user filter's own bounds, so the range is a
-        # filter of its own, joined with `&`.
-        Filter: Any = exporter.filter_class()
-        filter: Any = Filter(after=start, before=end, order=order)
+        query = self.__records(exporter).where()
         for narrower in (exporter.filter, extra):
             if narrower is not None:
-                filter = filter & narrower
-        particle = exporter.particle_class()
-        if particle is not None:
-            return self.__records(exporter).where(filter).of(particle)
+                query = query.where(narrower)
 
-        return self.__records(exporter).where(filter)
+        # Intersect the export window with any bounds the caller supplied.
+        if start is not None:
+            query = query.where({"after": start})
+        if end is not None:
+            query = query.where({"before": end})
+
+        query = query.order_by(*order)
+        particle = exporter.particle_class()
+        return query.of(particle) if particle is not None else query
 
     def __mount(self, exporter: ExporterConfig) -> Mount:
         mount = self.__node__.get_mount(exporter.mount)

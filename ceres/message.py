@@ -2,12 +2,12 @@ from typing import TYPE_CHECKING, ClassVar, Unpack, override
 
 from ceres.__internal__.entity import (
     BaseEntityManager,
-    BaseEntityQuery,
     ConcreteEntity,
     EntityNaming,
     EntityOutputChannel,
     EntityQuery,
     Filtering,
+    WhereRecordKeys,
 )
 from ceres.__internal__.manager import BaseNodeManager
 from ceres.__internal__.models.messages import (
@@ -18,11 +18,11 @@ from ceres.__internal__.models.messages import (
     MessageDirectionRaw,
     MessageField,
     MessageFilter,
-    MessageFilterArgs,
     MessageOrder,
     MessageUpdate,
+    MessageWhere,
 )
-from ceres.__internal__.record import BaseRecord
+from ceres.__internal__.record import BaseRecord, RecordQuery
 
 if TYPE_CHECKING:
     from uuid import UUID
@@ -34,16 +34,17 @@ __all__ = [
     "Message",
     "MessageDirectionInput",
     "MessageDirectionRaw",
+    "MessageWhere",
 ]
 
 
 class _BaseMessageQuery(
-    BaseEntityQuery[
+    RecordQuery[
         "Message",
         MessageFilter,
         MessageUpdate,
         "MessageQuery",
-    ]
+    ],
 ):
     __slots__ = ()
 
@@ -54,10 +55,10 @@ class _BaseMessageQuery(
     @override
     def where(  # type: ignore
         self,
-        *conditions: ConditionInput[Message] | MessageFilter,
-        **kwargs: Unpack[MessageFilterArgs],
+        *conditions: ConditionInput[Message, MessageWhere] | MessageFilter,
+        **keys: Unpack[WhereRecordKeys],
     ) -> MessageQuery:
-        return super().where(*conditions, **kwargs)
+        return super().where(*conditions, **keys)
 
 
 class MessageQuery(
@@ -79,7 +80,6 @@ class MessageManager(
         MessageCreate,
         MessageUpdate,
         MessageFilter,
-        MessageFilterArgs,
     ],
     _BaseMessageQuery,
 ):
@@ -91,7 +91,7 @@ class MessageManager(
         self,
         source: DatabaseSource,
         /,
-        filtering: Filtering[MessageFilter] = None,
+        filtering: Filtering = None,
     ) -> None:
         super().__init__(source, Message, filtering)
 
@@ -116,7 +116,7 @@ class BoundMessageManager(MessageManager, BaseNodeManager):
         self,
         source: NodeSource,
         /,
-        filtering: Filtering[MessageFilter] = None,
+        filtering: Filtering = None,
     ) -> None:
         super().__init__(source, filtering)
 
@@ -136,7 +136,6 @@ class MessageOutputChannel(
     EntityOutputChannel[
         "Message",
         MessageFilter,
-        MessageFilterArgs,
     ]
 ):
     """Output channel for streaming `Message` instances with filtering helpers."""
@@ -164,19 +163,19 @@ class MessageOutputChannel(
     @override
     def where(  # type: ignore
         self,
-        *conditions: ConditionInput[Message] | MessageFilter,
-        **kwargs: Unpack[MessageFilterArgs],
+        *conditions: ConditionInput[Message, MessageWhere] | MessageFilter,
+        **keys: Unpack[WhereRecordKeys],
     ) -> MessageOutputChannel:
         """Return a new channel that only yields messages matching the given filter.
 
         Args:
             *conditions: Conditions in any form `.where(...)` takes, all of which hold.
-            **kwargs: Additional filter fields forwarded to `MessageFilter`.
+            **keys: The `after` and `before` window and the `root` of relative selectors.
 
         Returns:
             A filtered `MessageOutputChannel`.
         """
-        return super().where(*conditions, **kwargs)
+        return super().where(*conditions, **keys)
 
 
 class Message(
@@ -197,7 +196,7 @@ class Message(
     Create = MessageCreate
     Update = MessageUpdate
     Filter = MessageFilter
-    FilterArgs = MessageFilterArgs
+    Where = MessageWhere
     Field = MessageField
     Order = MessageOrder
     Direction = MessageDirection

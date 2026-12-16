@@ -1,4 +1,4 @@
-from typing import TYPE_CHECKING, ClassVar, Unpack, override
+from typing import TYPE_CHECKING, ClassVar, override
 
 from ceres.__internal__.entity import (
     BaseEntityManager,
@@ -12,15 +12,15 @@ from ceres.__internal__.models.groups import (
     GroupCreate,
     GroupField,
     GroupFilter,
-    GroupFilterArgs,
     GroupMembershipCreate,
     GroupMembershipField,
     GroupMembershipFilter,
-    GroupMembershipFilterArgs,
     GroupMembershipOrder,
     GroupMembershipUpdate,
+    GroupMembershipWhere,
     GroupOrder,
     GroupUpdate,
+    GroupWhere,
 )
 
 if TYPE_CHECKING:
@@ -48,10 +48,9 @@ class _BaseGroupQuery(
     @override
     def where(  # type: ignore
         self,
-        *conditions: ConditionInput[Group] | GroupFilter,
-        **kwargs: Unpack[GroupFilterArgs],
+        *conditions: ConditionInput[Group, GroupWhere] | GroupFilter,
     ) -> GroupQuery:
-        return super().where(*conditions, **kwargs)
+        return super().where(*conditions)
 
     @override
     def _get_query_class(self) -> type[GroupQuery]:
@@ -77,7 +76,6 @@ class GroupManager(
         GroupCreate,
         GroupUpdate,
         GroupFilter,
-        GroupFilterArgs,
     ],
     _BaseGroupQuery,
 ):
@@ -97,7 +95,7 @@ class GroupManager(
         Returns:
             The matching group, or `None` if no group with that id exists.
         """
-        return await self.where(id=id).first()
+        return await self.where(Group.id == id).first()
 
 
 class Group(
@@ -117,7 +115,7 @@ class Group(
     Create = GroupCreate
     Update = GroupUpdate
     Filter = GroupFilter
-    FilterArgs = GroupFilterArgs
+    Where = GroupWhere
     Field = GroupField
     Order = GroupOrder
 
@@ -137,10 +135,9 @@ class _BaseGroupMembershipQuery(
     @override
     def where(  # type: ignore
         self,
-        *conditions: ConditionInput[GroupMembership] | GroupMembershipFilter,
-        **kwargs: Unpack[GroupMembershipFilterArgs],
+        *conditions: ConditionInput[GroupMembership, GroupMembershipWhere] | GroupMembershipFilter,
     ) -> GroupMembershipQuery:
-        return super().where(*conditions, **kwargs)
+        return super().where(*conditions)
 
     @override
     def _get_query_class(self) -> type[GroupMembershipQuery]:
@@ -166,7 +163,6 @@ class GroupMembershipManager(
         GroupMembershipCreate,
         GroupMembershipUpdate,
         GroupMembershipFilter,
-        GroupMembershipFilterArgs,
     ],
     _BaseGroupMembershipQuery,
 ):
@@ -187,7 +183,9 @@ class GroupMembershipManager(
         Returns:
             The matching membership, or `None` if the user is not a member of the group.
         """
-        return await self.where(user_id=user_id, group_id=group_id).first()
+        return await self.where(
+            GroupMembership.user_id == user_id, GroupMembership.group_id == group_id
+        ).first()
 
 
 class GroupMembership(
@@ -201,7 +199,7 @@ class GroupMembership(
     Create = GroupMembershipCreate
     Update = GroupMembershipUpdate
     Filter = GroupMembershipFilter
-    FilterArgs = GroupMembershipFilterArgs
+    Where = GroupMembershipWhere
     Field = GroupMembershipField
     Order = GroupMembershipOrder
 

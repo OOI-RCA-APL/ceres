@@ -6,6 +6,7 @@ from collections.abc import (
     Callable,
     Generator,
     Mapping,
+    Sequence,
 )
 from datetime import datetime, timedelta
 from functools import cache, lru_cache
@@ -27,15 +28,14 @@ from typing import (
 )
 from uuid import UUID
 
-from pydantic import Field, NonNegativeInt, model_validator
+from pydantic import Field, NonNegativeInt
 from pydantic.fields import FieldInfo
 
 from ceres.__internal__.database.errors import wrap_database_errors
-from ceres.__internal__.filter import BaseFilter, BaseFilterArgs
+from ceres.__internal__.filter import BaseFilter
 from ceres.__internal__.manager import BaseDatabaseManager
 from ceres.__internal__.utilities.case import kebabcase, snakecase
 from ceres.__internal__.utilities.classes import cached_class_property
-from ceres.__internal__.utilities.collections import seq
 from ceres.__internal__.utilities.functions import call_partial
 from ceres.address import Address, AddressSelector
 from ceres.channel import OutputChannel
@@ -44,11 +44,9 @@ from ceres.condition import Condition, ConditionField, ConditionInput
 from ceres.data import (
     DataObject,
     DateTime,
-    FromYAML,
     JSONValue,
     MaybeSequence,
     NonNegativeTimeDelta,
-    PositiveTimeDelta,
     StrEnum,
     create,
     to_json,
@@ -63,18 +61,20 @@ if TYPE_CHECKING:
     from ceres.node import Node
 
 
-class BaseEntityFilterArgs[
-    FieldT: str,
-    OrderT: str,
-](BaseFilterArgs, total=False):
-    """TypedDict for keyword arguments accepted by entity filter constructors."""
+class WhereAddressKeys(TypedDict, total=False):
+    """Keywords `.where` takes beside conditions on entities with an address."""
 
-    order: MaybeSequence[OrderT] | None
-    limit: NonNegativeInt | None
-    offset: NonNegativeInt | None
+    root: Address | None
+    """The address relative selectors in conditions start from."""
 
-    or__: FromYAML[MaybeSequence[FromYAML[Self | BaseEntityFilter[Any, FieldT, OrderT]]] | None]
-    and__: FromYAML[MaybeSequence[FromYAML[Self | BaseEntityFilter[Any, FieldT, OrderT]]] | None]
+
+class WhereRecordKeys(WhereAddressKeys, total=False):
+    """Keywords `.where` takes beside conditions on records."""
+
+    after: DateTime | NonNegativeTimeDelta
+    """Keep records at or after this time, or a duration counted back from now."""
+    before: DateTime | NonNegativeTimeDelta
+    """Keep records before this time, or a duration counted back from now."""
 
 
 class BaseEntityFilter[
@@ -82,137 +82,19 @@ class BaseEntityFilter[
     FieldT: str,
     OrderT: str,
 ](BaseFilter):
-    """Base filter for entity queries, supporting ordering, pagination, and boolean composition.
-
-    Subfilters can be combined with ``|`` (OR) and ``&`` (AND) operators. The ``and__`` group
-    is evaluated first, then ``or__`` so ``A & B | C`` matches when (A and B) or C.
-    """
+    """Base filter for entity queries, holding their conditions, order and page."""
 
     order: MaybeSequence[OrderT] | None = None
-    """
-    Specify ordering of results by field. Suffix a field name with ':desc' for descending order,
-    or with ':asc' for ascending order, which is also the default.
-
-    If `and__` subfilters are defined, and `order` is unspecified in this root `order` argument, the
-    last `order` defined in `and__` will be used instead.
-    """
+    """Fields to order results by, each with `:desc` appended to reverse it."""
 
     limit: NonNegativeInt | None = None
-
-    """
-    Limit the number of returned results.
-
-    If any `and__` subfilters are defined, and any of them specify a `limit` which is lower than
-    this root `limit` argument, the lowest defined `limit` value in `and__` will be used instead.
-    """
+    """The most results to read."""
 
     offset: NonNegativeInt | None = None
-    """
-    Skip over a given number of results.
-
-    If any `and__` subfilters are defined, and any of them specify an `offset` which is higher than
-    this root `offset` argument, the highest defined `offset` value in `and__` will be used instead.
-    """
+    """The number of results to skip."""
 
     where: list[JSONValue] | None = None
     """Conditions every matching entity meets, each in the tree form configuration files hold."""
-
-    or__: MaybeSequence[FromYAML[Self]] | None = Field(
-        default=None,
-        validation_alias="or",
-        serialization_alias="or",
-    )
-    """
-    One or more subfilters, where in the case any match the queried value, the overall filter should
-    match.
-
-    This is a logical OR operation, and can be added to using the `|` operator.
-
-    If both `or__` and `and__` are defined within the same filter object, `and__` is evaluated
-    first, meaning whether or not all conditions in `and__` are matched, if any condition in `or__`
-    is matched, the overall filter will match.
-    """
-
-    and__: MaybeSequence[FromYAML[Self]] | None = Field(
-        default=None,
-        validation_alias="and",
-        serialization_alias="and",
-    )
-    """
-    One or more subfilters, where in the case all of them they match the queried value, the overall
-    filter should match.
-
-    This is a logical AND operation, and can be added to using the `&` operator.
-
-    If both `or__` and `and__` are defined within the same filter object, `and__` is evaluated
-    first, meaning whether or not all conditions in `and__` are matched, if any condition in `or__`
-    is matched, the overall filter will match.
-    """
-
-    @classmethod
-    @override
-    def __pydantic_init_subclass__(cls, **kwargs: Any) -> None:
-        # This is a hacky workaround for FastAPI not being able to generate query parameters for
-        # `Query()`models when `Self` is used in a field's type annotation. Here we just replace the
-        # annotations of `or__` and `and__` with the actual concrete type of this filter class.
-        super().__pydantic_init_subclass__(**kwargs)
-        or__ = cls.__pydantic_fields__["or__"]
-        or__.annotation = cast("type[Any]", FromYAML[MaybeSequence[FromYAML[cls]]] | None)
-        and__ = cls.__pydantic_fields__["and__"]
-        and__.annotation = cast("type[Any]", FromYAML[MaybeSequence[FromYAML[cls]]] | None)
-
-        # The core schema is already built by this point so it still validates subfilters against
-        # the inherited annotation. Rebuild so subfilters accept the fields this subclass declares.
-        cls.model_rebuild(force=True)
-
-    @model_validator(mode="after")
-    def _resolve_and_or(self) -> Self:
-        if self.or__:
-            for subfilter in seq(self.or__):
-                if subfilter.order is not None:
-                    raise ValueError(
-                        "Cannot specify `order` in `or__` subfilters. Use `and__` instead."
-                    )
-                if subfilter.limit is not None:
-                    raise ValueError(
-                        "Cannot specify `limit` in `or__` subfilters. Use `and__` instead."
-                    )
-                if subfilter.offset is not None:
-                    raise ValueError(
-                        "Cannot specify `offset` in `or__` subfilters. Use `and__` instead."
-                    )
-
-        if self.and__:
-            for subfilter in seq(self.and__):
-                if subfilter.order is not None:
-                    object.__setattr__(self, "order", subfilter.order)
-                    self.model_fields_set.add("order")
-                if subfilter.limit is not None:
-                    if self.limit is None or subfilter.limit < self.limit:
-                        object.__setattr__(self, "limit", subfilter.limit)
-                        self.model_fields_set.add("limit")
-                if subfilter.offset is not None:
-                    if self.offset is None or subfilter.offset > self.offset:
-                        object.__setattr__(self, "offset", subfilter.offset)
-                        self.model_fields_set.add("offset")
-
-        return self
-
-    def __or__(self, other: Self, /) -> Self:
-        # Because `or__` has lower precedence than `and__` within the same filter, we can always
-        # just append the filter to the `or__` conditions.
-        or__ = [*(self.or__ or ()), other]
-        return self.model_copy(update={"or__": or__})
-
-    def __and__(self, other: Self, /) -> Self:
-        # Because `and__` has higher precedence than `or__` within the same filter, if `or__` is
-        # present, we need create a new parent filter to maintain operator precedence.
-        if self.or__ or other.or__:
-            return self.__class__(and__=cast("Any", [self, other]))
-
-        # Otherwise, we can append the filter to the `and__` conditions.
-        and__ = [*(self.and__ or ()), other]
-        return self.model_copy(update={"and__": and__})
 
     __table__: ClassVar[str]
     """Table this filter selects from, which the compiler types its columns by."""
@@ -252,7 +134,7 @@ class BaseEntityFilter[
         return _parsed_filter(self.__table__, self._native_dump())
 
     def matches(self, obj: EntityT) -> bool:
-        """Test whether `obj` satisfies this filter, including all ``and__`` and ``or__`` subfilters.
+        """Test whether `obj` meets this filter and every one of its conditions.
 
         The native compiler is the single authority on filter semantics so matching
         reads the entity through the same parsed filter the queries compile from.
@@ -750,18 +632,26 @@ class BaseEntityQuery[
     def where(
         self,
         *conditions: ConditionInput[EntityT] | FilterT,
-        **kwargs: Unpack[BaseEntityFilterArgs],
+        **keys: Unpack[WhereRecordKeys],
     ) -> QueryT:
         """Return a new query narrowed by `conditions`, all of which hold.
 
         Args:
             *conditions: Conditions built from the entity class's fields, mappings in the tree
                 form, or functions of the entity class returning one.
-            **kwargs: The `after` and `before` window, and filter keyword arguments.
+            **keys: The `after` and `before` window and the `root` of relative selectors.
 
         Returns:
             A new ``EntityQuery`` holding this query's conditions and these.
         """
+        return self._narrowed(conditions, keys)
+
+    def _narrowed(
+        self,
+        conditions: Sequence[ConditionInput[EntityT] | FilterT],
+        keys: Mapping[str, Any],
+    ) -> QueryT:
+        """Return a new query holding `conditions` and the filter `keys` beside this one's."""
         filter = None
         trees: list[JSONValue] = []
         for condition in conditions:
@@ -770,7 +660,7 @@ class BaseEntityQuery[
             else:
                 trees.append(Condition.of(condition, self._get_entity_class()).to_json())
 
-        filter = self._get_resolved_filter(filter, kwargs, trees)
+        filter = self._get_resolved_filter(filter, keys, trees)
         return self._get_query_class()(
             database=self._get_database(),
             entity_class=self._get_entity_class(),
@@ -787,15 +677,15 @@ class BaseEntityQuery[
         Returns:
             A new ``EntityQuery`` with the order.
         """
-        return self.where(order=list(orders))
+        return self._narrowed((), {"order": list(orders)})
 
     def limit(self, limit: int) -> QueryT:
         """Return a new query reading at most `limit` results."""
-        return self.where(limit=limit)
+        return self._narrowed((), {"limit": limit})
 
     def offset(self, offset: int) -> QueryT:
         """Return a new query skipping the first `offset` results."""
-        return self.where(offset=offset)
+        return self._narrowed((), {"offset": offset})
 
     def select(self) -> SelectExecutor[EntityT, FilterT]:
         """Create a ``SelectExecutor`` for this query."""
@@ -862,7 +752,7 @@ class BaseEntityQuery[
     @abstractmethod
     def _get_filter_defaults(self) -> FilterT: ...
 
-    def _get_hard_filter(self) -> FilterT | None:
+    def _get_hard_condition(self) -> Condition | None:
         return None
 
     @abstractmethod
@@ -911,12 +801,12 @@ class BaseEntityQuery[
         for trees in sources:
             where.extend(tree for tree in trees or () if tree not in where)
 
+        hard = self._get_hard_condition()
+        if hard is not None and (tree := hard.to_json()) not in where:
+            where.append(tree)
+
         if where:
             resolved = resolved.model_copy(update={"where": where})
-
-        hard = self._get_hard_filter()
-        if hard is not None:
-            resolved &= hard
 
         return resolved
 
@@ -1031,7 +921,8 @@ class EntityQuery[
         return None
 
 
-type Filtering[FilterT] = FilterT | Callable[[], FilterT | None] | None
+type Filtering = Condition | Callable[[], Condition | None] | None
+"""A condition every operation of a manager holds, or a function building it on each use."""
 
 
 class BaseEntityManager[
@@ -1039,7 +930,6 @@ class BaseEntityManager[
     CreateT: BaseEntityCreate,
     UpdateT: BaseEntityUpdate,
     FilterT: BaseEntityFilter[Any, Any, Any],
-    FilterArgsT: BaseEntityFilterArgs[Any, Any],
 ](
     BaseDatabaseManager,
     BaseEntityQuery[
@@ -1068,7 +958,7 @@ class BaseEntityManager[
         source: DatabaseSource,
         cls: type[EntityT],
         /,
-        filtering: Filtering[FilterT] = None,
+        filtering: Filtering = None,
     ) -> None:
         super().__init__(source)
         self._entity_class: Final = cls
@@ -1093,7 +983,7 @@ class BaseEntityManager[
         return call_partial(Filter, **self.__get_filter_defaults__())
 
     @override
-    def _get_hard_filter(self) -> FilterT | None:
+    def _get_hard_condition(self) -> Condition | None:
         if callable(self._filtering):
             return self._filtering()
 
@@ -1219,7 +1109,7 @@ class BaseEntity(BaseEntityCreate, abstract=True, slots=True):
     Create = BaseEntityCreate
     Update = BaseEntityUpdate
     Filter = BaseEntityFilter
-    FilterArgs = BaseEntityFilterArgs
+    Where: ClassVar[type[Mapping[str, Any]]] = dict
     Field = str
     Order = str
 
@@ -1284,7 +1174,7 @@ _REQUIRED_CONCRETE_CLASS_ATTRIBUTES: dict[str, tuple[type[Any], bool]] = {
     "Create": (BaseEntityCreate, True),
     "Update": (BaseEntityUpdate, True),
     "Filter": (BaseEntityFilter, True),
-    "FilterArgs": (BaseEntityFilterArgs, True),
+    "Where": (dict, True),
     "Field": (object, True),
     "Order": (object, True),
 }
@@ -1350,15 +1240,6 @@ type BaseUUIDEntityOrder = Literal[
 ]
 
 
-class BaseUUIDEntityFilterArgs[
-    FieldT: str,
-    OrderT: str,
-](BaseEntityFilterArgs[FieldT, OrderT], total=False):
-    """TypedDict adding an ``id`` keyword argument for UUID-based entity filters."""
-
-    id: MaybeSequence[UUID] | None
-
-
 class BaseUUIDEntityFilter[
     EntityT: BaseUUIDEntity,
     FieldT: str,
@@ -1394,16 +1275,6 @@ type BaseAddressEntityOrder = Literal[
     "address:asc",
     "address:desc",
 ]
-
-
-class BaseAddressEntityFilterArgs[
-    FieldT: str,
-    OrderT: str,
-](BaseEntityFilterArgs[FieldT, OrderT], total=False):
-    """TypedDict adding ``address`` and ``root`` keyword arguments for address-based filters."""
-
-    root: Address | None
-    address: AddressSelector | str | None
 
 
 class BaseAddressEntityFilter[
@@ -1446,28 +1317,12 @@ type BaseTimestampEntityOrder = Literal[
 ]
 
 
-class BaseTimestampEntityFilterArgs[
-    FieldT: str,
-    OrderT: str,
-](BaseEntityFilterArgs[FieldT, OrderT], total=False):
-    """TypedDict adding timestamp, time-range, and time-of-day keyword arguments for filters."""
-
-    timestamp: MaybeSequence[DateTime] | None
-    after: DateTime | NonNegativeTimeDelta | None
-    before: DateTime | NonNegativeTimeDelta | None
-    timespan: PositiveTimeDelta | None
-    min_age: NonNegativeTimeDelta | None
-    max_age: NonNegativeTimeDelta | None
-    after_hour: NonNegativeInt | None
-    before_hour: NonNegativeInt | None
-
-
 class BaseTimestampEntityFilter[
     EntityT: BaseTimestampEntity,
     FieldT: str,
     OrderT: str,
 ](BaseEntityFilter[EntityT, FieldT, OrderT]):
-    """Entity filter with time-range, age-based, and time-of-day matching on ``timestamp``."""
+    """Entity filter with a time window on ``timestamp``."""
 
     timestamp: MaybeSequence[DateTime] | None = None
     """Filter by `timestamp` being exactly equal to one or more given datetimes."""
@@ -1475,73 +1330,6 @@ class BaseTimestampEntityFilter[
     """Filter by `timestamp` being at or after a given time, or a duration counted back from now."""
     before: DateTime | NonNegativeTimeDelta | None = None
     """Filter by `timestamp` being before a given time, or a duration counted back from now."""
-
-    timespan: PositiveTimeDelta | None = None
-    """
-    Filter by maximum age relative to `after`, or minimum age relative to `before` if `after` is
-    `None`. If both `after` and `before` are `None`, filter by maximum age relative to the current
-    time.
-    """
-
-    min_age: NonNegativeTimeDelta | None = None
-    """
-    Filter by the age of `timestamp`, relative to the current time, being greater than or equal to a
-    given threshold.
-    """
-
-    max_age: NonNegativeTimeDelta | None = None
-    """
-    Filter by the age of `timestamp`, relative to the current time, being less than a given
-    threshold.
-    """
-
-    after_hour: NonNegativeInt | None = Field(default=None, le=24)
-    """Filter by the hour value of `timestamp` being greater than or equal to a given value."""
-    before_hour: NonNegativeInt | None = Field(default=None, le=24)
-    """Filter by the hour value of `timestamp` being less than a given value."""
-    after_minute: NonNegativeInt | None = Field(default=None, le=60)
-    """Filter by the minute value of `timestamp` being greater than or equal to a given value."""
-    before_minute: NonNegativeInt | None = Field(default=None, le=60)
-    """Filter by the minute of `timestamp` being less than a given value."""
-
-    def _get_time_bounds(self, now: datetime) -> tuple[datetime | None, datetime | None]:
-        """Compute the effective start and end times from the combined time-range filter fields.
-
-        Args:
-            now: The current time, used to resolve age-based and relative timespan bounds.
-
-        Returns:
-            A ``(start, end)`` tuple. Either value may be ``None`` if no lower or upper
-            bound can be determined from the filter's fields.
-        """
-        starts: list[datetime] = []
-        ends: list[datetime] = []
-        after = now - self.after if isinstance(self.after, timedelta) else self.after
-        before = now - self.before if isinstance(self.before, timedelta) else self.before
-
-        if after is not None:
-            starts.append(after)
-        if before is not None:
-            ends.append(before)
-
-        if self.timespan is not None:
-            if after is not None:
-                ends.append(after + self.timespan)
-            elif before is not None:
-                starts.append(before - self.timespan)
-            else:
-                starts.append(now - self.timespan)
-                ends.append(now)
-
-        if self.max_age is not None:
-            starts.append(now - self.max_age)
-        if self.min_age is not None:
-            ends.append(now - self.min_age)
-
-        start = max(starts) if starts else None
-        end = min(ends) if ends else None
-
-        return start, end
 
 
 class BaseTimestampEntityCreate(BaseEntityCreate, abstract=True, slots=True):
@@ -1589,9 +1377,8 @@ class BaseTimestampEntity(BaseEntity, BaseTimestampEntityCreate, abstract=True, 
 class EntityOutputChannel[
     EntityT: BaseEntity,
     FilterT: BaseEntityFilter[Any, Any, Any],
-    FilterArgsT: BaseEntityFilterArgs[Any, Any],
 ](OutputChannel[EntityT], ABC):
-    """Output channel that can be filtered using entity filter objects or keyword arguments."""
+    """Output channel that can be filtered using entity filter objects or conditions."""
 
     __slots__ = ()
 
@@ -1607,7 +1394,7 @@ class EntityOutputChannel[
     def where(
         self,
         *conditions: ConditionInput[EntityT] | FilterT,
-        **kwargs: Unpack[BaseEntityFilterArgs[Any, Any]],
+        **keys: Unpack[WhereRecordKeys],
     ) -> Self:
         """Return a channel of the entities meeting `conditions`, all of which hold.
 
@@ -1618,7 +1405,7 @@ class EntityOutputChannel[
         Args:
             *conditions: Conditions built from the entity class's fields, mappings in the tree
                 form, or functions of the entity class returning one.
-            **kwargs: The `after` and `before` window, and filter keyword arguments.
+            **keys: The `after` and `before` window and the `root` of relative selectors.
 
         Returns:
             A new channel chained to this one.
@@ -1631,10 +1418,10 @@ class EntityOutputChannel[
             else:
                 trees.append(Condition.of(condition, self._get_entity_class()).to_json())
 
-        if kwargs or trees:
-            arguments = cast("Any", kwargs)
+        if keys or trees:
+            arguments: dict[str, Any] = {**keys}
             if trees:
-                arguments = {**arguments, "where": [*trees, *(arguments.get("where") or ())]}
+                arguments["where"] = trees
 
             filtering = self._get_filter_class()(**arguments).with_defaults(filtering)
 

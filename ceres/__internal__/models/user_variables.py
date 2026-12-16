@@ -2,14 +2,15 @@
 
 """Generated models for the `user_variables` table."""
 
+from collections.abc import Sequence
 from typing import TYPE_CHECKING, ClassVar, Literal, TypedDict
 from uuid import UUID
 
 from ceres.__internal__.entity import (
     BaseEntityCreate,
     BaseEntityFilter,
-    BaseEntityFilterArgs,
 )
+from ceres.condition import Condition, ConditionField, FieldCriteria
 from ceres.data import (
     JSONSerializable,
     MaybeSequence,
@@ -23,9 +24,9 @@ __all__ = [
     "UserVariableCreate",
     "UserVariableField",
     "UserVariableFilter",
-    "UserVariableFilterArgs",
     "UserVariableOrder",
     "UserVariableUpdate",
+    "UserVariableWhere",
 ]
 
 
@@ -47,16 +48,18 @@ type UserVariableOrder = Literal[
 """Ordering keys accepted by `UserVariable` queries."""
 
 
-class UserVariableFilterArgs(
-    BaseEntityFilterArgs[UserVariableField, UserVariableOrder], total=False
-):
-    """Keyword-argument form of `UserVariableFilter` for ergonomic call sites."""
-
-    user_id: MaybeSequence[UUID] | None
-    name: MaybeSequence[str] | None
-    name_contains: MaybeSequence[str] | None
-    name_prefix: MaybeSequence[str] | None
-    name_suffix: MaybeSequence[str] | None
+UserVariableWhere = TypedDict(
+    "UserVariableWhere",
+    {
+        "user_id": FieldCriteria[UUID],
+        "name": FieldCriteria[str],
+        "and": Sequence["UserVariableWhere | Condition | ConditionField"],
+        "or": Sequence["UserVariableWhere | Condition | ConditionField"],
+        "not": "UserVariableWhere | Condition | ConditionField",
+    },
+    total=False,
+)
+"""Conditions on `UserVariable` fields, all of which must hold."""
 
 
 class UserVariableFilter(BaseEntityFilter["UserVariable", UserVariableField, UserVariableOrder]):
@@ -68,12 +71,6 @@ class UserVariableFilter(BaseEntityFilter["UserVariable", UserVariableField, Use
     """Filter by `user_id` being equal to one or more given UUIDs."""
     name: MaybeSequence[str] | None = None
     """Filter by `name` being equal to one or more given names."""
-    name_contains: MaybeSequence[str] | None = None
-    """Filter by `name` containing one or more given substrings."""
-    name_prefix: MaybeSequence[str] | None = None
-    """Filter by `name` starting with one or more given prefixes."""
-    name_suffix: MaybeSequence[str] | None = None
-    """Filter by `name` ending with one or more given suffixes."""
 
 
 class UserVariableCreate(BaseEntityCreate, slots=True):
@@ -95,5 +92,5 @@ class UserVariableUpdate(TypedDict, total=False):
 
 
 # Present the models as part of the public module that re-exports them.
-for _model in (UserVariableCreate, UserVariableFilter, UserVariableFilterArgs, UserVariableUpdate):
+for _model in (UserVariableCreate, UserVariableFilter, UserVariableUpdate, UserVariableWhere):
     _model.__module__ = "ceres.user_variable"

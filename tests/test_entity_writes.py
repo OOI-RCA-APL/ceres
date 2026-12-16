@@ -100,7 +100,7 @@ async def test_a_document_column_keeps_the_key_order_it_was_given() -> None:
         )
         assert list(created.data) == ["number", "name"]
 
-        found = await database.alerts.where({"data.number": 123}).all()
+        found = await database.alerts.where({"data": {"number": 123}}).all()
         assert [alert.id for alert in found] == [created.id]
         assert list(found[0].data) == ["number", "name"]
     finally:

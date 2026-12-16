@@ -1,4 +1,4 @@
-from typing import TYPE_CHECKING, ClassVar, Unpack, override
+from typing import TYPE_CHECKING, ClassVar, override
 
 from ceres.__internal__.entity import (
     BaseEntityManager,
@@ -13,9 +13,9 @@ from ceres.__internal__.models.users import (
     UserCreate,
     UserField,
     UserFilter,
-    UserFilterArgs,
     UserOrder,
     UserUpdate,
+    UserWhere,
 )
 from ceres.data import PasswordHash
 
@@ -43,10 +43,9 @@ class _BaseUserQuery(
     @override
     def where(  # type: ignore
         self,
-        *conditions: ConditionInput[User] | UserFilter,
-        **kwargs: Unpack[UserFilterArgs],
+        *conditions: ConditionInput[User, UserWhere] | UserFilter,
     ) -> UserQuery:
-        return super().where(*conditions, **kwargs)
+        return super().where(*conditions)
 
     async def _maybe_hash_password(self, password: str) -> PasswordHash:
         from ceres.__internal__.auth import verify_password_hash
@@ -89,7 +88,6 @@ class UserManager(
         UserCreate,
         UserUpdate,
         UserFilter,
-        UserFilterArgs,
     ],
     _BaseUserQuery,
 ):
@@ -145,7 +143,7 @@ class User(
     Create = UserCreate
     Update = UserUpdate
     Filter = UserFilter
-    FilterArgs = UserFilterArgs
+    Where = UserWhere
     Field = UserField
     Order = UserOrder
 

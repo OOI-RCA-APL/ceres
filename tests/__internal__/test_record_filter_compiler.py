@@ -6,6 +6,7 @@ and its parameters round-trip through every backend's driver exactly as the quer
 layer's own statements do.
 """
 
+import json
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any
 
@@ -68,9 +69,9 @@ CASES: list[list[tuple[str, str]]] = [
     [],
     [("address", "@sensor.temp")],
     [("connection", "serial"), ("order", "timestamp:desc")],
-    [("or", '[{"connection": "serial"}, {"address": "@motor"}]')],
+    [("where", '{"or": [{"connection": "serial"}, {"address": "@motor"}]}')],
     [("after", (NOW - timedelta(hours=2, minutes=30)).isoformat()), ("limit", "2")],
-    [("contains", "\x02")],
+    [("where", r'{"data": {"contains": "\u0002"}}')],
     [("limit", "2"), ("offset", "1")],
 ]
 
@@ -132,8 +133,7 @@ async def test_filters_parse_from_the_model_json_dump(tmp_path: Path) -> None:
         filter = validate(
             Message.Filter,
             {
-                "connection": "serial",
-                "or": '{"address": "@motor"}',
+                "where": [{"or": [{"connection": "serial"}, {"address": "@motor"}]}],
                 "order": "timestamp:desc",
                 "limit": "3",
             },
@@ -153,7 +153,7 @@ def test_invalid_filters_raise_the_wire_message() -> None:
     with pytest.raises(ValueError, match="limit"):
         NativeFilter.from_pairs("messages", [("limit", "-1")])
 
-    with pytest.raises(ValueError, match="or__"):
+    with pytest.raises(ValueError, match="unknown filter key"):
         NativeFilter.from_pairs("messages", [("or", '{"limit": 5}')])
 
     with pytest.raises(ValueError, match="native form"):
@@ -163,7 +163,9 @@ def test_invalid_filters_raise_the_wire_message() -> None:
 def _fold(pairs: list[tuple[str, str]]) -> dict[str, Any]:
     data: dict[str, Any] = {}
     for name, value in pairs:
-        if name not in data:
+        if name == "where":
+            data.setdefault(name, []).append(json.loads(value))
+        elif name not in data:
             data[name] = value
         elif isinstance(data[name], list):
             data[name].append(value)

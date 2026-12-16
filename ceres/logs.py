@@ -12,22 +12,22 @@ from typing import (
 
 from ceres.__internal__.entity import (
     BaseEntityManager,
-    BaseEntityQuery,
     ConcreteEntity,
     EntityNaming,
     EntityOutputChannel,
     EntityQuery,
+    WhereRecordKeys,
 )
 from ceres.__internal__.manager import BaseNodeManager
 from ceres.__internal__.models.logs import (
     LogEntryCreate,
     LogEntryField,
     LogEntryFilter,
-    LogEntryFilterArgs,
     LogEntryOrder,
     LogEntryUpdate,
+    LogEntryWhere,
 )
-from ceres.__internal__.record import BaseRecord
+from ceres.__internal__.record import BaseRecord, RecordQuery
 from ceres.data import to_json
 from ceres.level import Level
 
@@ -42,7 +42,7 @@ __all__ = [
     "LogEntry",
     "LogEntryField",
     "LogEntryOrder",
-    "LogEntryFilterArgs",
+    "LogEntryWhere",
     "LogEntryFilter",
     "LogEntryCreate",
     "LogEntryUpdate",
@@ -120,12 +120,12 @@ if TYPE_CHECKING:
 
 
 class _BaseLogEntryQuery(
-    BaseEntityQuery[
+    RecordQuery[
         "LogEntry",
         LogEntryFilter,
         LogEntryUpdate,
         "LogEntryQuery",
-    ]
+    ],
 ):
     __slots__ = ()
 
@@ -136,10 +136,10 @@ class _BaseLogEntryQuery(
     @override
     def where(  # type: ignore
         self,
-        *conditions: ConditionInput[LogEntry] | LogEntryFilter,
-        **kwargs: Unpack[LogEntryFilterArgs],
+        *conditions: ConditionInput[LogEntry, LogEntryWhere] | LogEntryFilter,
+        **keys: Unpack[WhereRecordKeys],
     ) -> LogEntryQuery:
-        return super().where(*conditions, **kwargs)
+        return super().where(*conditions, **keys)
 
 
 class LogEntryQuery(
@@ -161,7 +161,6 @@ class LogManager(
         LogEntryCreate,
         LogEntryUpdate,
         LogEntryFilter,
-        LogEntryFilterArgs,
     ],
     _BaseLogEntryQuery,
 ):
@@ -404,7 +403,6 @@ class LogEntryOutputChannel(
     EntityOutputChannel[
         "LogEntry",
         LogEntryFilter,
-        LogEntryFilterArgs,
     ]
 ):
     """Output channel for streaming `LogEntry` instances with filtering helpers."""
@@ -422,19 +420,19 @@ class LogEntryOutputChannel(
     @override
     def where(  # type: ignore
         self,
-        *conditions: ConditionInput[LogEntry] | LogEntryFilter,
-        **kwargs: Unpack[LogEntryFilterArgs],
+        *conditions: ConditionInput[LogEntry, LogEntryWhere] | LogEntryFilter,
+        **keys: Unpack[WhereRecordKeys],
     ) -> LogEntryOutputChannel:
         """Return a new channel that only yields log entries matching the given filter.
 
         Args:
             *conditions: Conditions in any form `.where(...)` takes, all of which hold.
-            **kwargs: Additional filter fields forwarded to `LogEntryFilter`.
+            **keys: The `after` and `before` window and the `root` of relative selectors.
 
         Returns:
             A filtered `LogEntryOutputChannel`.
         """
-        return super().where(*conditions, **kwargs)
+        return super().where(*conditions, **keys)
 
 
 class LogEntry(
@@ -455,7 +453,7 @@ class LogEntry(
     Create = LogEntryCreate
     Update = LogEntryUpdate
     Filter = LogEntryFilter
-    FilterArgs = LogEntryFilterArgs
+    Where = LogEntryWhere
     Field = LogEntryField
     Order = LogEntryOrder
     Level = Level

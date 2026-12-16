@@ -583,14 +583,25 @@ class PlaybackManager(BaseComponentManager):
 
         return sieves
 
-    def __messages(self, config: SieveConfig, order: Sequence[Any] = _ORDER, **bounds: Any) -> Any:
-        from ceres.__internal__.models.messages import MessageFilter
+    def __messages(
+        self,
+        config: SieveConfig,
+        order: Sequence[str] = _ORDER,
+        *,
+        after: datetime | None = None,
+        before: datetime | None = None,
+    ) -> Any:
+        query = self.__system__.messages.where(Message.address == self.__system__.address)
+        if config.filter is not None:
+            query = query.where(config.filter)
 
-        # Range keywords would override the sieve filter's own bounds, so the range is a filter
-        # of its own, joined with `&`.
-        range: Any = MessageFilter(order=order, **bounds)
-        filter: Any = range if config.filter is None else range & config.filter
-        return self.__system__.messages.where(filter, Message.address == self.__system__.address)
+        # Keep the replay window independent of the sieve's own time bounds.
+        if after is not None:
+            query = query.where({"after": after})
+        if before is not None:
+            query = query.where({"before": before})
+
+        return query.order_by(*order)
 
     async def __range(
         self,

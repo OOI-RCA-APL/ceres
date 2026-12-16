@@ -1,33 +1,37 @@
-from typing import Self
+from typing import TYPE_CHECKING, Any
 
-from pydantic import Field, NonNegativeInt, PositiveInt, model_validator
+from pydantic import Field, PositiveInt
 
 from ceres.__internal__.entity import (
     BaseAddressEntity,
     BaseAddressEntityCreate,
     BaseAddressEntityField,
     BaseAddressEntityFilter,
-    BaseAddressEntityFilterArgs,
     BaseAddressEntityOrder,
     BaseAddressEntityUpdate,
     BaseEntity,
+    BaseEntityFilter,
+    BaseEntityQuery,
+    BaseEntityUpdate,
     BaseTimestampEntity,
     BaseTimestampEntityCreate,
     BaseTimestampEntityField,
     BaseTimestampEntityFilter,
-    BaseTimestampEntityFilterArgs,
     BaseTimestampEntityOrder,
     BaseTimestampEntityUpdate,
     BaseUUIDEntity,
     BaseUUIDEntityCreate,
     BaseUUIDEntityField,
     BaseUUIDEntityFilter,
-    BaseUUIDEntityFilterArgs,
     BaseUUIDEntityOrder,
     BaseUUIDEntityUpdate,
+    EntityQuery,
 )
-from ceres.data import DateTime, MaybeSequence, NonNegativeTimeDelta, PositiveTimeDelta, StrEnum
+from ceres.data import DateTime, PositiveTimeDelta, StrEnum
 from ceres.timing import utc
+
+if TYPE_CHECKING:
+    from datetime import timedelta
 
 type BaseRecordField = BaseUUIDEntityField | BaseAddressEntityField | BaseTimestampEntityField
 type BaseRecordOrder = BaseUUIDEntityOrder | BaseAddressEntityOrder | BaseTimestampEntityOrder
@@ -44,30 +48,47 @@ class SubsampleSelect(StrEnum):
     """Choose the last sample in each time bucket."""
 
 
-class BaseRecordFilterArgs[
-    FieldT: str,
-    OrderT: str,
-](
-    BaseTimestampEntityFilterArgs[FieldT, OrderT],
-    BaseAddressEntityFilterArgs[FieldT, OrderT],
-    BaseUUIDEntityFilterArgs[FieldT, OrderT],
-    total=False,
-):
-    """TypedDict combining UUID, address, timestamp, and subsample filter keyword arguments."""
+class RecordQuery[
+    RecordT: BaseRecord,
+    FilterT: BaseEntityFilter[Any, Any, Any],
+    UpdateT: BaseEntityUpdate,
+    QueryT: EntityQuery[Any, Any, Any],
+](BaseEntityQuery[RecordT, FilterT, UpdateT, QueryT]):
+    """Record queries can select one record per time bucket."""
 
-    timestamp: MaybeSequence[DateTime] | None
-    before: DateTime | NonNegativeTimeDelta | None
-    after: DateTime | NonNegativeTimeDelta | None
-    timespan: NonNegativeTimeDelta | None
-    max_age: NonNegativeTimeDelta | None
-    min_age: NonNegativeTimeDelta | None
-    subsample_every: PositiveTimeDelta | None
-    subsample: PositiveInt | None
-    subsample_select: SubsampleSelect | None
-    after_hour: NonNegativeInt | None
-    before_hour: NonNegativeInt | None
-    after_minute: NonNegativeInt | None
-    before_minute: NonNegativeInt | None
+    __slots__ = ()
+
+    def subsample(
+        self,
+        *,
+        every: timedelta | None = None,
+        count: int | None = None,
+        select: SubsampleSelect = SubsampleSelect.FIRST,
+    ) -> QueryT:
+        """Return a new query reading at most one record per time bucket.
+
+        Args:
+            every: The length of each bucket.
+            count: The number of equal buckets the time window divides into, which needs a
+                window with a start and an end.
+            select: Which record each bucket keeps.
+
+        Returns:
+            A new query with the subsampling.
+
+        Raises:
+            ValueError: If neither or both of `every` and `count` are given.
+        """
+        if (every is None) == (count is None):
+            raise ValueError("Subsample by exactly one of `every` and `count`.")
+
+        keys: dict[str, Any] = {"subsample_select": select}
+        if every is not None:
+            keys["subsample_every"] = every
+        else:
+            keys["subsample"] = count
+
+        return self._narrowed((), keys)
 
 
 class BaseRecordFilter[
@@ -82,58 +103,22 @@ class BaseRecordFilter[
     """Filter for record queries, adding time-based subsampling on top of the standard filters."""
 
     subsample_every: PositiveTimeDelta | None = None
-    """
-    Subsample results, selecting at most one record per this interval of time.
+    """Select at most one record per this interval of time.
 
-    For example, setting `timespan` to 1 hour and `subsample_every` to 1 minute will select one
-    record per minute for the last hour, with the total number of time buckets, meaning possible
-    samples, being equal 60.
+    For example, `after` 1 hour ago with `subsample_every` 1 minute selects one record per minute
+    of the last hour.
     """
 
     subsample: PositiveInt | None = None
-    """
-    Subsample results, selecting at most one record per `subsample` divisions of the total time
-    range specified by this filter.
+    """Select at most one record in each of this many equal divisions of the time window.
 
-    To use `subsample`, a clear start and end to the filtered time range must be specified using
-    some combination of time range filter fields, including: `after`, `before`, `timespan`,
-    `min_age`, and/or `max_age`.
-
-    For example, setting `timespan` to 1 hour and `subsample` to 60 will select one record per
-    minute for the last hour, with the total number of time buckets, meaning possible samples, being
-    equal to 60.
+    The window needs a start and an end, from `after` and `before` or conditions on
+    `timestamp` or `age`. For example, `after` 1 hour ago with `subsample` 60 selects one record
+    per minute of the last hour.
     """
 
     subsample_select: SubsampleSelect | None = None
-    """
-    Specify which record to choose per subsampled time bucket specified by `subsample_every` and
-    `subsample`. If unspecified or `None`, this will default to `SubsampleSelect.FIRST`.
-    """
-
-    @model_validator(mode="after")
-    def _validate_subsample(self) -> Self:
-        if self.subsample is None:
-            return self
-
-        start, end = self._get_time_bounds(utc())
-        if start is None or end is None:
-            if start is None and end is None:
-                subject = "Start and end time"
-            elif start is None:
-                subject = "Start time"
-            else:
-                subject = "End time"
-
-            message = (
-                "for `subsample` time range could not be determined. "
-                "`timespan` requires a clear start and end to the filtered time range to be "
-                "specified using some combination of time range filter fields, including: `after`, "
-                "`before`, `timespan`, `min_age` and/or `max_age`."
-            )
-
-            raise ValueError(f"{subject} {message}")
-
-        return self
+    """Which record each subsampled bucket keeps, `SubsampleSelect.FIRST` when unset."""
 
 
 class BaseRecordCreate(

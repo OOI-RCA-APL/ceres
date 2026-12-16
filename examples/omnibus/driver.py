@@ -237,21 +237,23 @@ class OmnibusDriver(Component):
             self.system.log.warning(exception)
             return None
 
-    @sieve(environment)
-    async def parse_environment(self, message: Message) -> EnvironmentParticle | None:
+    def _environment_particle(self, message: Message) -> EnvironmentParticle | None:
         try:
             return EnvironmentParticle.from_message(message)
         except ParseFailed as exception:
             self.system.log.warning(exception)
             return None
 
-    # Its own sieve rather than a second connection on the one above, so each
-    # particle records which sensor it came from.
+    @sieve(environment)
+    async def parse_environment(self, message: Message) -> EnvironmentParticle | None:
+        return self._environment_particle(message)
+
+    # Separate sieves preserve the source connection on each particle.
     @sieve(backup_environment)
     async def parse_backup_environment(
         self, message: Message
     ) -> EnvironmentParticle | None:
-        return await self.parse_environment(message)
+        return self._environment_particle(message)
 
     @sieve(power)
     async def parse_power(self, message: Message) -> PowerParticle | None:

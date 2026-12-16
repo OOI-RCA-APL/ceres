@@ -1,4 +1,4 @@
-from typing import TYPE_CHECKING, Annotated, ClassVar, Unpack, override
+from typing import TYPE_CHECKING, Annotated, ClassVar, override
 
 from pydantic import StringConstraints
 
@@ -16,9 +16,9 @@ from ceres.__internal__.models.user_variables import (
     UserVariableCreate,
     UserVariableField,
     UserVariableFilter,
-    UserVariableFilterArgs,
     UserVariableOrder,
     UserVariableUpdate,
+    UserVariableWhere,
 )
 
 if TYPE_CHECKING:
@@ -33,7 +33,7 @@ __all__ = [
     "UserVariableName",
     "UserVariableField",
     "UserVariableOrder",
-    "UserVariableFilterArgs",
+    "UserVariableWhere",
     "UserVariableFilter",
     "UserVariableCreate",
     "UserVariableUpdate",
@@ -65,10 +65,9 @@ class _BaseUserVariableQuery(
     @override
     def where(  # type: ignore
         self,
-        *conditions: ConditionInput[UserVariable] | UserVariableFilter,
-        **kwargs: Unpack[UserVariableFilterArgs],
+        *conditions: ConditionInput[UserVariable, UserVariableWhere] | UserVariableFilter,
     ) -> UserVariableQuery:
-        return super().where(*conditions, **kwargs)
+        return super().where(*conditions)
 
 
 class UserVariableQuery(
@@ -90,7 +89,6 @@ class UserVariableManager(
         UserVariableCreate,
         UserVariableUpdate,
         UserVariableFilter,
-        UserVariableFilterArgs,
     ],
     _BaseUserVariableQuery,
 ):
@@ -184,7 +182,7 @@ class UserVariable(UserVariableCreate, ConcreteEntity, slots=True):
     Create = UserVariableCreate
     Update = UserVariableUpdate
     Filter = UserVariableFilter
-    FilterArgs = UserVariableFilterArgs
+    Where = UserVariableWhere
     Field = UserVariableField
     Order = UserVariableOrder
 

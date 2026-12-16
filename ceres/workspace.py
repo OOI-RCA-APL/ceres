@@ -1,4 +1,4 @@
-from typing import TYPE_CHECKING, ClassVar, Unpack, override
+from typing import TYPE_CHECKING, ClassVar, override
 
 from ceres.__internal__.entity import (
     BaseEntityManager,
@@ -13,14 +13,14 @@ from ceres.__internal__.models.workspaces import (
     WorkspaceEditCreate,
     WorkspaceEditField,
     WorkspaceEditFilter,
-    WorkspaceEditFilterArgs,
     WorkspaceEditOrder,
     WorkspaceEditUpdate,
+    WorkspaceEditWhere,
     WorkspaceField,
     WorkspaceFilter,
-    WorkspaceFilterArgs,
     WorkspaceOrder,
     WorkspaceUpdate,
+    WorkspaceWhere,
 )
 from ceres.condition import ConditionField
 
@@ -49,10 +49,9 @@ class _BaseWorkspaceEditQuery(
     @override
     def where(  # type: ignore
         self,
-        *conditions: ConditionInput[WorkspaceEdit] | WorkspaceEditFilter,
-        **kwargs: Unpack[WorkspaceEditFilterArgs],
+        *conditions: ConditionInput[WorkspaceEdit, WorkspaceEditWhere] | WorkspaceEditFilter,
     ) -> WorkspaceEditQuery:
-        return super().where(*conditions, **kwargs)
+        return super().where(*conditions)
 
     @override
     def _get_query_class(self) -> type[WorkspaceEditQuery]:
@@ -78,7 +77,6 @@ class WorkspaceEditManager(
         WorkspaceEditCreate,
         WorkspaceEditUpdate,
         WorkspaceEditFilter,
-        WorkspaceEditFilterArgs,
     ],
     _BaseWorkspaceEditQuery,
 ):
@@ -99,7 +97,9 @@ class WorkspaceEditManager(
         Returns:
             The matching edit, or `None` if the user has no active edit on the workspace.
         """
-        return await self.where(user_id=user_id, workspace_id=workspace_id).first()
+        return await self.where(
+            WorkspaceEdit.user_id == user_id, WorkspaceEdit.workspace_id == workspace_id
+        ).first()
 
 
 class WorkspaceEdit(
@@ -113,7 +113,7 @@ class WorkspaceEdit(
     Create = WorkspaceEditCreate
     Update = WorkspaceEditUpdate
     Filter = WorkspaceEditFilter
-    FilterArgs = WorkspaceEditFilterArgs
+    Where = WorkspaceEditWhere
     Field = WorkspaceEditField
     Order = WorkspaceEditOrder
 
@@ -133,10 +133,9 @@ class _BaseWorkspaceQuery(
     @override
     def where(  # type: ignore
         self,
-        *conditions: ConditionInput[Workspace] | WorkspaceFilter,
-        **kwargs: Unpack[WorkspaceFilterArgs],
+        *conditions: ConditionInput[Workspace, WorkspaceWhere] | WorkspaceFilter,
     ) -> WorkspaceQuery:
-        return super().where(*conditions, **kwargs)
+        return super().where(*conditions)
 
     @override
     def _get_query_class(self) -> type[WorkspaceQuery]:
@@ -162,7 +161,6 @@ class WorkspaceManager(
         WorkspaceCreate,
         WorkspaceUpdate,
         WorkspaceFilter,
-        WorkspaceFilterArgs,
     ],
     _BaseWorkspaceQuery,
 ):
@@ -182,7 +180,7 @@ class WorkspaceManager(
         Returns:
             The matching workspace, or `None` if no workspace with that id exists.
         """
-        return await self.where(id=id).first()
+        return await self.where(Workspace.id == id).first()
 
 
 class Workspace(
@@ -203,7 +201,7 @@ class Workspace(
     Create = WorkspaceCreate
     Update = WorkspaceUpdate
     Filter = WorkspaceFilter
-    FilterArgs = WorkspaceFilterArgs
+    Where = WorkspaceWhere
     Field = WorkspaceField
     Order = WorkspaceOrder
 
