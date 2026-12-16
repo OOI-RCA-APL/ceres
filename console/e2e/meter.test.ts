@@ -72,8 +72,17 @@ async function recorded(
   // The glyphs overflow a fixed line box without moving its edges, so the drawn size is what
   // shows whether the value fits.
   const frame = await value.locator('xpath=ancestor::*[@data-widget-frame][1]').boundingBox()
-  const size = await value.evaluate((element) => parseFloat(getComputedStyle(element).fontSize))
-  return { size, frame: frame!.height }
+  if (frame == null) {
+    throw new Error('The meter frame is not visible.')
+  }
+
+  const size = () => value.evaluate((element) => parseFloat(getComputedStyle(element).fontSize))
+  // The resize observer fits the text after the reading first appears.
+  if (meter.fitText) {
+    await expect.poll(size).toBeLessThanOrEqual(frame.height)
+  }
+
+  return { size: await size(), frame: frame.height }
 }
 
 test.describe('a meter', () => {
