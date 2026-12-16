@@ -35,7 +35,7 @@ const over = $computed(() => {
   }
 })
 
-const { rows } = useDataTable({
+const { rows, isLoading } = useDataTable({
   entries: () => widget.entries,
   statistics: () => widget.statistics,
   span: () => widget.span,
@@ -110,7 +110,8 @@ const caption = $computed(() => {
       />
     </c-tooltip>
   </div>
-  <div v-else class="flex h-full flex-col overflow-auto">
+  <div v-else class="relative flex h-full flex-col overflow-auto">
+    <c-loading-indicator :loading="isLoading" />
     <c-table
       :columns
       :data="rows"

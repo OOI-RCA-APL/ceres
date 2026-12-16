@@ -100,13 +100,13 @@ const over = $computed(() => {
   }
 })
 
-const reading = $(
+const { reading, isLoading } = $(
   useDataReading({
     source: () => widget.source ?? null,
     over: () => over,
     resolveFilter: workspace.resolveFilterAddress,
     resolveComponent: workspace.resolveComponentAddress,
-  }).reading,
+  }),
 )
 
 const textWeight = $computed(() => {
@@ -289,5 +289,6 @@ const fontSize = $computed(() => {
     >
       {{ updatedAt }}
     </c-text>
+    <c-loading-indicator :loading="isLoading" />
   </div>
 </template>

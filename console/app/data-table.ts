@@ -231,7 +231,7 @@ export function useDataTable(options: {
 
   function particleRows(entry: DataEntry, source: ParticleDataSource): DataTableRow[] {
     const asked = toValue(options.statistics)
-    const totals = fieldTotals.value.get(entry.id) ?? []
+    const totals = fieldTotals.totals.value.get(entry.id) ?? []
     const split =
       source.connection.kind === 'all' ? particleSplit(declaredConnections(source), totals) : []
 
@@ -290,5 +290,9 @@ export function useDataTable(options: {
     })
   })
 
-  return { rows }
+  const isLoading = computed(
+    () => now.isLoading.value || history.isLoading.value || fieldTotals.isLoading.value,
+  )
+
+  return { rows, isLoading }
 }

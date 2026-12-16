@@ -233,6 +233,8 @@ written, and the release workflow refuses a version that has no entry here.
   a chart or a table there, in the view the card shows. A component's "Metrics" and "Records"
   sections add theirs to the open workspace.
 - A meter follows a change of its data at once, rather than only after a reload.
+- A chart, meter or table whose data takes over a moment to load says "Loading" until it arrives,
+  and abandons the request once a newer one replaces it or the widget closes.
 - The data picker lists a type whose records come in on several connections once per connection,
   by the connection's label, and its search matches every word across component, connection,
   type and field. A chart or meter built from such an entry reads that connection alone.

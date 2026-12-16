@@ -53,6 +53,7 @@ vi.mock('@/data-loading', async () => {
         windowed.over.push(toValue(options.over))
         return windowed.reading
       }),
+      isLoading: computed(() => false),
     }),
   }
 })

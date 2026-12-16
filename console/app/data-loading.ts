@@ -461,6 +461,12 @@ function keepPrevious<Data>(previous: Data | undefined): Data | undefined {
   return previous
 }
 
+/** Whether `result` has yet to answer its current key, showing nothing or the previous key's
+answer meanwhile. */
+function isWaiting(result: { isPending: boolean; isPlaceholderData: boolean }): boolean {
+  return result.isPending || result.isPlaceholderData
+}
+
 /** The shared query for the engine's metrics over `span`. Every caller asking for one span shares
 it, so a page and any number of widgets fetch it once. */
 function engineMetricsQuery(engine: Engine, span: StatisticsSpan) {
@@ -512,7 +518,7 @@ function recordAggregateQuery(
 
   return {
     queryKey: ['record-aggregate', JSON.stringify(source), every, rangeKey],
-    queryFn: async () => {
+    queryFn: async ({ signal }: { signal: AbortSignal }) => {
       const compiled = recordsFilter(source, resolve)
       const address = compiled.address as string | AddressSelector | null | undefined
       // The compiled query carries a `where` tree, which the server reads and the typed filter
@@ -525,13 +531,13 @@ function recordAggregateQuery(
       const request = { every }
       switch (source.family) {
         case 'messages':
-          return await engine.messages.aggregate(filter, request)
+          return await engine.messages.aggregate(filter, request, signal)
         case 'particles':
-          return await engine.particles.aggregate(filter, request)
+          return await engine.particles.aggregate(filter, request, signal)
         case 'alerts':
-          return await engine.alerts.aggregate(filter, request)
+          return await engine.alerts.aggregate(filter, request, signal)
         case 'logs':
-          return await engine.logs.aggregate(filter, request)
+          return await engine.logs.aggregate(filter, request, signal)
       }
     },
     refetchInterval: interval,
@@ -636,7 +642,7 @@ export function useDataSeries(options: {
     return byId
   })
 
-  const isLoading = computed(() => results.value.some((result) => result.isPending))
+  const isLoading = computed(() => results.value.some(isWaiting))
 
   return { series, isLoading }
 }
@@ -773,39 +779,6 @@ export function recordsFilter(
   )
 }
 
-/** The stored records `source` selects, totaled per `every` bucket, or `null` while loading. See
-`recordAggregateQuery` for how `range` and `resolve` apply. */
-export function useRecordAggregate(options: {
-  source: MaybeRefOrGetter<RecordsDataSource | null>
-  every: MaybeRefOrGetter<RecordCountBucket | undefined>
-  range?: MaybeRefOrGetter<TimeRange | null>
-  resolve?: FilterAddressResolver
-}) {
-  const engine = useEngine()
-
-  // Read only while enabled, which needs a source.
-  const definition = () =>
-    recordAggregateQuery(
-      engine,
-      toValue(options.source)!,
-      toValue(options.every),
-      toValue(options.range) ?? null,
-      options.resolve,
-    )
-
-  const query = useQuery({
-    queryKey: computed(() =>
-      toValue(options.source) == null ? ['record-aggregate', null] : definition().queryKey,
-    ),
-    queryFn: () => definition().queryFn(),
-    enabled: computed(() => toValue(options.source) != null),
-    refetchInterval: () => (toValue(options.source) == null ? false : definition().refetchInterval),
-    placeholderData: keepPrevious,
-  })
-
-  return computed(() => query.data.value ?? null)
-}
-
 /** The totals of one particle field over a span for one connection, `null` naming records no
 connection produced. */
 export type ParticleFieldTotals = { connection: string | null; totals: RecordTotals }
@@ -851,7 +824,7 @@ export function useParticleFieldTotals(options: {
             named,
             span,
           ],
-          queryFn: () =>
+          queryFn: ({ signal }: { signal: AbortSignal }) =>
             engine.particles.aggregate(
               {
                 address,
@@ -860,6 +833,7 @@ export function useParticleFieldTotals(options: {
                 after: statisticsSpanStart(span),
               },
               { by: ['connection'], field: source.field ?? undefined },
+              signal,
             ),
           refetchInterval,
           placeholderData: keepPrevious,
@@ -868,7 +842,7 @@ export function useParticleFieldTotals(options: {
     }),
   })
 
-  return computed(() => {
+  const totals = computed(() => {
     const byId = new Map<string, ParticleFieldTotals[]>()
     for (const [index, { entry }] of loaded.value.entries()) {
       const aggregate = results.value[index]?.data
@@ -885,4 +859,8 @@ export function useParticleFieldTotals(options: {
 
     return byId
   })
+
+  const isLoading = computed(() => results.value.some(isWaiting))
+
+  return { totals, isLoading }
 }

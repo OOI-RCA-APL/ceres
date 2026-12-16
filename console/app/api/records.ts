@@ -95,14 +95,16 @@ export function recordEndpoint<TRecord, TFilter>(path: string, model: z.ZodType<
   }
 
   /** Total what `filter` matches over its window and per `every` bucket. Exact, so a large window
-  takes as long as the server needs and cancels with its request. */
+  takes as long as the server needs, and `signal` abandons the request. */
   async function aggregate(
     filter: TFilter,
     request: RecordAggregateRequest = {},
+    signal?: AbortSignal,
   ): Promise<RecordAggregate> {
     return await client.get(`${path}/aggregate`, {
       query: { ...(filter as Record<string, unknown>), ...request },
       parse: RecordAggregateModel,
+      init: { signal },
     })
   }
 

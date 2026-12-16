@@ -448,6 +448,7 @@ watchEffect((cleanup) => {
         :loading="isLoading"
         @zoom="onZoom"
       />
+      <c-loading-indicator :loading="isLoading" />
       <div
         v-if="widget.entries.length === 0"
         class="absolute inset-0 flex items-center justify-center"
