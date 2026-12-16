@@ -33,6 +33,28 @@ test.describe('engine page', () => {
     await expect(page.getByRole('button', { name: 'Reload Configuration' })).toHaveCount(0)
   })
 
+  test('lists the engine jobs and exporters, rebuilt only by administrators', async ({
+    admin,
+    engine,
+    page,
+  }) => {
+    await login(page, await engine.createUser('reader'))
+    await page.goto('/engine')
+
+    const maintenance = page
+      .locator('section')
+      .filter({ has: page.getByRole('heading', { name: 'Maintenance', exact: true }) })
+    await expect(maintenance.getByText('hourly-echo')).toBeVisible()
+    await expect(maintenance.getByText(/Calls @device Schedule "0 \* \* \* \*"/)).toBeVisible()
+    await expect(maintenance.getByText('logs', { exact: true })).toBeVisible()
+    await expect(maintenance.getByRole('button', { name: 'Rebuild' })).toBeDisabled()
+    await expect(maintenance.getByRole('button', { name: 'Play Back' })).toHaveCount(0)
+
+    await login(page, admin)
+    await page.goto('/engine')
+    await expect(maintenance.getByRole('button', { name: 'Rebuild' })).toBeEnabled()
+  })
+
   test('picking a record kind charts it', async ({ admin, page }) => {
     await login(page, admin)
     await page.goto('/engine')

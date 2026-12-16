@@ -414,23 +414,29 @@ async def get_component_jobs(
     actor: Actor,
     address: Address,
 ) -> list[JobInfo]:
-    """Return the scheduled jobs for the component at the given address.
+    """Return the scheduled jobs for the component at the given address, or the engine's at `@`.
 
-    Available to anyone who can access the component at all.
+    Available to anyone who can access the component at all, and the engine's to anyone signed
+    in.
 
     Raises:
         NotFoundError: If no component matches the given address.
         NotPermittedError: If the caller has no access to the component.
     """
-    component = await _resolve_component(engine, actor, address)
-    jobs = component.system.jobs
+    if address.is_engine:
+        if not actor.authenticated:
+            raise NotPermittedError()
+
+        owner: Engine | ComponentSystem = engine
+    else:
+        owner = (await _resolve_component(engine, actor, address)).system
+
+    jobs = owner.jobs
     return [
         JobInfo(
             name=job.name,
             component=(
-                component.system.address
-                if job.component is None
-                else job.component.as_absolute(component.system.address)
+                owner.address if job.component is None else job.component.as_absolute(owner.address)
             ),
             call=job.call,
             schedule=_describe_schedule(job.schedule),

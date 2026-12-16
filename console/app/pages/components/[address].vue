@@ -11,7 +11,6 @@ import type {
   ActionInfo,
   ConnectionInfo,
   ConnectionStateInfo,
-  JobInfo,
   ProcedureInfo,
 } from '@/api/components'
 import { canInvokeProcedure, describeProcedurePermissions } from '@/api/components'
@@ -25,7 +24,6 @@ import { usePageParameter } from '@/navigation'
 import { useNotify } from '@/notify'
 import { usePersisted } from '@/persistence'
 import { resolveTabs, useTabs } from '@/tabs'
-import { utc } from '@/time'
 import { highlight } from '@/utilities'
 import {
   inStandardOrder,
@@ -235,26 +233,18 @@ const configQuery = useQuery({
   retry: false,
 })
 
-const jobsQuery = useQuery({
-  queryKey: computed(() => ['component-jobs', address.toString()]),
-  queryFn: () => engine.components.getJobs(address),
-  retry: false,
-})
-
 const connectionsQuery = useQuery({
   queryKey: computed(() => ['component-connections', address.toString()]),
   queryFn: () => engine.components.getConnections(address),
   retry: false,
 })
 
-// The statuses stream pushes on lifecycle and connectivity events so a refetch on each push keeps
-// connection states and job schedules current without polling. Jobs are included because a
-// component's scheduler stops and starts with it, changing each job's next run time.
+// The statuses stream pushes on lifecycle and connectivity events, so a refetch on each push
+// keeps connection states current without polling.
 watch(
   () => engine.statuses.get(address),
   () => {
     void connectionsQuery.refetch()
-    void jobsQuery.refetch()
   },
 )
 
@@ -263,18 +253,6 @@ const connections = $computed<(ConnectionInfo | ConnectionStateInfo)[]>(
 )
 
 const running = $computed(() => engine.statuses.get(address)?.running ?? false)
-
-const jobs = $computed(() => jobsQuery.data.value ?? [])
-
-/** Describe a job's schedule and expected next run for display beneath its name. */
-function jobLabel(job: JobInfo): string {
-  const schedule = `Schedule "${job.schedule}"`
-  if (job.next_run == null) {
-    return `${schedule}, not scheduled to run.`
-  }
-
-  return `${schedule}, next run at ${utc(job.next_run).format('YYYY-MM-DD HH:mm')} UTC.`
-}
 
 // Shown as YAML to match how the configuration is written in `ceres.yaml`.
 const configHighlighted = $computed(() => {
@@ -333,17 +311,7 @@ const insertDrag = $computed(() => hostRef?.workspace?.startInsertDrag)
                 :running
                 @create="createWidgetsScoped"
               />
-              <c-detail-section v-model:expanded="persisted.jobs" :title="`Jobs (${jobs.length})`">
-                <c-text v-if="jobs.length === 0" class="px-3" variant="description">
-                  No jobs.
-                </c-text>
-                <c-list-item v-for="job in jobs" :key="job.name">
-                  <div class="grow">
-                    <c-text variant="body2">{{ job.name }}</c-text>
-                    <c-text variant="description">{{ jobLabel(job) }}</c-text>
-                  </div>
-                </c-list-item>
-              </c-detail-section>
+              <c-component-jobs-section v-model:expanded="persisted.jobs" :address />
               <c-component-metrics-section
                 v-model:expanded="persisted.metrics"
                 :address

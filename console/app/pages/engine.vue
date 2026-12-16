@@ -1,16 +1,29 @@
 <script lang="ts" setup>
+import { Address } from '@/api/address'
 import { useEngine } from '@/api/engine'
 import type { TableChartView } from '@/components/c-table-chart-slide.vue'
 import { useDialogs } from '@/dialogs'
 import { useEngineFigures } from '@/engine-figures'
 import { engineDatabaseWidgets, engineDisksWidgets } from '@/engine-widgets'
 import icons from '@/icons'
+import { usePersisted } from '@/persistence'
 
 definePageMeta({ auth: true })
 
 const engine = useEngine()
 const dialogs = useDialogs()
 const figures = useEngineFigures()
+
+const engineAddress = Address.parse('@')
+
+const persisted = usePersisted({
+  schema: ({ object, boolean }) =>
+    object({
+      jobs: boolean().default(true),
+      exporters: boolean().default(true),
+    }),
+  methods: [{ type: 'local-storage' as const, key: ['engine-page'] }],
+})
 
 const snapshot = $computed(() => figures.snapshot.value)
 const metrics = $computed(() => figures.metrics.value)
@@ -85,6 +98,18 @@ async function chartKind(series: string) {
             <c-engine-disks-chart :history />
           </template>
         </c-engine-card>
+
+        <!-- Pruners, exporters and jobs declared at the top of `ceres.yaml`, for the whole
+        engine rather than one component. -->
+        <c-panel divided title="Maintenance">
+          <c-list flush>
+            <c-component-jobs-section v-model:expanded="persisted.jobs" :address="engineAddress" />
+            <c-component-exporters-section
+              v-model:expanded="persisted.exporters"
+              :address="engineAddress"
+            />
+          </c-list>
+        </c-panel>
       </div>
     </div>
   </c-full-page>

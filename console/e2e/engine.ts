@@ -323,10 +323,17 @@ server:
   authentication:
     secret: an-adequately-long-end-to-end-signing-secret
     allow-impersonate: true
+  files:
+    mounts:
+      archive: ./archive
 console:
   title: ${title}
 ${label == null ? '' : `  label: ${label}\n`}components:
   - name: device
     class: device.Device
+jobs:
+  - {name: hourly-echo, component: device, call: echo, schedule: '0 * * * *'}
+exporters:
+  - {name: logs, exports: log-entry, format: jsonl, mount: archive, period: day}
 `
 }
