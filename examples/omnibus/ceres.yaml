@@ -10,6 +10,11 @@ server:
     secret: omnibus-example-secret
   # Plays live video over WebRTC on UDP port 8189, falling back to MP4 over HTTP.
   webrtc: {}
+  # Directories that belong to no component, browsable on the "Files" page. The
+  # engine exporter below writes into `logs`.
+  files:
+    mounts:
+      logs: ./local/logs
 
 # SQLite database for storing messages, particles, logs, and alerts.
 database:
@@ -20,6 +25,32 @@ database:
 logging:
   output: info
   events: true
+
+# Maintenance for the whole engine, across every component's records. The
+# Engine page lists these jobs and exporters under "Maintenance".
+pruners:
+  - name: prune-chatter
+    prunes: log-entry
+    schedule: "30 * * * *"
+    where:
+      level: {le: info}
+      age: {gt: 7d}
+
+exporters:
+  - name: warnings
+    exports: log-entry
+    format: jsonl
+    mount: logs
+    period: day
+    where:
+      level: {ge: warning}
+
+jobs:
+  # A job calls a query as well as an action, on the component it names.
+  - name: check-status
+    component: omnibus
+    call: status
+    schedule: 10m
 
 components:
   # The main driver component. Connection transport sources are configured

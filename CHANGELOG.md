@@ -55,6 +55,10 @@ written, and the release workflow refuses a version that has no entry here.
 
 **Engine**
 
+- `ceres.yaml` takes `pruners:`, `exporters:` and `jobs:` at the top level for the whole engine,
+  beside `components:`. They cover every address unless their `where` names one, an engine
+  exporter writes into a mount of `server.files.mounts`, and `ceres reload` applies their changes
+  in place. `Engine.pruners`, `Engine.exporters` and `Engine.jobs` hold them.
 - A migration that fails partway on SQLite leaves none of its statements applied, so rerunning
   it starts clean. Each script runs in one transaction with foreign keys off across it, and a
   script leaving a reference to no row is refused.
@@ -112,6 +116,8 @@ written, and the release workflow refuses a version that has no entry here.
 
 **Web Console**
 
+- The Engine page lists the engine's jobs and exporters under "Maintenance", where an
+  administrator rebuilds an exporter's files.
 - Every choice field shows its values as words, `pan_left`, `pan-left` and `panLeft` all reading
   "Pan Left". A procedure argument whose schema lists `oneOf` members with a `const` and a `title`
   shows each title.

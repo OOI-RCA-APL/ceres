@@ -429,9 +429,50 @@ components:
           level: {le: info}
 ```
 
-`where` holds the conditions a record must meet to be deleted. A
-pruner deletes records at its component unless the condition names an `address`, such as
-`address: "@:all"` for every record of the engine.
+`where` holds the conditions a record must meet to be deleted. A component pruner deletes only
+its component's records unless the condition names an `address`.
+
+### Engine Maintenance
+
+Pruners, exporters and jobs for the whole engine go at the top of `ceres.yaml`, beside
+`components`, so they keep running whichever components come and go. An engine pruner or exporter
+covers every address unless its `where` names one. An engine exporter writes into a mount of
+`server.files.mounts`, and a job names the `component` it calls and the procedure, a query or an
+action, with `call`.
+
+```yaml
+server:
+  files:
+    mounts:
+      logs: ./logs
+
+pruners:
+  - name: prune-chatter
+    prunes: log-entry
+    schedule: "30 * * * *"
+    where:
+      level: {le: info}
+      age: {gt: 90d}
+
+exporters:
+  - name: warnings
+    exports: log-entry
+    format: jsonl
+    mount: logs
+    period: day
+    where:
+      level: {ge: warning}
+
+jobs:
+  - name: check-status
+    component: sensor
+    call: status
+    schedule: 10m
+```
+
+A component's own jobs take the same keys, and their `component` defaults to the component itself.
+`ceres reload` applies changes to every engine pruner, exporter and job without restarting a
+component, and the Engine page lists the engine's jobs and exporters under "Maintenance".
 
 ### Write Backlog
 

@@ -10,8 +10,10 @@ Only a run that asks to purge rewrites a file from the database whatever it held
 
 ## Configuring An Exporter
 
-Exporters belong to a component in `ceres.yaml`. Each one names the records it writes, the format,
-and the period one file covers. The files go to one of the component's mounts.
+Exporters belong to a component in `ceres.yaml`, or to the whole engine at the top level as in
+[Engine Maintenance](deployment.md#engine-maintenance). Each one names the records it writes, the
+format, and the period one file covers. A component's files go to one of its mounts, and the
+engine's to a mount of `server.files.mounts`.
 
 ```yaml
 components:
