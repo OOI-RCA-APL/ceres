@@ -88,5 +88,31 @@ export default defineAppConfig({
         },
       ],
     },
+    // Toasts sit compact at the bottom, centered on the page beside the drawer and clear of the
+    // footer, rather than on the whole window. They wear a card's surface and border, the color
+    // carried by the icon and a thin countdown along the bottom edge.
+    toast: {
+      slots: {
+        root: 'gap-2 rounded-md border border-default bg-card px-3 py-2 shadow-[0_2px_10px] shadow-shadow ring-0',
+        title: 'text-xs font-medium',
+        description: 'text-xs',
+        icon: 'size-4',
+        progress: 'h-0.5',
+      },
+      variants: { title: { true: { description: 'mt-0.5' } } },
+    },
+    toaster: {
+      slots: { viewport: 'sm:w-80' },
+      variants: {
+        position: {
+          'bottom-center': {
+            viewport: [
+              'left-[calc(50%+var(--console-drawer-inset,0px)/2)]',
+              'bottom-[calc(var(--console-footer-height)+0.75rem)]!',
+            ].join(' '),
+          },
+        },
+      },
+    },
   },
 })

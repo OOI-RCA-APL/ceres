@@ -239,6 +239,7 @@ written, and the release workflow refuses a version that has no entry here.
   `time after 2026-12-01` or `depth > 10` for a declared data field, reading any common spelling of
   an operator (`starts with`, `starts_with`, `starts-with`, `starts`). Typed without a value, it
   adds the condition with its value input focused.
+- Toasts are compact cards at the bottom center of the page, beside the drawer.
 - A chart, meter or table whose data takes over a moment to load says "Loading" until it arrives,
   and abandons the request once a newer one replaces it or the widget closes.
 - The data picker lists a type whose records come in on several connections once per connection,

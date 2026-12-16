@@ -48,7 +48,7 @@ const loaded = $computed(() => engine.config.data != null)
 </script>
 
 <template>
-  <c-app>
+  <c-app :toaster="{ position: 'bottom-center' }">
     <c-app-boundary>
       <nuxt-layout>
         <nuxt-page />

@@ -1,7 +1,7 @@
 <script lang="ts" setup>
 import type { BreadcrumbItem } from '@nuxt/ui'
-import { usePreferredReducedMotion } from '@vueuse/core'
-import { watch } from 'vue'
+import { useCssVar, usePreferredReducedMotion } from '@vueuse/core'
+import { onUnmounted, watch, watchEffect } from 'vue'
 
 import { useEngine } from '@/api/engine'
 import constants from '@/constants'
@@ -27,6 +27,16 @@ watch(
   () => drawer.isOpen,
   () => (isSliding = reducedMotion.value !== 'reduce'),
 )
+
+// Toasts render outside the layout, so they read how far the drawer reaches from the root to
+// center on the page beside it.
+const drawerInset = useCssVar('--console-drawer-inset')
+watchEffect(() => {
+  drawerInset.value = `${drawer.isOpen ? drawer.width : 0}px`
+})
+onUnmounted(() => {
+  drawerInset.value = '0px'
+})
 </script>
 
 <!-- The window is the scroll container, which lets the application bar pin with
