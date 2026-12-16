@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test'
 
 import type { Engine } from './engine'
-import { expect, login, test } from './fixtures'
+import { expect, login, steadyBox, test } from './fixtures'
 
 /** Logs in as a new administrator, whose tabs and drafts no other test touches, and opens
 `@device` on its "Procedures" workspace. */
@@ -48,11 +48,9 @@ test.describe('the component page', () => {
     const widgets = page.locator('[data-widget-id]')
     const before = await widgets.count()
     const row = details(page).locator('[data-detail-row]').first()
-    const source = await row.boundingBox()
-    const target = await page.getByRole('button', { name: 'Ping', exact: true }).boundingBox()
-    if (source == null || target == null) {
-      throw new Error('The action row or the target widget has no box.')
-    }
+    await row.scrollIntoViewIfNeeded()
+    const source = await steadyBox(row)
+    const target = await steadyBox(page.getByRole('button', { name: 'Ping', exact: true }))
 
     await page.mouse.move(source.x + 20, source.y + source.height / 2)
     await page.mouse.down()
