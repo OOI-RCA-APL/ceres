@@ -410,8 +410,8 @@ impl Condition {
                     )));
                 }
 
-                yaml_serde::from_str(operand)
-                    .map_err(|_| invalid(format!("invalid value {operand:?}")))?
+                // A value YAML refuses, such as `@a:all` with its reserved `@`, is plain text.
+                yaml_serde::from_str(operand).unwrap_or_else(|_| Value::from(operand))
             }
         };
         let operator = if operator == "missing" {
@@ -432,10 +432,15 @@ impl Condition {
                 let Value::Array(items) = value else {
                     return Err(invalid(format!("{key} takes a list of conditions")));
                 };
-                let parts = items
+                let mut parts = items
                     .iter()
                     .map(|item| Self::parse(schema, item))
                     .collect::<Result<Vec<_>, _>>()?;
+                // One part means that part, whichever way it was combined.
+                if parts.len() == 1 {
+                    return Ok(parts.remove(0));
+                }
+
                 Ok(if key == "and" {
                     Self::And(parts)
                 } else {
@@ -1584,5 +1589,9 @@ impl<'a> RecordView<'a> {
     }
 }
 
+mod plan;
+pub(crate) use plan::ConditionPlan;
+#[cfg(test)]
+mod snapshots;
 #[cfg(test)]
 mod tests;

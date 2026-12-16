@@ -33,7 +33,7 @@ use sea_query::{
 use uuid::Uuid;
 use yaml_serde::Value as Yaml;
 
-use crate::condition::{Condition, Evaluation, RecordView};
+use crate::condition::{Condition, ConditionPlan, Evaluation, RecordView};
 use crate::credentials::normalize_email;
 use crate::entities::EntityTable;
 use crate::records::{Computed, RecordTable, Schema, Shape};
@@ -447,7 +447,15 @@ impl FilterCore {
             return None;
         }
 
-        let scope = self.node.address.as_ref()?.scope(self.node.root.as_deref());
+        // The address a `where` condition plans out bounds every row the same way, and an
+        // address needs no clock, so the wall clock serves.
+        let plan = self.node.condition_plan(resolve_now(None));
+        let selector = self
+            .node
+            .address
+            .as_ref()
+            .or_else(|| plan.as_ref()?.address_selector())?;
+        let scope = selector.scope(self.node.root.as_deref());
 
         // Segments that are all literal addresses already compile to equality, which seeks.
         (!scope.prefixes.is_empty() || scope.unbounded).then_some(scope)
@@ -888,6 +896,11 @@ impl<T: Tabled> Filter<T> {
     /// Where to discover branches, when expanding the listing over them would pay.
     pub(crate) fn expansion_scope(&self) -> Option<Scope> {
         self.filter.expansion_scope()
+    }
+
+    /// The filter's own `where` conditions split for the query, `None` when it has none.
+    pub(crate) fn condition_plan(&self, now: NaiveDateTime) -> Option<ConditionPlan> {
+        self.filter.node.condition_plan(now)
     }
 
     /// Build the listing statement as one ordered, limited seek per branch, merged.
@@ -1382,6 +1395,19 @@ impl Parsed {
 }
 
 impl FilterNode {
+    /// The node's `where` conditions split for the query, `None` when it has none.
+    fn condition_plan(&self, now: NaiveDateTime) -> Option<ConditionPlan> {
+        if self.conditions.is_empty() {
+            return None;
+        }
+
+        let evaluation = Evaluation {
+            now,
+            root: self.root.as_deref(),
+        };
+        Some(Condition::And(self.conditions.clone()).plan(evaluation))
+    }
+
     /// Add one equality value for a field, parsed by its family.
     fn push_equality(&mut self, field: &'static FilterField, value: &str) -> Result<(), Refusal> {
         let parsed = match field.family {
@@ -1904,10 +1930,11 @@ impl FilterNode {
             now,
             root: self.root.as_deref(),
         };
+        // The planned form compiles a list of equalities to one `IN` and a contradiction
+        // to `FALSE`, admitting exactly what the conditions do.
         conditions.extend(
-            self.conditions
-                .iter()
-                .map(|condition| condition.sql(dialect, evaluation)),
+            self.condition_plan(now)
+                .map(|plan| plan.condition().sql(dialect, evaluation)),
         );
         conditions
     }
@@ -1969,6 +1996,11 @@ impl FilterNode {
 
         if let Some(min_age) = self.min_age {
             ends.push(now - min_age);
+        }
+
+        if let Some(plan) = self.condition_plan(now) {
+            starts.extend(plan.start);
+            ends.extend(plan.end);
         }
 
         (starts.into_iter().max(), ends.into_iter().min())
@@ -3455,6 +3487,19 @@ mod tests {
         assert_eq!(scope.literals, vec!["@driver".to_string()]);
         assert_eq!(scope.prefixes, vec!["@driver.".to_string()]);
         assert!(!scope.unbounded);
+    }
+
+    #[test]
+    fn a_where_address_reports_where_its_branches_live() {
+        let filter = RecordFilter::parse(
+            RecordTable::Logs,
+            &pairs(&[("where", "{address: '@driver:all'}"), ("limit", "10")]),
+        )
+        .unwrap();
+        let scope = filter.expansion_scope().unwrap();
+
+        assert_eq!(scope.literals, vec!["@driver".to_string()]);
+        assert_eq!(scope.prefixes, vec!["@driver.".to_string()]);
     }
 
     #[test]

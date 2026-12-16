@@ -1,0 +1,258 @@
+---
+source: ceres-database/src/condition/snapshots.rs
+expression: "compiled(SqlDialect::SqliteText)"
+---
+particles {data.depth: 10}
+    (CASE WHEN (json_type("data", '$."depth"') IN ('integer', 'real')) THEN json_extract("data", '$."depth"') END) = 10
+
+particles {data.depth: '10'}
+    (CASE WHEN (json_type("data", '$."depth"') = 'text') THEN json_extract("data", '$."depth"') END) = '10'
+
+particles {data.depth: {ne: 10}}
+    json_type("data", '$."depth"') IS NOT NULL AND (NOT COALESCE((CASE WHEN (json_type("data", '$."depth"') IN ('integer', 'real')) THEN json_extract("data", '$."depth"') END) = 10, FALSE))
+
+particles {data.depth: {gt: 2}}
+    (CASE WHEN (json_type("data", '$."depth"') IN ('integer', 'real')) THEN json_extract("data", '$."depth"') END) > 2
+
+particles {data.depth: {ge: 2.5}}
+    (CASE WHEN (json_type("data", '$."depth"') IN ('integer', 'real')) THEN json_extract("data", '$."depth"') END) >= 2.5
+
+particles {data.depth: {lt: 0}}
+    (CASE WHEN (json_type("data", '$."depth"') IN ('integer', 'real')) THEN json_extract("data", '$."depth"') END) < 0
+
+particles {data.depth: {le: 10}}
+    (CASE WHEN (json_type("data", '$."depth"') IN ('integer', 'real')) THEN json_extract("data", '$."depth"') END) <= 10
+
+particles {data.depth: [10, -3, '10']}
+    (CASE WHEN (json_type("data", '$."depth"') IN ('integer', 'real')) THEN json_extract("data", '$."depth"') END) = 10 OR (CASE WHEN (json_type("data", '$."depth"') IN ('integer', 'real')) THEN json_extract("data", '$."depth"') END) = -3 OR (CASE WHEN (json_type("data", '$."depth"') = 'text') THEN json_extract("data", '$."depth"') END) = '10'
+
+particles {data.depth: null}
+    json_type("data", '$."depth"') = 'null'
+
+particles {data.depth: {exists: true}}
+    json_type("data", '$."depth"') IS NOT NULL
+
+particles {data.depth: {exists: false}}
+    NOT COALESCE(json_type("data", '$."depth"') IS NOT NULL, FALSE)
+
+particles {data.depth: 9007199254740993}
+    (CASE WHEN (json_type("data", '$."depth"') IN ('integer', 'real')) THEN json_extract("data", '$."depth"') END) = 9007199254740993
+
+particles {data.depth: {gt: 9007199254740992}}
+    (CASE WHEN (json_type("data", '$."depth"') IN ('integer', 'real')) THEN json_extract("data", '$."depth"') END) > 9007199254740992
+
+particles {data.depth: 9007199254740992.0}
+    (CASE WHEN (json_type("data", '$."depth"') IN ('integer', 'real')) THEN json_extract("data", '$."depth"') END) = 9007199254740992
+
+particles {data.depth: {eq: []}}
+    FALSE
+
+particles {data.depth: {ne: []}}
+    json_type("data", '$."depth"') IS NOT NULL AND (NOT COALESCE(FALSE, FALSE))
+
+particles {data.depth: {not: {ge: 0, lt: 50}}}
+    NOT COALESCE((CASE WHEN (json_type("data", '$."depth"') IN ('integer', 'real')) THEN json_extract("data", '$."depth"') END) >= 0 AND (CASE WHEN (json_type("data", '$."depth"') IN ('integer', 'real')) THEN json_extract("data", '$."depth"') END) < 50, FALSE)
+
+particles {data.depth: {or: [{lt: 0}, {gt: 50}]}}
+    (CASE WHEN (json_type("data", '$."depth"') IN ('integer', 'real')) THEN json_extract("data", '$."depth"') END) < 0 OR (CASE WHEN (json_type("data", '$."depth"') IN ('integer', 'real')) THEN json_extract("data", '$."depth"') END) > 50
+
+particles {data.name: {gt: north}}
+    (CASE WHEN (json_type("data", '$."name"') = 'text') THEN json_extract("data", '$."name"') END) > 'north'
+
+particles {data.name: {lt: North}}
+    (CASE WHEN (json_type("data", '$."name"') = 'text') THEN json_extract("data", '$."name"') END) < 'North'
+
+particles {data.name: {contains: or}}
+    (CASE WHEN (json_type("data", '$."name"') = 'text') THEN json_extract("data", '$."name"') END) GLOB '*or*'
+
+particles {data.name: {starts-with: nor}}
+    (CASE WHEN (json_type("data", '$."name"') = 'text') THEN json_extract("data", '$."name"') END) GLOB 'nor*'
+
+particles {data.name: {ends-with: th}}
+    (CASE WHEN (json_type("data", '$."name"') = 'text') THEN json_extract("data", '$."name"') END) GLOB '*th'
+
+particles {data.name: {starts-with: ''}}
+    (CASE WHEN (json_type("data", '$."name"') = 'text') THEN json_extract("data", '$."name"') END) IS NOT NULL
+
+particles {data.name: Éire}
+    (CASE WHEN (json_type("data", '$."name"') = 'text') THEN json_extract("data", '$."name"') END) = 'Éire'
+
+particles {data.name: {icontains: NOR}}
+    lower((CASE WHEN (json_type("data", '$."name"') = 'text') THEN json_extract("data", '$."name"') END)) LIKE '%nor%' ESCAPE '^'
+
+particles {data.name: {ieq: éire}}
+    lower((CASE WHEN (json_type("data", '$."name"') = 'text') THEN json_extract("data", '$."name"') END)) LIKE 'éire' ESCAPE '^'
+
+particles {data.name: {ieq: ÉIRE}}
+    lower((CASE WHEN (json_type("data", '$."name"') = 'text') THEN json_extract("data", '$."name"') END)) LIKE 'Éire' ESCAPE '^'
+
+particles {data.name: {ine: north}}
+    json_type("data", '$."name"') IS NOT NULL AND (NOT COALESCE(lower((CASE WHEN (json_type("data", '$."name"') = 'text') THEN json_extract("data", '$."name"') END)) LIKE 'north' ESCAPE '^', FALSE))
+
+particles {data.on: true}
+    json_type("data", '$."on"') = 'true'
+
+particles {data.on: false}
+    json_type("data", '$."on"') = 'false'
+
+particles {data.on: {ne: true}}
+    json_type("data", '$."on"') IS NOT NULL AND (NOT COALESCE(json_type("data", '$."on"') = 'true', FALSE))
+
+particles {data.on: null}
+    json_type("data", '$."on"') = 'null'
+
+particles {"data.tags[0]": a}
+    (CASE WHEN (json_type("data", '$."tags"[0]') = 'text') THEN json_extract("data", '$."tags"[0]') END) = 'a'
+
+particles {"data.tags[0]": {exists: true}}
+    json_type("data", '$."tags"[0]') IS NOT NULL
+
+particles {"data.tags['0']": a}
+    (CASE WHEN (json_type("data", '$."tags"."0"') = 'text') THEN json_extract("data", '$."tags"."0"') END) = 'a'
+
+particles {data.tags.0: a}
+    (CASE WHEN (json_type("data", '$."tags"."0"') = 'text') THEN json_extract("data", '$."tags"."0"') END) = 'a'
+
+particles {data.tags: a}
+    (CASE WHEN (json_type("data", '$."tags"') = 'text') THEN json_extract("data", '$."tags"') END) = 'a'
+
+particles {data.tags: [[a, b]]}
+    (CASE WHEN (json_type("data", '$."tags"') = 'array') THEN json_array_length("data", '$."tags"') END) = 2 AND (CASE WHEN (json_type("data", '$."tags"[0]') = 'text') THEN json_extract("data", '$."tags"[0]') END) = 'a' AND (CASE WHEN (json_type("data", '$."tags"[1]') = 'text') THEN json_extract("data", '$."tags"[1]') END) = 'b'
+
+particles {data.tags: [[[a], b]]}
+    (CASE WHEN (json_type("data", '$."tags"') = 'array') THEN json_array_length("data", '$."tags"') END) = 2 AND ((CASE WHEN (json_type("data", '$."tags"[0]') = 'array') THEN json_array_length("data", '$."tags"[0]') END) = 1 AND (CASE WHEN (json_type("data", '$."tags"[0][0]') = 'text') THEN json_extract("data", '$."tags"[0][0]') END) = 'a') AND (CASE WHEN (json_type("data", '$."tags"[1]') = 'text') THEN json_extract("data", '$."tags"[1]') END) = 'b'
+
+particles {data.tags: {ne: [[a, b]]}}
+    json_type("data", '$."tags"') IS NOT NULL AND (NOT COALESCE((CASE WHEN (json_type("data", '$."tags"') = 'array') THEN json_array_length("data", '$."tags"') END) = 2 AND (CASE WHEN (json_type("data", '$."tags"[0]') = 'text') THEN json_extract("data", '$."tags"[0]') END) = 'a' AND (CASE WHEN (json_type("data", '$."tags"[1]') = 'text') THEN json_extract("data", '$."tags"[1]') END) = 'b', FALSE))
+
+particles {data.position.x: {gt: 0}}
+    (CASE WHEN (json_type("data", '$."position"."x"') IN ('integer', 'real')) THEN json_extract("data", '$."position"."x"') END) > 0
+
+particles {data.position.y: {exists: false}}
+    NOT COALESCE(json_type("data", '$."position"."y"') IS NOT NULL, FALSE)
+
+particles {"data['odd key']": here}
+    (CASE WHEN (json_type("data", '$."odd key"') = 'text') THEN json_extract("data", '$."odd key"') END) = 'here'
+
+particles {"data['a.b']": 1}
+    (CASE WHEN (json_type("data", '$."a.b"') IN ('integer', 'real')) THEN json_extract("data", '$."a.b"') END) = 1
+
+particles {"data['q\\'k']": 2}
+    (CASE WHEN (json_type("data", '$."q''k"') IN ('integer', 'real')) THEN json_extract("data", '$."q''k"') END) = 2
+
+particles {"data['[x]']": 3}
+    (CASE WHEN (json_type("data", '$."[x]"') IN ('integer', 'real')) THEN json_extract("data", '$."[x]"') END) = 3
+
+particles {not: {data.depth: {exists: true}}}
+    NOT COALESCE(json_type("data", '$."depth"') IS NOT NULL, FALSE)
+
+particles {or: [{data.on: true}, {type: status}]}
+    json_type("data", '$."on"') = 'true' OR "type" = 'status'
+
+particles {and: [{type: reading}, {data.depth: {gt: 5}}]}
+    "type" = 'reading' AND (CASE WHEN (json_type("data", '$."depth"') IN ('integer', 'real')) THEN json_extract("data", '$."depth"') END) > 5
+
+particles [{type: reading}, {address: '@a'}]
+    "address" = '@a' AND "type" = 'reading'
+
+particles {address: '@a'}
+    "address" = '@a'
+
+particles {address: '@a:all'}
+    "address" = '@a' OR ("address" GLOB '@a.*')
+
+particles {address: {ne: '@c'}}
+    NOT "address" = '@c'
+
+particles {address: ['@a.b', '@c']}
+    "address" = '@a.b' OR "address" = '@c'
+
+particles {type: [status, Reading]}
+    "type" IN ('status', 'Reading')
+
+particles {type: {istarts-with: READ}}
+    lower("type") LIKE 'read%' ESCAPE '^'
+
+particles {type: {starts-with: read}}
+    "type" GLOB 'read*'
+
+particles {connection: one}
+    "connection" = 'one'
+
+particles {connection: {exists: false}}
+    NOT COALESCE("connection" IS NOT NULL, FALSE)
+
+particles {connection: {ne: one}}
+    "connection" <> 'one'
+
+particles {not: {connection: one}}
+    NOT COALESCE("connection" = 'one', FALSE)
+
+particles {age: {lt: 210m}}
+    "timestamp" >= '2026-01-01 08:30:00.000001'
+
+particles {age: {ge: 210m}}
+    "timestamp" < '2026-01-01 08:30:00.000001'
+
+particles {after: 210m}
+    "timestamp" >= '2026-01-01 08:30:00.000000'
+
+particles {before: 210m}
+    "timestamp" < '2026-01-01 08:30:00.000000'
+
+particles {timestamp.hour: {ge: 0}}
+    CAST(strftime('%H', "timestamp") AS INTEGER) >= 0
+
+particles data.depth > 2
+    (CASE WHEN (json_type("data", '$."depth"') IN ('integer', 'real')) THEN json_extract("data", '$."depth"') END) > 2
+
+particles type = [status, Reading]
+    "type" IN ('status', 'Reading')
+
+particles data.on exists
+    json_type("data", '$."on"') IS NOT NULL
+
+particles data.depth missing
+    NOT COALESCE(json_type("data", '$."depth"') IS NOT NULL, FALSE)
+
+particles data.name starts-with nor
+    (CASE WHEN (json_type("data", '$."name"') = 'text') THEN json_extract("data", '$."name"') END) GLOB 'nor*'
+
+particles "data['odd key'] = here"
+    (CASE WHEN (json_type("data", '$."odd key"') = 'text') THEN json_extract("data", '$."odd key"') END) = 'here'
+
+logs {level: {ge: warning}}
+    "level" IN ('warning', 'error', 'critical')
+
+logs {level: {lt: info}}
+    "level" IN ('debug')
+
+logs {level: [debug, error]}
+    "level" IN ('debug') OR "level" IN ('error')
+
+logs {level: {ne: info}}
+    "level" IN ('debug', 'warning', 'error', 'critical')
+
+logs {content: {icontains: fault}}
+    lower("content") LIKE '%fault%' ESCAPE '^'
+
+logs {content: {contains: Fault}}
+    "content" GLOB '*Fault*'
+
+logs {content: {not: {iends-with: T}}}
+    NOT COALESCE(lower("content") LIKE '%t' ESCAPE '^', FALSE)
+
+messages {direction: receive}
+    "direction" = 'receive'
+
+messages {data: {contains: ong}}
+    instr("data", x'6F6E67') > 0
+
+messages {data: {starts-with: P}}
+    substr("data", 1, 1) = x'50'
+
+messages {data: PONG}
+    "data" = x'504F4E47'
+
+messages {data: {ne: PONG}}
+    "data" <> x'504F4E47'

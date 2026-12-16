@@ -1082,7 +1082,7 @@ impl RecordStore {
         bucket: RecordCountBucket,
     ) -> Result<Vec<RecordCount>, Error> {
         let table = filter.table();
-        let Some(range) = RolledRange::parse(pairs) else {
+        let Some(range) = RolledRange::parse(filter, pairs) else {
             return self.count_filter_by(filter, bucket).await;
         };
 
@@ -1684,25 +1684,57 @@ mod tests {
             .await
             .unwrap();
 
-        let ranges: [&[(&str, &str)]; 5] = [
-            &[],
-            &[("address", "@a:all")],
-            &[
-                ("after", "2026-11-30T21:30:00Z"),
-                ("before", "2026-12-01T01:50:00Z"),
-            ],
-            &[
-                ("after", "2026-11-30T22:00:00Z"),
-                ("before", "2026-12-01T01:00:00Z"),
-            ],
-            &[("after", "2026-11-30T22:05:00Z"), ("address", "@a")],
+        let ranges: [(&[(&str, &str)], bool); 9] = [
+            (&[], true),
+            (&[("address", "@a:all")], true),
+            (
+                &[
+                    ("after", "2026-11-30T21:30:00Z"),
+                    ("before", "2026-12-01T01:50:00Z"),
+                ],
+                true,
+            ),
+            (
+                &[
+                    ("after", "2026-11-30T22:00:00Z"),
+                    ("before", "2026-12-01T01:00:00Z"),
+                ],
+                true,
+            ),
+            (
+                &[("after", "2026-11-30T22:05:00Z"), ("address", "@a")],
+                true,
+            ),
+            (
+                &[(
+                    "where",
+                    "[{address: '@a:all'}, {timestamp: {ge: 2026-11-30T21:30:00Z}}, \
+                     {timestamp: {lt: 2026-12-01T01:50:00Z}}]",
+                )],
+                true,
+            ),
+            (
+                &[
+                    ("where", "{address: ['@a', '@c']}"),
+                    ("after", "2026-11-30T22:05:00Z"),
+                ],
+                true,
+            ),
+            // The rollup holds no content, so a condition on it reads the records.
+            (&[("where", "{content: x}")], false),
+            (&[("where", "{address: '@a'}"), ("address", "@c")], false),
         ];
-        for range in ranges {
+        for (range, rolled) in ranges {
             let pairs: Vec<(String, String)> = range
                 .iter()
                 .map(|(key, value)| (key.to_string(), value.to_string()))
                 .collect();
             let filter = RecordFilter::parse(RecordTable::Logs, &pairs).unwrap();
+            assert_eq!(
+                RolledRange::parse(&filter, &pairs).is_some(),
+                rolled,
+                "{pairs:?} rolled"
+            );
             for bucket in [RecordCountBucket::Hour, RecordCountBucket::Day] {
                 assert_eq!(
                     store.count_by(&filter, &pairs, bucket).await.unwrap(),

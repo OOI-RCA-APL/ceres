@@ -89,7 +89,7 @@ const PARTICLES: [(&str, &str, Option<&str>, &str); 12] = [
 
 /// Particle conditions with how many of [`PARTICLES`] each admits. Particle `i` is
 /// `i + 1` hours old.
-const PARTICLE_CASES: &[(&str, usize)] = &[
+pub(super) const PARTICLE_CASES: &[(&str, usize)] = &[
     ("{data.depth: 10}", 2),
     ("{data.depth: '10'}", 1),
     ("{data.depth: {ne: 10}}", 8),
@@ -172,7 +172,7 @@ const LOGS: [(&str, &str); 4] = [
     ("debug", "ok"),
 ];
 
-const LOG_CASES: &[(&str, usize)] = &[
+pub(super) const LOG_CASES: &[(&str, usize)] = &[
     ("{level: {ge: warning}}", 2),
     ("{level: {lt: info}}", 1),
     ("{level: [debug, error]}", 2),
@@ -188,7 +188,7 @@ const MESSAGES: [(&str, &str); 3] = [
     ("receive", "PONG"),
 ];
 
-const MESSAGE_CASES: &[(&str, usize)] = &[
+pub(super) const MESSAGE_CASES: &[(&str, usize)] = &[
     ("{direction: receive}", 2),
     ("{data: {contains: ong}}", 1),
     ("{data: {starts-with: P}}", 2),
@@ -365,6 +365,23 @@ impl Seeded {
         matched
     }
 
+    /// Check that the planned form of a condition admits what the condition does.
+    async fn plan_agrees(&self, table: RecordTable, condition: &str) {
+        let schema = table.schema();
+        let parsed = Condition::parse_yaml(schema, condition)
+            .unwrap_or_else(|refusal| panic!("{condition} refused: {refusal:?}"));
+        let evaluation = Evaluation {
+            now: self.now,
+            root: None,
+        };
+        let planned = parsed.plan(evaluation).condition().to_json().to_string();
+        assert_eq!(
+            self.admitted(table, &planned).await,
+            self.admitted(table, condition).await,
+            "{condition} planned as {planned}"
+        );
+    }
+
     /// Check every fixed case, and that the bound statement counts what the inline one
     /// selected. The bound count reads the wall clock, which the cases' ages leave room
     /// for.
@@ -378,6 +395,7 @@ impl Seeded {
             for (condition, expected) in cases {
                 let admitted = self.admitted(table, condition).await;
                 assert_eq!(admitted.len(), *expected, "{condition}");
+                self.plan_agrees(table, condition).await;
 
                 let pairs = [("where".to_string(), condition.to_string())];
                 let filter = RecordFilter::parse(table, &pairs).unwrap();
@@ -620,6 +638,54 @@ fn refusals_say_what_is_wrong() {
     assert!(refusal(particles, "{depth: 1}").starts_with("particles have no field \"depth\""));
 }
 
+/// One entry of the shared fixture file: every form a condition is written in, with the
+/// canonical tree all of them parse to.
+#[derive(serde::Deserialize)]
+struct FixtureEntry {
+    table: String,
+    canonical: Value,
+    values: Vec<Value>,
+    #[serde(default)]
+    texts: Vec<String>,
+}
+
+/// The fixture file Python and the console check too, so no front end reads a form
+/// differently from this parser.
+#[test]
+fn every_fixture_form_parses_to_its_canonical_tree() {
+    let entries: Vec<FixtureEntry> =
+        yaml_serde::from_str(include_str!("../../../../tests/fixtures/conditions.yaml")).unwrap();
+    let mut mismatches = Vec::new();
+    for entry in entries {
+        let schema = RecordTable::parse(&entry.table).unwrap().schema();
+        let canonical = Condition::parse(schema, &entry.canonical)
+            .unwrap_or_else(|refusal| panic!("{} refused: {refusal:?}", entry.canonical));
+        if canonical.to_json() != entry.canonical {
+            mismatches.push(format!(
+                "{} serializes as {}",
+                entry.canonical,
+                canonical.to_json()
+            ));
+        }
+
+        let parsed_values = entry
+            .values
+            .iter()
+            .map(|value| (value.to_string(), Condition::parse(schema, value)));
+        let parsed_texts = entry
+            .texts
+            .iter()
+            .map(|text| (text.clone(), Condition::parse_yaml(schema, text)));
+        for (form, parsed) in parsed_values.chain(parsed_texts) {
+            if parsed.as_ref() != Ok(&canonical) {
+                mismatches.push(format!("{form} gives {parsed:?}, not {}", entry.canonical));
+            }
+        }
+    }
+
+    assert!(mismatches.is_empty(), "{}", mismatches.join("\n"));
+}
+
 #[test]
 fn a_particle_class_resolves_in_python() {
     assert_eq!(
@@ -799,6 +865,7 @@ fn generated_trees_agree(runtime: &tokio::runtime::Runtime, store: RecordStore) 
                 condition.to_json()
             );
             runtime.block_on(seeded.admitted(RecordTable::Particles, &text));
+            runtime.block_on(seeded.plan_agrees(RecordTable::Particles, &text));
             Ok(())
         })
         .unwrap();
@@ -901,6 +968,9 @@ fn any_json() -> impl Strategy<Value = Value> {
 }
 
 proptest! {
+    // A failure found under a deliberately broken build is no case to replay.
+    #![proptest_config(Config { failure_persistence: None, ..Config::default() })]
+
     #[test]
     fn any_json_parses_without_panicking(value in any_json()) {
         if let Ok(condition) = Condition::parse(particles(), &value) {

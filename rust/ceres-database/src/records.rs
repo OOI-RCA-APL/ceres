@@ -4,7 +4,7 @@ use ceres_entities::{
     Address, Alert, Level, LogEntry, Message, MessageDirection, Particle, RecordCountBucket,
     Records, Timestamp,
 };
-use chrono::{DateTime, NaiveDateTime, SecondsFormat, TimeDelta, Utc};
+use chrono::{DateTime, NaiveDateTime, SecondsFormat, SubsecRound, TimeDelta, Utc};
 use sea_query::{Alias, Asterisk, Order, Query, SelectStatement};
 use serde_json::{Map, Value};
 use sqlx::Row;
@@ -26,9 +26,10 @@ pub(crate) struct RolledRange {
 }
 
 impl RolledRange {
-    /// The range `pairs` ask for, `None` when they hold any other key, a key twice or a time
-    /// that is not RFC 3339.
-    pub fn parse(pairs: &[(String, String)]) -> Option<Self> {
+    /// The range `filter` asks for, parsed from `pairs`. `None` when they hold any key but
+    /// `after`, `before`, `address` and `where`, a key twice, a time that is not RFC 3339, or
+    /// `where` conditions on anything but the address and the timestamp.
+    pub fn parse(filter: &RecordFilter, pairs: &[(String, String)]) -> Option<Self> {
         let moment = |value: &str| {
             DateTime::parse_from_rfc3339(value)
                 .ok()
@@ -39,16 +40,45 @@ impl RolledRange {
             before: None,
             address: None,
         };
+        let mut has_conditions = false;
         for (key, value) in pairs {
             let repeated = match key.as_str() {
                 "after" => range.after.replace(moment(value)?).is_some(),
                 "before" => range.before.replace(moment(value)?).is_some(),
                 "address" => range.address.replace(value.clone()).is_some(),
+                "where" => {
+                    has_conditions = true;
+                    false
+                }
                 _ => return None,
             };
             if repeated {
                 return None;
             }
+        }
+
+        if has_conditions {
+            let now = Utc::now().naive_utc().trunc_subsecs(6);
+            let plan = filter.condition_plan(now)?;
+            if plan.impossible || !plan.rest.is_empty() {
+                return None;
+            }
+
+            if let Some(address) = plan.address_text() {
+                if range.address.is_some() {
+                    return None;
+                }
+
+                range.address = Some(address.to_string());
+            }
+
+            let start = plan.start.map(|start| start.and_utc());
+            let end = plan.end.map(|end| end.and_utc());
+            range.after = range.after.max(start);
+            range.before = match (range.before, end) {
+                (Some(before), Some(end)) => Some(before.min(end)),
+                (before, end) => before.or(end),
+            };
         }
 
         Some(range)
