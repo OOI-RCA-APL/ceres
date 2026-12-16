@@ -182,6 +182,17 @@ async function issueInvite() {
   dialogs.inviteUser(issued)
 }
 
+async function issueReset() {
+  if (user == null) {
+    return
+  }
+
+  const issued = await guard(engine.users.resetPassword(user.id), () => {
+    notify.error('Failed to issue a reset link.')
+  })
+  dialogs.showPasswordReset(issued)
+}
+
 function promptDelete() {
   if (id == null || user == null) {
     return
@@ -306,6 +317,19 @@ async function logout() {
                 size="sm"
                 variant="outline"
                 @click="issueInvite"
+              />
+            </c-tooltip>
+            <c-tooltip
+              v-if="engine.auth.isAdmin && !isAccountPage"
+              text="Issue a link that sets a new password once, mailed when the engine sends mail."
+            >
+              <c-button
+                color="neutral"
+                :icon="icons.password"
+                label="New Reset Link"
+                size="sm"
+                variant="outline"
+                @click="issueReset"
               />
             </c-tooltip>
             <c-button

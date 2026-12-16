@@ -75,6 +75,11 @@ export async function request<TParseModel extends z.ZodType = z.ZodAny>(
     throw error
   }
 
+  // A 202 or 204 carries no body, which is an answer rather than a malformed one.
+  if (response.status === 202 || response.status === 204) {
+    return undefined as z.infer<TParseModel>
+  }
+
   let result: unknown
   try {
     result = await response.json()

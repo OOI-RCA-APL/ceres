@@ -35,6 +35,14 @@ const inviteToken = $computed(() => {
   return typeof value === 'string' && value !== '' ? value : null
 })
 
+// A password reset link carries the token that lets its user choose a new password.
+const resetToken = $computed(() => {
+  const value = navigation.route.query.reset
+  return typeof value === 'string' && value !== '' ? value : null
+})
+
+let isRequestingReset = $ref(false)
+
 async function enter() {
   await navigation.go(redirect ?? '/')
 }
@@ -71,13 +79,25 @@ const form = useForm({
 
 <template>
   <c-sign-in-page v-if="inviteToken != null" title="Create Account">
-    <c-invite-form :token="inviteToken" @accepted="enter()" />
+    <c-choose-password-form kind="invite" :token="inviteToken" @accepted="enter()" />
+    <template #after>
+      <c-trust-link :authority="engine.auth.authority" class="mt-3" />
+    </template>
+  </c-sign-in-page>
+  <c-sign-in-page v-else-if="resetToken != null" title="Reset Password">
+    <c-choose-password-form kind="reset" :token="resetToken" @accepted="enter()" />
     <template #after>
       <c-trust-link :authority="engine.auth.authority" class="mt-3" />
     </template>
   </c-sign-in-page>
   <c-sign-in-page v-else-if="engine.auth.setup != null" title="Create Account">
     <c-setup-form :code="setupCode" :setup="engine.auth.setup" @created="enter()" />
+    <template #after>
+      <c-trust-link :authority="engine.auth.authority" class="mt-3" />
+    </template>
+  </c-sign-in-page>
+  <c-sign-in-page v-else-if="isRequestingReset" title="Reset Password">
+    <c-reset-request-form @back="isRequestingReset = false" />
     <template #after>
       <c-trust-link :authority="engine.auth.authority" class="mt-3" />
     </template>
@@ -116,6 +136,14 @@ const form = useForm({
         label="Submit"
         :loading="form.state === 'submitting'"
         type="submit"
+      />
+      <c-button
+        v-if="engine.auth.canResetPassword"
+        block
+        color="neutral"
+        label="Forgot Password?"
+        variant="link"
+        @click="isRequestingReset = true"
       />
     </form>
     <template #after>

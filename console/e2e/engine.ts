@@ -344,7 +344,14 @@ server:
       archive: ./archive
 console:
   title: ${title}
-${label == null ? '' : `  label: ${label}\n`}components:
+  url: http://localhost:${port}
+${label == null ? '' : `  label: ${label}\n`}email:
+  # Nothing listens here, so a mail fails and the console still shows its link.
+  host: 127.0.0.1
+  port: 9
+  security: none
+  sender: ceres@example.com
+components:
   - name: device
     class: device.Device
 jobs:

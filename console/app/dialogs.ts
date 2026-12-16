@@ -1,7 +1,7 @@
 import { defineStore } from 'pinia'
 
 import type { ReloadPlan } from '@/api/reload'
-import type { IssuedUserInvite } from '@/api/users'
+import type { IssuedUserInvite, IssuedUserPasswordReset } from '@/api/users'
 import CConfirmDialog, { type ConfirmDialogProps } from '@/components/base/c-confirm-dialog.vue'
 import CAddToWorkspaceDialog, {
   type AddToWorkspaceDialogProps,
@@ -15,6 +15,7 @@ import CFilterGroupDialog from '@/components/c-filter-group-dialog.vue'
 import CPlaybackDialog, { type PlaybackDialogProps } from '@/components/c-playback-dialog.vue'
 import CReloadDialog from '@/components/c-reload-dialog.vue'
 import CUserInviteDialog from '@/components/c-user-invite-dialog.vue'
+import CUserResetDialog from '@/components/c-user-reset-dialog.vue'
 import CWorkspaceDialog from '@/components/c-workspace-dialog.vue'
 import CWorkspaceMoveDialog, {
   type WorkspaceMove,
@@ -53,6 +54,7 @@ export const useDialogs = defineStore('dialogs', () => {
   const reloadDialog = overlay.create(CReloadDialog)
   const addToWorkspaceDialog = overlay.create(CAddToWorkspaceDialog)
   const userInviteDialog = overlay.create(CUserInviteDialog)
+  const userResetDialog = overlay.create(CUserResetDialog)
 
   function handleOf<TPayload>(result: Promise<TPayload>): DialogHandle<TPayload> {
     const handle: DialogHandle<TPayload> = {
@@ -103,6 +105,9 @@ export const useDialogs = defineStore('dialogs', () => {
     /** Invite a new user and show their link, or show the link of an invite already issued.
     Resolves once a user was invited. */
     inviteUser: (issued?: IssuedUserInvite) => handleOf(userInviteDialog.open({ issued }).result),
+    /** Show the link of a password reset just issued. */
+    showPasswordReset: (issued: IssuedUserPasswordReset) =>
+      handleOf(userResetDialog.open({ issued }).result),
     /** Ask how two filter chips dropped onto each other should be joined. Resolves with the
     operator.
     */

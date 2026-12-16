@@ -50,6 +50,8 @@ export const AuthFeaturesModel = z.object({
   impersonate: z.boolean(),
   authority: AuthorityModel.nullish(),
   setup: AuthSetupModel.nullish(),
+  /** Whether users can ask for a password reset by mail. */
+  reset: z.boolean(),
 })
 
 export type InvitedUser = z.infer<typeof InvitedUserModel>
@@ -57,6 +59,12 @@ export type InvitedUser = z.infer<typeof InvitedUserModel>
 export const InvitedUserModel = z.object({
   username: z.string(),
   email: z.string(),
+})
+
+export type ResetUser = z.infer<typeof ResetUserModel>
+/** The account a password reset sets the password of, shown before the password is chosen. */
+export const ResetUserModel = z.object({
+  username: z.string(),
 })
 
 function getAuthorizationCookieType() {
@@ -117,6 +125,34 @@ export const useAuth = defineStore('auth', () => {
   /** Accept an invite by choosing a password, signing in as the invited user. */
   async function acceptInvite(token: string, password: string): Promise<Identity> {
     identity = await client.post('/api/auth/invite', {
+      data: { token, password, cookie: getAuthorizationCookieType() },
+      parse: IdentityModel,
+    })
+
+    return identity
+  }
+
+  /** Ask for a password reset by mail. The answer is the same whether or not `login` names
+   * anyone. */
+  async function requestReset(login: string): Promise<void> {
+    await client.post('/api/auth/reset/request', { data: { login } })
+  }
+
+  /** Name the user a password reset token belongs to, `null` when the token is not usable. */
+  async function checkReset(token: string): Promise<ResetUser | null> {
+    try {
+      return await client.post('/api/auth/reset/check', {
+        data: { token },
+        parse: ResetUserModel,
+      })
+    } catch {
+      return null
+    }
+  }
+
+  /** Set a new password with a password reset token, signing in as its user. */
+  async function acceptReset(token: string, password: string): Promise<Identity> {
+    identity = await client.post('/api/auth/reset', {
       data: { token, password, cookie: getAuthorizationCookieType() },
       parse: IdentityModel,
     })
@@ -242,6 +278,9 @@ export const useAuth = defineStore('auth', () => {
     createFirstAccount,
     checkInvite,
     acceptInvite,
+    requestReset,
+    checkReset,
+    acceptReset,
     refresh,
     logout,
     loadFeatures,
@@ -258,6 +297,8 @@ export const useAuth = defineStore('auth', () => {
     authority: computed(() => features?.authority ?? null),
     /** First-administrator setup, `null` once a user exists or before the features load. */
     setup: computed(() => features?.setup ?? null),
+    /** Whether users can ask for a password reset by mail. */
+    canResetPassword: computed(() => features?.reset === true),
     // Either signal is enough, because either one alone goes missing. A refreshed token comes back
     // without `impersonated_by`, and a stash can be lost with the tab. Whichever survives has to
     // still offer the way out, and stopping without a stash signs out rather than stranding anyone.

@@ -31,12 +31,14 @@ describe('AuthFeaturesModel', () => {
     const features = AuthFeaturesModel.parse({
       impersonate: false,
       authority: { fingerprint: 'AB' },
+      reset: false,
     })
 
     expect(features.authority).toEqual({ fingerprint: 'AB' })
   })
 
   it('reads a server without one', () => {
-    expect(AuthFeaturesModel.parse({ impersonate: true, authority: null }).authority).toBeNull()
+    const features = AuthFeaturesModel.parse({ impersonate: true, authority: null, reset: false })
+    expect(features.authority).toBeNull()
   })
 })

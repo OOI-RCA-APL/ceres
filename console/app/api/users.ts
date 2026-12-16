@@ -32,11 +32,17 @@ export const IssuedUserInviteModel = z.object({
   user: UserModel,
   token: z.string(),
   expires: DateTimeModel,
+  /** Whether the link went out by mail. */
+  mailed: z.boolean(),
 })
 
-/** The console link that accepts an invite. */
-export function userInviteLink(token: string): string {
-  return `${location.origin}/login?invite=${encodeURIComponent(token)}`
+export type IssuedUserPasswordReset = z.infer<typeof IssuedUserPasswordResetModel>
+/** A new password reset's token, answered once when it is issued. */
+export const IssuedUserPasswordResetModel = IssuedUserInviteModel
+
+/** The console link that accepts an invite or a password reset. */
+export function accountLink(kind: 'invite' | 'reset', token: string): string {
+  return `${location.origin}/login?${kind}=${encodeURIComponent(token)}`
 }
 
 export type UserOrder = 'username' | 'username:desc' | 'email' | 'email:desc'
@@ -112,6 +118,13 @@ export const useUsers = defineStore('users', () => {
     })
   }
 
+  /** Issue a password reset for a user, mailed when the engine sends mail. */
+  async function resetPassword(id: string): Promise<IssuedUserPasswordReset> {
+    return await client.post(`/api/users/${id}/reset`, {
+      parse: IssuedUserPasswordResetModel,
+    })
+  }
+
   async function getInvites(): Promise<UserInvite[]> {
     return await client.get('/api/user-invites', {
       parse: z.array(UserInviteModel),
@@ -126,6 +139,7 @@ export const useUsers = defineStore('users', () => {
     delete: del,
     invite,
     inviteAgain,
+    resetPassword,
     update,
   }
 })

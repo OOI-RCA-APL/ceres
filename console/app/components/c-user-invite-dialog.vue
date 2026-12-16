@@ -1,8 +1,7 @@
 <script lang="ts" setup>
-import { useClipboard } from '@vueuse/core'
-
 import { useEngine } from '@/api/engine'
-import { type IssuedUserInvite, userInviteLink } from '@/api/users'
+import { type IssuedUserInvite, accountLink } from '@/api/users'
+import CLinkField from '@/components/c-link-field.vue'
 import { guard } from '@/errors'
 import { useForm } from '@/form'
 import icons from '@/icons'
@@ -23,10 +22,10 @@ const emit = defineEmits<{ close: [boolean] }>()
 const engine = useEngine()
 const notify = useNotify()
 const validate = useValidate()
-const clipboard = useClipboard({ legacy: true })
 
 let issued = $ref<IssuedUserInvite | null>(given)
-const link = $computed(() => (issued == null ? '' : userInviteLink(issued.token)))
+const link = $computed(() => (issued == null ? '' : accountLink('invite', issued.token)))
+const linkField = $ref<InstanceType<typeof CLinkField> | null>(null)
 
 const form = useForm({
   data: {
@@ -46,11 +45,6 @@ const form = useForm({
     })
   },
 })
-
-async function copy() {
-  await clipboard.copy(link)
-  notify.success('Invite link copied.')
-}
 </script>
 
 <template>
@@ -63,21 +57,15 @@ async function copy() {
     <template #body>
       <div v-if="issued != null" class="flex flex-col gap-2">
         <c-text variant="description">
-          Send this link to {{ issued.user.username }}. It sets their password once and stops
-          working {{ utc(issued.expires).format('YYYY-MM-DD HH:mm') }} UTC.
+          {{
+            issued.mailed
+              ? `The link went to ${issued.user.email}, and you can send it yourself too.`
+              : `Send this link to ${issued.user.username}.`
+          }}
+          It sets their password once and stops working
+          {{ utc(issued.expires).format('YYYY-MM-DD HH:mm') }} UTC.
         </c-text>
-        <c-input aria-label="Invite Link" class="w-full" :model-value="link" readonly>
-          <template #trailing>
-            <c-button
-              aria-label="Copy Link"
-              color="neutral"
-              :icon="icons.copy"
-              size="xs"
-              variant="link"
-              @click="copy()"
-            />
-          </template>
-        </c-input>
+        <c-link-field ref="linkField" label="Invite Link" :link />
       </div>
       <form v-else class="flex flex-col gap-2" @submit.prevent="form.submit()">
         <c-input
@@ -111,7 +99,7 @@ async function copy() {
           color="primary"
           :icon="icons.copy"
           label="Copy Link"
-          @click="copy()"
+          @click="linkField?.copy()"
         />
         <c-button
           v-else
