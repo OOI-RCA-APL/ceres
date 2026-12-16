@@ -307,11 +307,19 @@ def _select_columns(
 ) -> list[ExportColumn]:
     selected: list[ExportColumn] = []
     for alias, field in fields:
-        matches = [
-            column
-            for column in columns
-            if column.field == field or column.field.startswith(f"{field}.")
-        ]
+        matches = _matching_columns(columns, field)
+
+        # A data path names a field as conditions do. With a particle class it selects that
+        # field's flattened columns, and without one a value inside the whole `data` column.
+        inner = field.removeprefix("data.") if field.startswith("data.") else None
+        if not matches and inner is not None:
+            matches = _matching_columns(columns, inner)
+            if matches:
+                field = inner
+            elif any(column.field == "data" for column in columns):
+                selected.append(ExportColumn(alias, ("data", *inner.split(".")), field))
+                continue
+
         if not matches:
             known = ", ".join(f"`{column.field}`" for column in columns)
             raise ValueError(f"no field `{field}` to export, the fields are {known}")
@@ -324,6 +332,15 @@ def _select_columns(
             selected.append(ExportColumn(name, column.path, column.field))
 
     return selected
+
+
+def _matching_columns(columns: Sequence[ExportColumn], field: str) -> list[ExportColumn]:
+    """The columns `field` names, itself or every column nested under it."""
+    return [
+        column
+        for column in columns
+        if column.field == field or column.field.startswith(f"{field}.")
+    ]
 
 
 def _strip_optional(annotation: Any) -> Any:

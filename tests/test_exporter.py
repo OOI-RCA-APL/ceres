@@ -4,7 +4,7 @@ import sys
 from asyncio import Event, sleep
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
-from typing import TYPE_CHECKING, Any, ClassVar, Self, override
+from typing import TYPE_CHECKING, Any, ClassVar, Literal, Self, override
 from uuid import UUID
 
 import pytest
@@ -52,7 +52,7 @@ from ceres.level import Level
 from ceres.logs import LogEntry
 from ceres.message import Message, MessageDirection
 from ceres.mount import Mount
-from ceres.particle import Particle
+from ceres.particle import Particle, ParticleData
 from tests.testing import wait_for_condition
 
 if TYPE_CHECKING:
@@ -277,6 +277,30 @@ async def test_jsonl_takes_fields_too(tmp_path: Path) -> None:
 )
 def test_fields_are_checked_with_the_config(format: str, fields: str, error: str) -> None:
     assert error in refusal(format=format, fields=fields)
+
+
+class SoundingData(ParticleData):
+    depth: float
+    note: str = ""
+
+
+class Sounding(Particle[SoundingData]):
+    type: Literal["sounding"] = "sounding"
+
+
+@pytest.mark.parametrize("particle", [Sounding, None])
+def test_fields_take_a_data_path_as_conditions_name_it(
+    particle: type[Sounding] | None,
+) -> None:
+    schema = ExportSchema.create(EntityType.PARTICLE, particle, fields=[("d", "data.depth")])
+
+    assert schema.names == ["d"]
+    assert schema.columns[0].get({"data": {"depth": 3.5, "note": "x"}}) == 3.5
+
+
+def test_a_data_path_the_particle_class_lacks_is_refused() -> None:
+    with pytest.raises(ValueError, match="no field `data.missing`"):
+        ExportSchema.create(EntityType.PARTICLE, Sounding, fields=[("x", "data.missing")])
 
 
 async def test_jsonl_writes_one_object_per_record(tmp_path: Path) -> None:

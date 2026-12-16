@@ -125,8 +125,10 @@ fields:
 The three forms above are equal. A spec without a colon, or a mapping entry without a field, keeps
 the field's own name. A spec splits at its last colon, so an alias may hold colons. A field naming a
 section selects every column nested in it, each renamed under the alias, so `f:flow` writes
-`f.rate` and `f.flow_speed`. The configuration is invalid when a field names no column or two
-specs give one column name.
+`f.rate` and `f.flow_speed`. A data field may also be named by its path, as a condition names it, so
+`temperature:data.celsius` equals `temperature:celsius`, and an exporter with no particle `type`
+writes the value at that path inside each record's data. The configuration is invalid when a field
+names no column or two specs give one column name.
 
 `netcdf` applies `fields` to its data variables, joining a renamed section's nested names with `_`
 as it does without `fields`. Its `time`, `id` and `connection` variables stay whatever `fields`
