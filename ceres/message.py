@@ -1,4 +1,3 @@
-from collections.abc import Callable
 from typing import TYPE_CHECKING, ClassVar, Unpack, override
 
 from ceres.__internal__.entity import (
@@ -29,6 +28,7 @@ if TYPE_CHECKING:
     from uuid import UUID
 
     from ceres.__internal__.protocols import DatabaseSource, NodeSource
+    from ceres.condition import ConditionInput
 
 __all__ = [
     "Message",
@@ -54,10 +54,10 @@ class _BaseMessageQuery(
     @override
     def where(  # type: ignore
         self,
-        filter: MessageFilter | None = None,
+        *conditions: ConditionInput[Message] | MessageFilter,
         **kwargs: Unpack[MessageFilterArgs],
     ) -> MessageQuery:
-        return super().where(filter, **kwargs)
+        return super().where(*conditions, **kwargs)
 
 
 class MessageQuery(
@@ -128,7 +128,7 @@ class BoundMessageManager(MessageManager, BaseNodeManager):
         return MessageOutputChannel(
             self.__node__.events.stream.every(MessageSentEvent, MessageReceivedEvent)
             .map(lambda event: event.message)
-            .where(lambda message: self._get_resolved_filter().matches(message))
+            .keep(lambda message: self._get_resolved_filter().matches(message))
         )
 
 
@@ -147,6 +147,10 @@ class MessageOutputChannel(
     def _get_filter_class(self) -> type[MessageFilter]:
         return MessageFilter
 
+    @override
+    def _get_entity_class(self) -> type[Message]:
+        return Message
+
     @property
     def received(self) -> MessageOutputChannel:
         """Return a new channel filtered to inbound messages only."""
@@ -160,21 +164,19 @@ class MessageOutputChannel(
     @override
     def where(  # type: ignore
         self,
-        filter: MessageFilter | Callable[[Message], bool] | None = None,
-        /,
+        *conditions: ConditionInput[Message] | MessageFilter,
         **kwargs: Unpack[MessageFilterArgs],
     ) -> MessageOutputChannel:
         """Return a new channel that only yields messages matching the given filter.
 
         Args:
-            filter: A `MessageFilter`, a callable predicate, or `None` to filter by keyword
-                arguments only.
+            *conditions: Conditions in any form `.where(...)` takes, all of which hold.
             **kwargs: Additional filter fields forwarded to `MessageFilter`.
 
         Returns:
             A filtered `MessageOutputChannel`.
         """
-        return super().where(filter, **kwargs)
+        return super().where(*conditions, **kwargs)
 
 
 class Message(

@@ -27,6 +27,7 @@ if TYPE_CHECKING:
     from uuid import UUID
 
     from ceres.__internal__.protocols import DatabaseSource
+    from ceres.condition import ConditionInput
 
 __all__ = [
     "Workspace",
@@ -47,10 +48,10 @@ class _BaseWorkspaceEditQuery(
     @override
     def where(  # type: ignore
         self,
-        filter: WorkspaceEditFilter | None = None,
+        *conditions: ConditionInput[WorkspaceEdit] | WorkspaceEditFilter,
         **kwargs: Unpack[WorkspaceEditFilterArgs],
     ) -> WorkspaceEditQuery:
-        return super().where(filter, **kwargs)
+        return super().where(*conditions, **kwargs)
 
     @override
     def _get_query_class(self) -> type[WorkspaceEditQuery]:
@@ -131,10 +132,10 @@ class _BaseWorkspaceQuery(
     @override
     def where(  # type: ignore
         self,
-        filter: WorkspaceFilter | None = None,
+        *conditions: ConditionInput[Workspace] | WorkspaceFilter,
         **kwargs: Unpack[WorkspaceFilterArgs],
     ) -> WorkspaceQuery:
-        return super().where(filter, **kwargs)
+        return super().where(*conditions, **kwargs)
 
     @override
     def _get_query_class(self) -> type[WorkspaceQuery]:

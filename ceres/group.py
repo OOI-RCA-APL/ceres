@@ -27,6 +27,7 @@ if TYPE_CHECKING:
     from uuid import UUID
 
     from ceres.__internal__.protocols import DatabaseSource
+    from ceres.condition import ConditionInput
 
 __all__ = [
     "Group",
@@ -47,10 +48,10 @@ class _BaseGroupQuery(
     @override
     def where(  # type: ignore
         self,
-        filter: GroupFilter | None = None,
+        *conditions: ConditionInput[Group] | GroupFilter,
         **kwargs: Unpack[GroupFilterArgs],
     ) -> GroupQuery:
-        return super().where(filter, **kwargs)
+        return super().where(*conditions, **kwargs)
 
     @override
     def _get_query_class(self) -> type[GroupQuery]:
@@ -136,10 +137,10 @@ class _BaseGroupMembershipQuery(
     @override
     def where(  # type: ignore
         self,
-        filter: GroupMembershipFilter | None = None,
+        *conditions: ConditionInput[GroupMembership] | GroupMembershipFilter,
         **kwargs: Unpack[GroupMembershipFilterArgs],
     ) -> GroupMembershipQuery:
-        return super().where(filter, **kwargs)
+        return super().where(*conditions, **kwargs)
 
     @override
     def _get_query_class(self) -> type[GroupMembershipQuery]:

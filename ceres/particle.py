@@ -25,6 +25,7 @@ from typing import (
     TypeAlias,
     TypeVar,
     Unpack,
+    cast,
     overload,
     override,
 )
@@ -54,7 +55,7 @@ from ceres.__internal__.record import (
 from ceres.__internal__.utilities.classes import fields_cached_class_property
 from ceres.__internal__.utilities.typing import extract_annotation
 from ceres.__internal__.utilities.undefined import Undefined
-from ceres.condition import Condition, ConditionField
+from ceres.condition import Condition, ConditionField, ConditionInput
 from ceres.data import (
     DataObject,
     DateTime,
@@ -361,27 +362,26 @@ class _BaseParticleQuery(
 
         return transform
 
-    @overload
-    def where(
-        self,
-        filter: ParticleFilter[ConvertedParticleT] | None = None,
-        **kwargs: Unpack[ParticleFilterArgs[ConvertedParticleT]],
-    ) -> ParticleQuery[ConvertedParticleT]: ...
-
-    @overload
-    def where(
-        self,
-        filter: ParticleFilter[Any] | None = None,
-        **kwargs: Unpack[ParticleFilterArgs[Any]],
-    ) -> ParticleQuery[Any]: ...
-
     @override
     def where(  # type: ignore
         self,
-        filter: ParticleFilter[Any] | None = None,
+        *conditions: ConditionInput[Particle[Any]] | ParticleFilter[Any],
         **kwargs: Unpack[ParticleFilterArgs[Any]],
     ) -> ParticleQuery[Any]:
-        return super().where(filter, **kwargs)
+        return super().where(*conditions, **kwargs)
+
+    def of[ConvertedT: Particle[Any]](
+        self, cls: builtins.type[ConvertedT], /
+    ) -> ParticleQuery[ConvertedT]:
+        """Return this query narrowed to the particles of `cls`, each converted to `cls`.
+
+        Args:
+            cls: A concrete particle class, whose `type` the particles carry.
+
+        Returns:
+            A query reading `cls` particles.
+        """
+        return self.where(cls=cls)
 
 
 class ParticleQuery(  # type: ignore
@@ -461,7 +461,7 @@ class BoundParticleManager(ParticleManager, BaseNodeManager):
         return ParticleOutputChannel(
             self.__node__.events.stream.every(ParticleEvent)
             .map(lambda event: event.particle)
-            .where(lambda particle: self._get_resolved_filter().matches(particle))
+            .keep(lambda particle: self._get_resolved_filter().matches(particle))
         )
 
 
@@ -481,61 +481,56 @@ class ParticleOutputChannel(
     def _get_filter_class(self) -> type[ParticleFilter]:
         return ParticleFilter
 
-    @overload
-    def where(
-        self,
-        **kwargs: Unpack[ParticleFilterArgs[ConvertedParticleT]],
-    ) -> ParticleOutputChannel[ConvertedParticleT]: ...
-
-    @overload
-    def where(
-        self,
-        filter: ParticleFilter[ConvertedParticleT] | None = None,
-        /,
-        **kwargs: Unpack[ParticleFilterArgs[ConvertedParticleT]],
-    ) -> ParticleOutputChannel[ConvertedParticleT]: ...
-
-    @overload
-    def where(
-        self,
-        filter: ParticleFilter[ParticleT] | Callable[[ParticleT], bool] | None = None,
-        /,
-        **kwargs: Unpack[ParticleFilterArgs[ParticleT]],
-    ) -> ParticleOutputChannel[ParticleT]: ...
+    @override
+    def _get_entity_class(self) -> type[ParticleT]:
+        # Conditions read from the base class, which every particle this channel carries is.
+        return cast("type[ParticleT]", Particle)
 
     @override
     def where(  # type: ignore
         self,
-        filter: ParticleFilter | Callable[[Particle], bool] | None = None,
-        /,
+        *conditions: ConditionInput[Particle[Any]] | ParticleFilter,
         **kwargs: Unpack[ParticleFilterArgs],
     ) -> ParticleOutputChannel:
-        """Return a new channel that only yields particles matching the given filter.
+        """Return a channel of the particles meeting `conditions`, all of which hold.
 
-        When a `cls` keyword is present (or carried by the filter), each particle is
-        converted to that class before filtering. Particles that fail conversion are
-        silently dropped.
+        A `cls` keyword, or one a filter carries, converts each particle to that class first,
+        and drops the particles that fail conversion.
 
         Args:
-            filter: A `ParticleFilter`, a callable predicate, or `None`.
-            **kwargs: Additional filter keyword arguments forwarded to the underlying
-                channel.
+            *conditions: Conditions built from particle fields, mappings in the tree form, or
+                functions of the particle class returning one.
+            **kwargs: The `after` and `before` window, and filter keyword arguments.
 
         Returns:
             A filtered `ParticleOutputChannel`.
         """
+        filter = next(
+            (condition for condition in conditions if isinstance(condition, ParticleFilter)),
+            None,
+        )
         cls = _get_particle_class(filter, kwargs)
         if cls is None:
-            return super().where(filter, **kwargs)
+            return super().where(*conditions, **kwargs)
 
         return ParticleOutputChannel(
             super()
             .map(lambda particle: _convert_or_none(particle, cls))
-            .where(
-                filter,
-                **kwargs,  # type: ignore
-            )
+            .where(*conditions, **kwargs)  # type: ignore
         )
+
+    def of[ConvertedT: Particle[Any]](
+        self, cls: builtins.type[ConvertedT], /
+    ) -> ParticleOutputChannel[ConvertedT]:
+        """Return a channel of the particles of `cls`, each converted to `cls`.
+
+        Args:
+            cls: A concrete particle class, whose `type` the particles carry.
+
+        Returns:
+            A channel of `cls` particles.
+        """
+        return cast("ParticleOutputChannel[ConvertedT]", self.where(cls=cls))
 
 
 _particle_class_is_defined = False

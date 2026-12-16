@@ -40,11 +40,12 @@ from ceres.__internal__.utilities.functions import call_partial
 from ceres.address import Address, AddressSelector
 from ceres.channel import OutputChannel
 from ceres.concurrency import sleep
-from ceres.condition import ConditionField
+from ceres.condition import Condition, ConditionField, ConditionInput
 from ceres.data import (
     DataObject,
     DateTime,
     FromYAML,
+    JSONValue,
     MaybeSequence,
     NonNegativeTimeDelta,
     PositiveTimeDelta,
@@ -112,6 +113,9 @@ class BaseEntityFilter[
     If any `and__` subfilters are defined, and any of them specify an `offset` which is higher than
     this root `offset` argument, the highest defined `offset` value in `and__` will be used instead.
     """
+
+    where: list[JSONValue] | None = None
+    """Conditions every matching entity meets, each in the tree form configuration files hold."""
 
     or__: MaybeSequence[FromYAML[Self]] | None = Field(
         default=None,
@@ -745,25 +749,53 @@ class BaseEntityQuery[
 
     def where(
         self,
-        filter: FilterT | None = None,
+        *conditions: ConditionInput[EntityT] | FilterT,
         **kwargs: Unpack[BaseEntityFilterArgs],
     ) -> QueryT:
-        """Return a new query narrowed by `filter` and/or keyword filter arguments.
+        """Return a new query narrowed by `conditions`, all of which hold.
 
         Args:
-            filter: An optional filter instance to apply.
-            **kwargs: Additional filter keyword arguments merged into the query.
+            *conditions: Conditions built from the entity class's fields, mappings in the tree
+                form, or functions of the entity class returning one.
+            **kwargs: The `after` and `before` window, and filter keyword arguments.
 
         Returns:
-            A new ``EntityQuery`` with the combined filter criteria.
+            A new ``EntityQuery`` holding this query's conditions and these.
         """
-        filter = self._get_resolved_filter(filter, kwargs)
+        filter = None
+        trees: list[JSONValue] = []
+        for condition in conditions:
+            if isinstance(condition, BaseEntityFilter):
+                filter = cast("FilterT", condition)
+            else:
+                trees.append(Condition.of(condition, self._get_entity_class()).to_json())
+
+        filter = self._get_resolved_filter(filter, kwargs, trees)
         return self._get_query_class()(
             database=self._get_database(),
             entity_class=self._get_entity_class(),
             filter=filter,
             filter_defaults=self._get_filter_defaults(),
         )
+
+    def order_by(self, *orders: str) -> QueryT:
+        """Return a new query reading its results in the order of `orders`.
+
+        Args:
+            *orders: Field names, each with `:desc` appended to reverse it.
+
+        Returns:
+            A new ``EntityQuery`` with the order.
+        """
+        return self.where(order=list(orders))
+
+    def limit(self, limit: int) -> QueryT:
+        """Return a new query reading at most `limit` results."""
+        return self.where(limit=limit)
+
+    def offset(self, offset: int) -> QueryT:
+        """Return a new query skipping the first `offset` results."""
+        return self.where(offset=offset)
 
     def select(self) -> SelectExecutor[EntityT, FilterT]:
         """Create a ``SelectExecutor`` for this query."""
@@ -847,23 +879,40 @@ class BaseEntityQuery[
         self,
         filter: FilterT | None = None,
         kwargs: Mapping[str, Any] | None = None,
+        conditions: list[JSONValue] | None = None,
     ) -> FilterT:
         """Merge `filter`, keyword arguments, base filter, defaults, and hard filter into one.
+
+        Conditions join rather than replace one another, so the query holds every source's.
 
         Args:
             filter: An optional filter instance whose set fields override the base.
             kwargs: Additional keyword arguments to construct a filter from.
+            conditions: Conditions in the tree form, added to every other source's.
 
         Returns:
             A fully resolved filter combining all sources.
         """
         Filter = self._get_filter_class()
+        base = self._get_base_filter()
+        defaults = self._get_filter_defaults()
         resolved = (
             Filter(**cast("Any", kwargs or {}))
             .with_defaults(filter)
-            .with_defaults(self._get_base_filter())
-            .with_defaults(self._get_filter_defaults())
+            .with_defaults(base)
+            .with_defaults(defaults)
         )
+
+        where: list[JSONValue] = list(conditions or ())
+        sources = [
+            (kwargs or {}).get("where"),
+            *(source.where for source in (filter, base, defaults) if source is not None),
+        ]
+        for trees in sources:
+            where.extend(tree for tree in trees or () if tree not in where)
+
+        if where:
+            resolved = resolved.model_copy(update={"where": where})
 
         hard = self._get_hard_filter()
         if hard is not None:
@@ -954,12 +1003,6 @@ class EntityQuery[
     async def compiled(self) -> tuple[str, list[Any]]:
         """Compile the query into SQL text and positionally-ordered parameters."""
         return await self.select().compiled()
-
-    def limit(self, limit: int) -> Self:
-        return self.where(limit=limit)  # type: ignore
-
-    def offset(self, offset: int) -> Self:
-        return self.where(offset=offset)  # type: ignore
 
     @override
     def _get_database(self) -> Database:
@@ -1410,8 +1453,8 @@ class BaseTimestampEntityFilterArgs[
     """TypedDict adding timestamp, time-range, and time-of-day keyword arguments for filters."""
 
     timestamp: MaybeSequence[DateTime] | None
-    after: DateTime | None
-    before: DateTime | None
+    after: DateTime | NonNegativeTimeDelta | None
+    before: DateTime | NonNegativeTimeDelta | None
     timespan: PositiveTimeDelta | None
     min_age: NonNegativeTimeDelta | None
     max_age: NonNegativeTimeDelta | None
@@ -1428,10 +1471,10 @@ class BaseTimestampEntityFilter[
 
     timestamp: MaybeSequence[DateTime] | None = None
     """Filter by `timestamp` being exactly equal to one or more given datetimes."""
-    after: DateTime | None = None
-    """Filter by `timestamp` being greater than or equal to a given datetime."""
-    before: DateTime | None = None
-    """Filter by `timestamp` being less than a given datetime."""
+    after: DateTime | NonNegativeTimeDelta | None = None
+    """Filter by `timestamp` being at or after a given time, or a duration counted back from now."""
+    before: DateTime | NonNegativeTimeDelta | None = None
+    """Filter by `timestamp` being before a given time, or a duration counted back from now."""
 
     timespan: PositiveTimeDelta | None = None
     """
@@ -1473,17 +1516,19 @@ class BaseTimestampEntityFilter[
         """
         starts: list[datetime] = []
         ends: list[datetime] = []
+        after = now - self.after if isinstance(self.after, timedelta) else self.after
+        before = now - self.before if isinstance(self.before, timedelta) else self.before
 
-        if self.after is not None:
-            starts.append(self.after)
-        if self.before is not None:
-            ends.append(self.before)
+        if after is not None:
+            starts.append(after)
+        if before is not None:
+            ends.append(before)
 
         if self.timespan is not None:
-            if self.after is not None:
-                ends.append(self.after + self.timespan)
-            elif self.before is not None:
-                starts.append(self.before - self.timespan)
+            if after is not None:
+                ends.append(after + self.timespan)
+            elif before is not None:
+                starts.append(before - self.timespan)
             else:
                 starts.append(now - self.timespan)
                 ends.append(now)
@@ -1556,32 +1601,48 @@ class EntityOutputChannel[
     @abstractmethod
     def _get_filter_class(self) -> type[FilterT]: ...
 
-    @override
+    @abstractmethod
+    def _get_entity_class(self) -> type[EntityT]: ...
+
     def where(
         self,
-        filter: FilterT | Callable[[EntityT], bool] | None = None,
-        /,
+        *conditions: ConditionInput[EntityT] | FilterT,
         **kwargs: Unpack[BaseEntityFilterArgs[Any, Any]],
     ) -> Self:
-        if callable(filter):
-            condition = filter
-            filtering = None
-        else:
-            condition = None
-            filtering = filter
+        """Return a channel of the entities meeting `conditions`, all of which hold.
 
-        if kwargs:
-            filtering = self._get_filter_class()(**cast("Any", kwargs)).with_defaults(filtering)
+        The channel matches each entity through the same compiled conditions a query runs,
+        so a condition selects the same entities live as it does from storage. A per-entity
+        Python predicate goes to `keep` instead.
 
-        def where(entity: EntityT) -> bool:
-            if condition is not None and not condition(entity):
-                return False
-            if filtering is not None and not filtering.matches(entity):
-                return False
+        Args:
+            *conditions: Conditions built from the entity class's fields, mappings in the tree
+                form, or functions of the entity class returning one.
+            **kwargs: The `after` and `before` window, and filter keyword arguments.
 
-            return True
+        Returns:
+            A new channel chained to this one.
+        """
+        filtering: FilterT | None = None
+        trees: list[JSONValue] = []
+        for condition in conditions:
+            if isinstance(condition, BaseEntityFilter):
+                filtering = cast("FilterT", condition)
+            else:
+                trees.append(Condition.of(condition, self._get_entity_class()).to_json())
 
-        return self.__class__(super().where(where))
+        if kwargs or trees:
+            arguments = cast("Any", kwargs)
+            if trees:
+                arguments = {**arguments, "where": [*trees, *(arguments.get("where") or ())]}
+
+            filtering = self._get_filter_class()(**arguments).with_defaults(filtering)
+
+        if filtering is None:
+            return self
+
+        matching = filtering
+        return self.__class__(super().keep(lambda entity: matching.matches(entity)))
 
 
 def get_entity_manager(source: Database | Node, entity: type[Entity]) -> BaseEntityManager:

@@ -1125,9 +1125,9 @@ class EventManager(BaseNodeManager):
         """Return an output channel filtered to events that are instances of any of `classes`."""
         return self._events.every(cls, *classes)
 
-    def where(self, where: Callable[[Event], bool], /) -> OutputChannel[Event]:
-        """Return an output channel filtered by the given predicate."""
-        return self._events.where(where)
+    def keep(self, keep: Callable[[Event], bool], /) -> OutputChannel[Event]:
+        """Return an output channel of the events for which `keep` returns truthy."""
+        return self._events.keep(keep)
 
     def map[O](self, transform: Callable[[Event], O], /) -> OutputChannel[O]:
         """Return an output channel that applies `transform` to every emitted event."""

@@ -6,7 +6,7 @@ fields, `Reading.depth > 10`, and joins conditions with `&`, `|` and `~`. A mapp
 the tree's own form, `{"data.depth": {"gt": 10}}`, stands anywhere a condition does.
 """
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from datetime import datetime, timedelta
 from enum import Enum
 from typing import Any, Final, Self, override
@@ -16,12 +16,20 @@ from ceres.data import JSONValue, simplify
 __all__ = [
     "Condition",
     "ConditionField",
+    "ConditionInput",
     "ConditionLike",
 ]
 
 type ConditionLike = Condition | Mapping[str, Any] | Sequence[Condition | Mapping[str, Any]]
 """A condition, a mapping in the tree form configuration files hold, or a list of either, all
 of which hold."""
+
+type ConditionInput[T] = ConditionLike | bool | Callable[[type[T]], ConditionLike | bool]
+"""What `.where(...)` takes for records of class `T`: a condition in any of its forms, or a
+function of the class returning one.
+
+`bool` appears because a type checker reads `Particle.address == "@sonde"` as one.
+"""
 
 
 class Condition:
@@ -37,19 +45,27 @@ class Condition:
         self._tree: Final[dict[str, Any]] = dict(tree)
 
     @classmethod
-    def of(cls, value: ConditionLike, /) -> Condition:
+    def of(cls, value: ConditionInput[Any], /, target: type | None = None) -> Condition:
         """Return `value` as a condition.
 
         Args:
-            value: A condition, a mapping in the tree form, or a list of either, all of
-                which hold.
+            value: A condition, a mapping in the tree form, a list of either, all of which
+                hold, or a function of `target` returning one.
+            target: The record class a function receives, the class its fields read from.
 
         Returns:
             The condition `value` holds.
 
         Raises:
-            TypeError: If `value` is none of these.
+            TypeError: If `value` is none of these, such as a `bool` from a comparison that
+                ran in Python rather than on a record class's field.
         """
+        if callable(value) and not isinstance(value, Condition | type):
+            if target is None:
+                raise TypeError("a function condition needs the record class it reads from")
+
+            value = value(target)
+
         if isinstance(value, Condition):
             return value
 
@@ -57,7 +73,14 @@ class Condition:
             return cls(value)
 
         if isinstance(value, Sequence) and not isinstance(value, str):
-            return cls({"and": [cls.of(item)._tree for item in value]})
+            return cls({"and": [cls.of(item, target)._tree for item in value]})
+
+        if isinstance(value, bool):
+            raise TypeError(
+                "a condition compares a record class's field, such as "
+                "`Particle.address == '@sonde'`, but this comparison ran in Python and gave "
+                f"`{value}`. Compare a field read from the class, not from a record or a value."
+            )
 
         raise TypeError(
             f"a condition is built from a record class's fields, such as "

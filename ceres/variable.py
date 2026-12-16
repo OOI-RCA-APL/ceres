@@ -1,4 +1,3 @@
-from collections.abc import Callable
 from typing import TYPE_CHECKING, Any, ClassVar, Unpack, overload, override
 
 from pydantic import ValidationError
@@ -26,6 +25,7 @@ from ceres.data import StrEnum, validate
 if TYPE_CHECKING:
     from ceres.__internal__.protocols import DatabaseSource, NodeSource
     from ceres.address import Address
+    from ceres.condition import ConditionInput
 
 __all__ = [
     "Variable",
@@ -49,10 +49,10 @@ class _BaseVariableQuery(
     @override
     def where(  # type: ignore
         self,
-        filter: VariableFilter | None = None,
+        *conditions: ConditionInput[Variable] | VariableFilter,
         **kwargs: Unpack[VariableFilterArgs],
     ) -> VariableQuery:
-        return super().where(filter, **kwargs)
+        return super().where(*conditions, **kwargs)
 
 
 class VariableQuery(
@@ -118,7 +118,7 @@ class BoundVariableManager(VariableManager, BaseNodeManager):
         return VariableOutputChannel(
             self.__node__.events.stream.every(VariableAssignedEvent)
             .map(lambda event: event.variable)
-            .where(lambda variable: self._get_resolved_filter().matches(variable))
+            .keep(lambda variable: self._get_resolved_filter().matches(variable))
         )
 
     def assign(self, name: str, value: Any) -> Variable:
@@ -227,23 +227,25 @@ class VariableOutputChannel(
         return VariableFilter
 
     @override
+    def _get_entity_class(self) -> type[Variable]:
+        return Variable
+
+    @override
     def where(  # type: ignore
         self,
-        filter: VariableFilter | Callable[[Variable], bool] | None = None,
-        /,
+        *conditions: ConditionInput[Variable] | VariableFilter,
         **kwargs: Unpack[VariableFilterArgs],
     ) -> VariableOutputChannel:
         """Return a new channel that only yields variables matching the given filter.
 
         Args:
-            filter: A `VariableFilter`, a callable predicate, or `None` to filter by keyword
-                arguments only.
+            *conditions: Conditions in any form `.where(...)` takes, all of which hold.
             **kwargs: Additional filter fields forwarded to `VariableFilter`.
 
         Returns:
             A filtered `VariableOutputChannel`.
         """
-        return super().where(filter, **kwargs)
+        return super().where(*conditions, **kwargs)
 
 
 class Variable(

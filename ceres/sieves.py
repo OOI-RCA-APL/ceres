@@ -257,7 +257,9 @@ class SieveManager(BaseComponentTaskManager[SieveConfig]):
                     async for current in feed(
                         self.__system__.component,
                         config,
-                        self.__system__.messages.stream.where(config.filter),
+                        self.__system__.messages.stream.where(
+                            *(() if config.filter is None else (config.filter,))
+                        ),
                         replay=False,
                     ):
                         if config.stored:

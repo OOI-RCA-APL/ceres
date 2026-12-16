@@ -56,8 +56,8 @@ class BaseRecordFilterArgs[
     """TypedDict combining UUID, address, timestamp, and subsample filter keyword arguments."""
 
     timestamp: MaybeSequence[DateTime] | None
-    before: DateTime | None
-    after: DateTime | None
+    before: DateTime | NonNegativeTimeDelta | None
+    after: DateTime | NonNegativeTimeDelta | None
     timespan: NonNegativeTimeDelta | None
     max_age: NonNegativeTimeDelta | None
     min_age: NonNegativeTimeDelta | None

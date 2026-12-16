@@ -27,6 +27,7 @@ if TYPE_CHECKING:
     from uuid import UUID
 
     from ceres.__internal__.protocols import DatabaseSource
+    from ceres.condition import ConditionInput
 
 __all__ = [
     "GroupPermission",
@@ -48,10 +49,10 @@ class _BaseUserPermissionQuery(
     @override
     def where(  # type: ignore
         self,
-        filter: UserPermissionFilter | None = None,
+        *conditions: ConditionInput[UserPermission] | UserPermissionFilter,
         **kwargs: Unpack[UserPermissionFilterArgs],
     ) -> UserPermissionQuery:
-        return super().where(filter, **kwargs)
+        return super().where(*conditions, **kwargs)
 
     @override
     def _get_query_class(self) -> type[UserPermissionQuery]:
@@ -139,10 +140,10 @@ class _BaseGroupPermissionQuery(
     @override
     def where(  # type: ignore
         self,
-        filter: GroupPermissionFilter | None = None,
+        *conditions: ConditionInput[GroupPermission] | GroupPermissionFilter,
         **kwargs: Unpack[GroupPermissionFilterArgs],
     ) -> GroupPermissionQuery:
-        return super().where(filter, **kwargs)
+        return super().where(*conditions, **kwargs)
 
     @override
     def _get_query_class(self) -> type[GroupPermissionQuery]:

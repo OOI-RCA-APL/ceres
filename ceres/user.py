@@ -23,6 +23,7 @@ if TYPE_CHECKING:
     from uuid import UUID
 
     from ceres.__internal__.protocols import DatabaseSource, NodeSource
+    from ceres.condition import ConditionInput
 
 __all__ = [
     "User",
@@ -42,10 +43,10 @@ class _BaseUserQuery(
     @override
     def where(  # type: ignore
         self,
-        filter: UserFilter | None = None,
+        *conditions: ConditionInput[User] | UserFilter,
         **kwargs: Unpack[UserFilterArgs],
     ) -> UserQuery:
-        return super().where(filter, **kwargs)
+        return super().where(*conditions, **kwargs)
 
     async def _maybe_hash_password(self, password: str) -> PasswordHash:
         from ceres.__internal__.auth import verify_password_hash

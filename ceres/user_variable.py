@@ -25,6 +25,7 @@ if TYPE_CHECKING:
     from uuid import UUID
 
     from ceres.__internal__.protocols import DatabaseSource, NodeSource
+    from ceres.condition import ConditionInput
     from ceres.data import JSONSerializable
 
 __all__ = [
@@ -64,10 +65,10 @@ class _BaseUserVariableQuery(
     @override
     def where(  # type: ignore
         self,
-        filter: UserVariableFilter | None = None,
+        *conditions: ConditionInput[UserVariable] | UserVariableFilter,
         **kwargs: Unpack[UserVariableFilterArgs],
     ) -> UserVariableQuery:
-        return super().where(filter, **kwargs)
+        return super().where(*conditions, **kwargs)
 
 
 class UserVariableQuery(

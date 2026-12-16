@@ -1,4 +1,3 @@
-from collections.abc import Callable
 from typing import TYPE_CHECKING, Any, ClassVar, Unpack, override
 
 from ceres.__internal__.entity import (
@@ -25,6 +24,7 @@ if TYPE_CHECKING:
     from uuid import UUID
 
     from ceres.__internal__.protocols import DatabaseSource, NodeSource
+    from ceres.condition import ConditionInput
 
 __all__ = [
     "Alert",
@@ -48,10 +48,10 @@ class _BaseAlertQuery(
     @override
     def where(  # type: ignore
         self,
-        filter: AlertFilter | None = None,
+        *conditions: ConditionInput[Alert] | AlertFilter,
         **kwargs: Unpack[AlertFilterArgs],
     ) -> AlertQuery:
-        return super().where(filter, **kwargs)
+        return super().where(*conditions, **kwargs)
 
 
 class AlertQuery(
@@ -116,7 +116,7 @@ class BoundAlertManager(AlertManager, BaseNodeManager):
         return AlertOutputChannel(
             self.__node__.events.stream.every(AlertEvent)
             .map(lambda event: event.alert)
-            .where(lambda alert: self._get_resolved_filter().matches(alert))
+            .keep(lambda alert: self._get_resolved_filter().matches(alert))
         )
 
     def emit(
@@ -188,10 +188,13 @@ class AlertOutputChannel(
         return AlertFilter
 
     @override
+    def _get_entity_class(self) -> type[Alert]:
+        return Alert
+
+    @override
     def where(  # type: ignore
         self,
-        filter: AlertFilter | Callable[[Alert], bool] | None = None,
-        /,
+        *conditions: ConditionInput[Alert] | AlertFilter,
         **kwargs: Unpack[AlertFilterArgs],
     ) -> AlertOutputChannel:
         """Return a new channel that only yields alerts matching the given filter.
@@ -204,7 +207,7 @@ class AlertOutputChannel(
         Returns:
             A filtered `AlertOutputChannel`.
         """
-        return super().where(filter, **kwargs)
+        return super().where(*conditions, **kwargs)
 
 
 class Alert(

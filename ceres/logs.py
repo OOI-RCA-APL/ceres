@@ -1,5 +1,5 @@
 import logging
-from collections.abc import Callable, Iterator
+from collections.abc import Iterator
 from contextlib import contextmanager
 from contextvars import ContextVar
 from typing import (
@@ -36,6 +36,7 @@ if TYPE_CHECKING:
 
     from ceres.__internal__.protocols import DatabaseSource, NodeSource
     from ceres.address import Address
+    from ceres.condition import ConditionInput
 
 __all__ = [
     "LogEntry",
@@ -135,10 +136,10 @@ class _BaseLogEntryQuery(
     @override
     def where(  # type: ignore
         self,
-        filter: LogEntryFilter | None = None,
+        *conditions: ConditionInput[LogEntry] | LogEntryFilter,
         **kwargs: Unpack[LogEntryFilterArgs],
     ) -> LogEntryQuery:
-        return super().where(filter, **kwargs)
+        return super().where(*conditions, **kwargs)
 
 
 class LogEntryQuery(
@@ -245,7 +246,7 @@ class BoundLogManager(LogManager, BaseNodeManager):
         return LogEntryOutputChannel(
             self.__node__.events.stream.every(LogEvent)
             .map(lambda event: event.entry)
-            .where(lambda entry: self._get_resolved_filter().matches(entry))
+            .keep(lambda entry: self._get_resolved_filter().matches(entry))
         )
 
     def write(self, entry: LogEntry, /) -> None:
@@ -415,23 +416,25 @@ class LogEntryOutputChannel(
         return LogEntryFilter
 
     @override
+    def _get_entity_class(self) -> type[LogEntry]:
+        return LogEntry
+
+    @override
     def where(  # type: ignore
         self,
-        filter: LogEntryFilter | Callable[[LogEntry], bool] | None = None,
-        /,
+        *conditions: ConditionInput[LogEntry] | LogEntryFilter,
         **kwargs: Unpack[LogEntryFilterArgs],
     ) -> LogEntryOutputChannel:
         """Return a new channel that only yields log entries matching the given filter.
 
         Args:
-            filter: A `LogEntryFilter`, a callable predicate, or `None` to filter by keyword
-                arguments only.
+            *conditions: Conditions in any form `.where(...)` takes, all of which hold.
             **kwargs: Additional filter fields forwarded to `LogEntryFilter`.
 
         Returns:
             A filtered `LogEntryOutputChannel`.
         """
-        return super().where(filter, **kwargs)
+        return super().where(*conditions, **kwargs)
 
 
 class LogEntry(
