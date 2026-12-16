@@ -151,6 +151,14 @@ host_routes! {
     /// Delete a user.
     UsersDelete: typed_delete "/api/users/{id}" => Gate::Admin, "users.delete",
         params(id => "id": Uuid);
+    /// Create a user without a password and issue the invite that lets them set one.
+    UsersInvite: typed_post "/api/users/invite" => Gate::Admin, "users.invite", body: true,
+        status: 201;
+    /// Replace a user's invite with a new one, its token shown once.
+    UsersInviteAgain: typed_post "/api/users/{id}/invite" => Gate::Admin, "users.invite_again",
+        params(id => "id": Uuid);
+    /// List the invites not yet accepted, without their tokens.
+    UserInvitesCollection: typed_get "/api/user-invites" => Gate::Admin, "user_invites.list";
 
     /// List groups.
     GroupsCollection: typed_get "/api/groups" => Gate::Authenticated, "groups.list";

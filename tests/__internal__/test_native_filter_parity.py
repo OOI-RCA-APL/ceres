@@ -50,7 +50,7 @@ RECORD_TABLES = {
 ENTITY_TABLES = {
     User: EntityTable.USERS,
     Variable: EntityTable.VARIABLES,
-    UserVariable: EntityTable.SETTINGS,
+    UserVariable: EntityTable.USERVARIABLES,
     Workspace: EntityTable.WORKSPACES,
     WorkspaceEdit: EntityTable.WORKSPACEEDITS,
     Group: EntityTable.GROUPS,

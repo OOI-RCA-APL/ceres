@@ -41,6 +41,8 @@ errors! {
     authentication_disabled => FORBIDDEN, "authentication-disabled-error";
     /// First-administrator setup refused because a user already exists.
     setup_closed => CONFLICT, "setup-closed-error";
+    /// An invite token that is unknown, used or expired, which never says which.
+    invite_invalid => GONE, "invite-invalid-error";
 }
 
 /// One validation problem, in the `{type, location, message}` shape of the wire.

@@ -1,12 +1,16 @@
 <script lang="ts" setup>
 import { useQuery } from '@/api/client'
 import { useEngine } from '@/api/engine'
+import { useDialogs } from '@/dialogs'
 import icons from '@/icons'
+import { useTime, utc } from '@/time'
 import { debouncedComputed } from '@/utilities'
 
 definePageMeta({ auth: 'admin' })
 
 const engine = useEngine()
+const dialogs = useDialogs()
+const time = useTime()
 
 let search = $ref('')
 
@@ -16,7 +20,34 @@ const query = useQuery({
   placeholderData: (previous) => previous,
 })
 
+const invitesQuery = useQuery({
+  queryKey: ['user-invites'],
+  queryFn: () => engine.users.getInvites(),
+})
+
 const users = $computed(() => query.data.value ?? [])
+
+// Keyed by user so each row looks its invite up in constant time.
+const invites = $computed(
+  () => new Map((invitesQuery.data.value ?? []).map((invite) => [invite.user_id, invite])),
+)
+
+/** Where a user's invite stands, `null` for a user holding none. */
+function inviteState(userId: string): 'invited' | 'expired' | null {
+  const invite = invites.get(userId)
+  if (invite == null) {
+    return null
+  }
+
+  return utc(invite.expires).isBefore(time.now) ? 'expired' : 'invited'
+}
+
+function invite() {
+  dialogs.inviteUser().onOk(() => {
+    void query.refetch()
+    void invitesQuery.refetch()
+  })
+}
 </script>
 
 <template>
@@ -35,6 +66,16 @@ const users = $computed(() => query.data.value ?? [])
             size="xs"
             :spellcheck="false"
           />
+          <c-tooltip :content="{ side: 'left' }" text="Invite User">
+            <c-button
+              aria-label="Invite User"
+              color="neutral"
+              :icon="icons.invite"
+              size="xs"
+              variant="ghost"
+              @click="invite()"
+            />
+          </c-tooltip>
           <c-tooltip :content="{ side: 'left' }" text="Create User">
             <c-button
               aria-label="Create User"
@@ -53,6 +94,14 @@ const users = $computed(() => query.data.value ?? [])
             <c-text class="text-muted min-w-0 flex-1 truncate" variant="body2">
               {{ user.email }}
             </c-text>
+            <c-badge
+              v-if="inviteState(user.id) != null"
+              :color="inviteState(user.id) === 'expired' ? 'warning' : 'neutral'"
+              size="sm"
+              variant="subtle"
+            >
+              {{ inviteState(user.id) === 'expired' ? 'Invite Expired' : 'Invited' }}
+            </c-badge>
           </c-list-item>
           <c-list-item v-if="users.length === 0">
             <c-text class="text-muted block" variant="body2">No users.</c-text>

@@ -18,6 +18,7 @@ use uuid::Uuid;
 
 use crate::address::Address;
 use crate::records::RenderRows;
+use crate::timestamp::Timestamp;
 
 /// Discriminator for the kind of target a permission grant applies to.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, FilterValues)]
@@ -106,6 +107,25 @@ pub struct UserVariable {
     /// since it was read. The database sets it, any value written being replaced.
     #[serde(default = "UserVariable::first_revision")]
     pub revision: i64,
+}
+
+/// A single-use invitation for a user an administrator created to set their own password.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Filterable)]
+pub struct UserInvite {
+    /// Identifier of the invited user, who holds at most one invite.
+    pub user_id: Uuid,
+    /// SHA-256 of the invite's token as lowercase hex.
+    ///
+    /// The token itself is shown once, when the invite is issued, so the stored hash cannot
+    /// be turned back into a working link.
+    #[filterable(hidden)]
+    pub token: String,
+    /// When the invite stops being accepted.
+    pub expires: Timestamp,
+    /// When the invite was issued.
+    pub created: Timestamp,
+    /// Identifier of the administrator who issued the invite, unset once they are deleted.
+    pub inviter_id: Option<Uuid>,
 }
 
 impl UserVariable {
@@ -260,6 +280,7 @@ pub enum Entities {
     Users(Vec<User>),
     Variables(Vec<Variable>),
     UserVariables(Vec<UserVariable>),
+    UserInvites(Vec<UserInvite>),
     Workspaces(Vec<Workspace>),
     WorkspaceEdits(Vec<WorkspaceEdit>),
     Groups(Vec<Group>),

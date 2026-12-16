@@ -3,6 +3,7 @@ import * as z from 'zod'
 
 import { useClient } from '@/api/client'
 import { type EntityFilter, UUIDEntityModel } from '@/api/entity'
+import { DateTimeModel } from '@/api/shared'
 
 export type User = z.infer<typeof UserModel>
 export const UserModel = UUIDEntityModel.extend({
@@ -13,6 +14,30 @@ export const UserModel = UUIDEntityModel.extend({
 })
 
 export type UserCreate = Omit<User, 'id'> & { password: string }
+
+export type UserInviteCreate = Pick<User, 'username' | 'email' | 'admin'>
+
+export type UserInvite = z.infer<typeof UserInviteModel>
+/** An invite not yet accepted, its token held back. */
+export const UserInviteModel = z.object({
+  user_id: z.string(),
+  expires: DateTimeModel,
+  created: DateTimeModel,
+  inviter_id: z.string().nullable(),
+})
+
+export type IssuedUserInvite = z.infer<typeof IssuedUserInviteModel>
+/** A new invite's token, answered once when it is issued. */
+export const IssuedUserInviteModel = z.object({
+  user: UserModel,
+  token: z.string(),
+  expires: DateTimeModel,
+})
+
+/** The console link that accepts an invite. */
+export function userInviteLink(token: string): string {
+  return `${location.origin}/login?invite=${encodeURIComponent(token)}`
+}
 
 export type UserOrder = 'username' | 'username:desc' | 'email' | 'email:desc'
 
@@ -72,11 +97,35 @@ export const useUsers = defineStore('users', () => {
     })
   }
 
+  /** Create a user without a password and issue the invite that lets them set one. */
+  async function invite(data: UserInviteCreate): Promise<IssuedUserInvite> {
+    return await client.post('/api/users/invite', {
+      data,
+      parse: IssuedUserInviteModel,
+    })
+  }
+
+  /** Replace a user's invite with a new one, the old link no longer working. */
+  async function inviteAgain(id: string): Promise<IssuedUserInvite> {
+    return await client.post(`/api/users/${id}/invite`, {
+      parse: IssuedUserInviteModel,
+    })
+  }
+
+  async function getInvites(): Promise<UserInvite[]> {
+    return await client.get('/api/user-invites', {
+      parse: z.array(UserInviteModel),
+    })
+  }
+
   return {
     get,
     getAll,
+    getInvites,
     create,
     delete: del,
+    invite,
+    inviteAgain,
     update,
   }
 })

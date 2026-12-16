@@ -24,6 +24,7 @@ fn all() -> Vec<Table> {
         EntityTable::Users,
         EntityTable::Variables,
         EntityTable::UserVariables,
+        EntityTable::UserInvites,
         EntityTable::Workspaces,
         EntityTable::WorkspaceEdits,
         EntityTable::Groups,

@@ -150,6 +150,56 @@ pub(crate) async fn setup(
     }
 }
 
+/// Name the user an invite token belongs to, so the console can show whom it signs in.
+pub(crate) async fn check_invite(
+    State(state): State<Arc<AppState>>,
+    bytes: Bytes,
+) -> Result<Response, ApiError> {
+    let mut body = Body::parse(&bytes)?;
+    let token = body.required_string("token");
+    body.finish()?;
+
+    if state.auth.is_none() {
+        return Err(ApiError::authentication_disabled());
+    }
+
+    let Some(token) = token else {
+        unreachable!("finishing the body refused a missing token");
+    };
+    match state.host.invited_user(token).await? {
+        Some(user) => Ok(Json(json!({
+            "username": user.payload["username"],
+            "email": user.payload["email"],
+        }))
+        .into_response()),
+        None => Err(ApiError::invite_invalid()),
+    }
+}
+
+/// Accept an invite by setting the invited user's password, answering with their identity.
+pub(crate) async fn accept_invite(
+    State(state): State<Arc<AppState>>,
+    bytes: Bytes,
+) -> Result<Response, ApiError> {
+    let mut body = Body::parse(&bytes)?;
+    let token = body.required_string("token");
+    let password = body.required_string("password");
+    let kind = body.cookie();
+    body.finish()?;
+
+    let Some(settings) = state.auth.as_ref() else {
+        return Err(ApiError::authentication_disabled());
+    };
+
+    let (Some(token), Some(password)) = (token, password) else {
+        unreachable!("finishing the body refused missing fields");
+    };
+    match state.host.accept_invite(token, password).await? {
+        Some(user) => settings.identity_response(user, None, kind),
+        None => Err(ApiError::invite_invalid()),
+    }
+}
+
 /// The name of the operating system account running the engine, when it also makes a valid
 /// username, which setup suggests to a visitor on this machine.
 pub(crate) fn account_name() -> Option<String> {

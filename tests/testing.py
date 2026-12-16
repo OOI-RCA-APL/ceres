@@ -5,11 +5,11 @@ import subprocess
 from asyncio import sleep
 from collections.abc import AsyncIterator, Awaitable, Callable, Iterable, Sequence
 from contextlib import asynccontextmanager
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from functools import cache
 from pathlib import Path
 from random import choice, randbytes, shuffle
-from string import ascii_letters, printable
+from string import ascii_letters, hexdigits, printable
 from typing import TYPE_CHECKING, Any, NotRequired, TypedDict
 
 from ceres import (
@@ -26,6 +26,7 @@ from ceres import (
     Particle,
     PermissionTargetType,
     User,
+    UserInvite,
     UserPermission,
     UserVariable,
     Variable,
@@ -395,6 +396,24 @@ async def arbitrary(cls: type[Entity], values: JSONDict) -> list[Entity]:
                     "user_id": user_id,
                     "name": randstr(printable, 8),
                     "value": 0,
+                    **values,
+                },
+            ),
+        ]
+
+    if cls is UserInvite:
+        user_id = values.get("user_id") or str(uuid7())
+        user = (await arbitrary(User, {"id": user_id}))[0]
+        created = utc()
+        return [
+            user,
+            validate(
+                cls,
+                {
+                    "user_id": user_id,
+                    "token": randstr(hexdigits.lower()[:16], 64),
+                    "expires": created + timedelta(days=7),
+                    "created": created,
                     **values,
                 },
             ),

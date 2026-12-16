@@ -767,6 +767,101 @@ Follow new particles as they arrive.
 | `--before` `VALUE` |  | Only particles recorded before this time, or this long ago as a duration such as `2h`. |
 | `--where` `VALUE` |  | Only particles meeting this condition, `field operator value` such as `data.depth > 10` or a YAML tree such as `{or: [{level: {ge: warning}}]}`. Repeatable. |
 
+### `ceres user-invites`
+
+Manage user-invites.
+
+#### `ceres user-invites select`
+
+Retrieve user-invites.
+
+| Option | Required | Description |
+| --- | --- | --- |
+| `<FIELDS>` |  | Output only these fields, each optionally renamed as `alias:field`. A field may be a path into data, such as `depth:data.depth`. |
+| `-o`, `--output` `PATH` |  | Write to this file rather than standard output. |
+| `-f`, `--format` `FORMAT` |  | Render as JSON lines, CSV, or a table. JSON lines unless --output names a file the shape can be read from. |
+| `--field` `[ALIAS:]FIELD` |  | Output only this field, optionally renamed. Repeatable. |
+| `--header` |  | Write a CSV header row, which is the default. `--no-header` omits it. |
+| `--where` `VALUE` |  | Only user-invites meeting this condition, `field operator value` such as `data.depth > 10` or a YAML tree such as `{or: [{level: {ge: warning}}]}`. Repeatable. |
+| `--order` `VALUE` |  | Sort by this field, `field:desc` to reverse. Repeatable. |
+| `--limit` `VALUE` |  | Return at most this many user-invites. |
+| `--offset` `VALUE` |  | Skip this many user-invites before returning any. |
+
+#### `ceres user-invites count`
+
+Count user-invites.
+
+| Option | Required | Description |
+| --- | --- | --- |
+| `-o`, `--output` `PATH` |  | Write to this file rather than standard output. |
+| `--where` `VALUE` |  | Only user-invites meeting this condition, `field operator value` such as `data.depth > 10` or a YAML tree such as `{or: [{level: {ge: warning}}]}`. Repeatable. |
+
+#### `ceres user-invites any`
+
+Check whether any user-invites match, reporting through the exit status.
+
+| Option | Required | Description |
+| --- | --- | --- |
+| `-o`, `--output` `PATH` |  | Write to this file rather than standard output. |
+| `--where` `VALUE` |  | Only user-invites meeting this condition, `field operator value` such as `data.depth > 10` or a YAML tree such as `{or: [{level: {ge: warning}}]}`. Repeatable. |
+
+#### `ceres user-invites create`
+
+Create a user invite.
+
+| Option | Required | Description |
+| --- | --- | --- |
+| `-o`, `--output` `PATH` |  | Write to this file rather than standard output. |
+| `-f`, `--format` `FORMAT` |  | Render as JSON lines, CSV, or a table. JSON lines unless --output names a file the shape can be read from. |
+| `--field` `[ALIAS:]FIELD` |  | Output only this field, optionally renamed. Repeatable. |
+| `--header` |  | Write a CSV header row, which is the default. `--no-header` omits it. |
+| `--user-id` `VALUE` | yes | The user invite's user-id. |
+| `--token` `VALUE` | yes | The user invite's token. |
+| `--expires` `VALUE` | yes | The user invite's expires. |
+| `--created` `VALUE` | yes | The user invite's created. |
+| `--inviter-id` `VALUE` |  | The user invite's inviter-id. |
+
+#### `ceres user-invites update`
+
+Update user-invites, reporting how many changed.
+
+| Option | Required | Description |
+| --- | --- | --- |
+| `--set` `OBJECT` | yes | Values to set, as a JSON or YAML object. |
+| `--confirm` |  | Ask before writing, which is the default when standard input is a terminal. |
+| `-y`, `--no-confirm` |  | Write without asking. |
+| `--collect` |  | Output the updated rows rather than how many. Ordering is not preserved. |
+| `-o`, `--output` `PATH` |  | Write to this file rather than standard output. |
+| `-f`, `--format` `FORMAT` |  | Render as JSON lines, CSV, or a table. JSON lines unless --output names a file the shape can be read from. |
+| `--field` `[ALIAS:]FIELD` |  | Output only this field, optionally renamed. Repeatable. |
+| `--header` |  | Write a CSV header row, which is the default. `--no-header` omits it. |
+| `--where` `VALUE` |  | Only user-invites meeting this condition, `field operator value` such as `data.depth > 10` or a YAML tree such as `{or: [{level: {ge: warning}}]}`. Repeatable. |
+
+#### `ceres user-invites delete`
+
+Delete user-invites, reporting how many were removed.
+
+| Option | Required | Description |
+| --- | --- | --- |
+| `--confirm` |  | Ask before writing, which is the default when standard input is a terminal. |
+| `-y`, `--no-confirm` |  | Write without asking. |
+| `--collect` |  | Output the deleted rows rather than how many. Ordering is not preserved. |
+| `-o`, `--output` `PATH` |  | Write to this file rather than standard output. |
+| `-f`, `--format` `FORMAT` |  | Render as JSON lines, CSV, or a table. JSON lines unless --output names a file the shape can be read from. |
+| `--field` `[ALIAS:]FIELD` |  | Output only this field, optionally renamed. Repeatable. |
+| `--header` |  | Write a CSV header row, which is the default. `--no-header` omits it. |
+| `--where` `VALUE` |  | Only user-invites meeting this condition, `field operator value` such as `data.depth > 10` or a YAML tree such as `{or: [{level: {ge: warning}}]}`. Repeatable. |
+
+#### `ceres user-invites load`
+
+Load user-invites from a file, reporting how many.
+
+| Option | Required | Description |
+| --- | --- | --- |
+| `<PATH>` | yes | The file to read user-invites from. |
+| `--format` `FORMAT` |  | The file's shape. Inferred from its extension when unset. |
+| `--on-conflict` `MODE` |  | What to do about a row whose key already exists. |
+
 ### `ceres user-variables`
 
 Manage user-variables.
@@ -955,6 +1050,16 @@ Load users from a file, reporting how many.
 | `<PATH>` | yes | The file to read users from. |
 | `--format` `FORMAT` |  | The file's shape. Inferred from its extension when unset. |
 | `--on-conflict` `MODE` |  | What to do about a row whose key already exists. |
+
+#### `ceres users invite`
+
+Invite a user to set their own password, printing their single-use link. A user that exists gets a new link in place of their old one.
+
+| Option | Required | Description |
+| --- | --- | --- |
+| `<USERNAME>` | yes | The invited user's username, which they can change after accepting. |
+| `--email` `EMAIL` |  | The new user's email address. Required unless the user exists. |
+| `--admin` |  | Make the new user an administrator. |
 
 ### `ceres variables`
 

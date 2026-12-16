@@ -8,6 +8,7 @@ pub mod entities;
 pub mod exports;
 pub mod follow;
 pub mod generate;
+pub mod invite;
 pub mod offline;
 pub mod records;
 pub mod reload;

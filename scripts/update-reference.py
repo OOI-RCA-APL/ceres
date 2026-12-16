@@ -65,7 +65,10 @@ _SECTIONS: list[tuple[str, tuple[str, ...]]] = [
             "ceres.sieves",
         ),
     ),
-    ("Access Control", ("ceres.user", "ceres.group", "ceres.permission", "ceres.workspace")),
+    (
+        "Access Control",
+        ("ceres.user", "ceres.user_invite", "ceres.group", "ceres.permission", "ceres.workspace"),
+    ),
     ("Database", ("ceres.database", "ceres.condition")),
     ("Exporters", ("ceres.exporter",)),
     ("Configuration", ("ceres.config", "ceres.project")),

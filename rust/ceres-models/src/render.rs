@@ -43,6 +43,13 @@ const MODULES: &[ModuleSpec] = &[
         extra_all: &[],
     },
     ModuleSpec {
+        file: "user_invites.py",
+        tables: &["user_invites"],
+        enums: &[],
+        preamble: &[],
+        extra_all: &[],
+    },
+    ModuleSpec {
         file: "user_variables.py",
         tables: &["user_variables"],
         enums: &[],
@@ -123,6 +130,7 @@ const MODULES: &[ModuleSpec] = &[
 fn filter_type(family: &str) -> &'static str {
     match family {
         "uuid" => "MaybeSequence[UUID] | None",
+        "timestamp" => "MaybeSequence[datetime] | None",
         "text" => "MaybeSequence[str] | None",
         "email" => "MaybeSequence[EmailAddress] | None",
         "boolean" => "bool | None",
@@ -138,6 +146,7 @@ fn filter_type(family: &str) -> &'static str {
 fn create_type(family: &str) -> &'static str {
     match family {
         "uuid" => "UUID",
+        "timestamp" => "datetime",
         "text" => "str",
         "email" => "EmailAddress",
         "boolean" => "bool",

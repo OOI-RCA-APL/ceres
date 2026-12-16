@@ -40,6 +40,9 @@ use crate::records::{Computed, RecordTable, Schema, Shape};
 use crate::selector::{AddressSelector, Scope, valid_address};
 use crate::store::Parameter;
 
+/// The column a record's time window and subsampling bound.
+const RECORD_TIMESTAMP: &str = "timestamp";
+
 /// How values render into the statement, per backend family.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum SqlDialect {
@@ -1701,7 +1704,10 @@ impl Schema {
                 FieldFamily::Address => {
                     keys.push(keyed("root", Arity::Value, Role::Root, Some(field.key)));
                 }
-                FieldFamily::Timestamp => {
+                // The window and subsample keys bound a record's own `timestamp`, so a table
+                // with other timestamp columns, such as an invite's `expires`, offers them
+                // once and only for that field.
+                FieldFamily::Timestamp if field.key == RECORD_TIMESTAMP => {
                     keys.extend(["after", "before"].map(|key| window(key, Window::Absolute)));
                     keys.extend(
                         ["subsample_every", "subsample", "subsample_select"]
@@ -1783,7 +1789,7 @@ impl Schema {
                 FieldFamily::Address if key == "root" => {
                     return Ok(KeyRole::Root);
                 }
-                FieldFamily::Timestamp => {
+                FieldFamily::Timestamp if field.key == RECORD_TIMESTAMP => {
                     let role = match key {
                         "after" => Some(KeyRole::Window(WindowOp::After)),
                         "before" => Some(KeyRole::Window(WindowOp::Before)),

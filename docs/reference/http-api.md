@@ -35,6 +35,8 @@ caller themselves against the resource they name.
 | `POST` | `/api/auth/change-password` | required | Change the caller's password. |
 | `GET` | `/api/auth/features` | optional | Report optional behavior the console adapts to. |
 | `POST` | `/api/auth/impersonate` | optional | Take on another user's identity. |
+| `POST` | `/api/auth/invite` | optional | Accept an invite by setting a password. |
+| `POST` | `/api/auth/invite/check` | optional | Name the user an invite token belongs to. |
 | `POST` | `/api/auth/login` | optional | Authenticate and receive an identity. |
 | `POST` | `/api/auth/logout` | optional | Delete the authorization cookie. |
 | `GET` | `/api/auth/me` | optional | Return the caller's identity. |
@@ -219,6 +221,12 @@ caller themselves against the resource they name.
 | `GET` | `/api/statuses` | required | List component statuses, or stream them. |
 | `GET` | `/api/statuses/{id}` | required | Fetch one component's status. |
 
+## User_Invites
+
+| Method | Path | Token | Description |
+| --- | --- | --- | --- |
+| `GET` | `/api/user-invites` | required | List the invites not yet accepted, without their tokens. |
+
 ## User_Variables
 
 | Method | Path | Token | Description |
@@ -235,9 +243,11 @@ caller themselves against the resource they name.
 | `GET` | `/api/users` | required | List users. |
 | `POST` | `/api/users` | required | Create a user. |
 | `GET` | `/api/users/count` | required | Count users. |
+| `POST` | `/api/users/invite` | required | Create a user without a password and issue the invite that lets them set one. |
 | `GET` | `/api/users/{id}` | required | Fetch one user. |
 | `DELETE` | `/api/users/{id}` | required | Delete a user. |
 | `PATCH` | `/api/users/{id}` | required | Update a user. |
+| `POST` | `/api/users/{id}/invite` | required | Replace a user's invite with a new one, its token shown once. |
 
 ## Workspaces
 

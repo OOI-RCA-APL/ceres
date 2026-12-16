@@ -424,6 +424,50 @@
       "CREATE UNIQUE INDEX pk_record_hours ON record_hours USING btree (table_name, hour)"
     ]
   },
+  "user_invites": {
+    "columns": [
+      {
+        "default": null,
+        "name": "user_id",
+        "nullable": false,
+        "type": "uuid"
+      },
+      {
+        "default": null,
+        "name": "token",
+        "nullable": false,
+        "type": "text"
+      },
+      {
+        "default": null,
+        "name": "expires",
+        "nullable": false,
+        "type": "timestamp with time zone"
+      },
+      {
+        "default": null,
+        "name": "created",
+        "nullable": false,
+        "type": "timestamp with time zone"
+      },
+      {
+        "default": null,
+        "name": "inviter_id",
+        "nullable": true,
+        "type": "uuid"
+      }
+    ],
+    "constraints": [
+      "FOREIGN KEY (inviter_id) REFERENCES users(id) ON UPDATE CASCADE ON DELETE SET NULL",
+      "FOREIGN KEY (user_id) REFERENCES users(id) ON UPDATE CASCADE ON DELETE CASCADE",
+      "PRIMARY KEY (user_id)",
+      "UNIQUE (token)"
+    ],
+    "indexes": [
+      "CREATE UNIQUE INDEX pk_user_invites ON user_invites USING btree (user_id)",
+      "CREATE UNIQUE INDEX uq_user_invites__token ON user_invites USING btree (token)"
+    ]
+  },
   "user_permissions": {
     "columns": [
       {

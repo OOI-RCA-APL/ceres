@@ -72,6 +72,7 @@ export type ErrorType =
   | 'bad-credentials-error'
   | 'not-permitted-error'
   | 'setup-closed-error'
+  | 'invite-invalid-error'
   | 'validation-failed-error'
 
 type BaseErrorInfo = {

@@ -209,6 +209,18 @@ impl Host for PyHost {
         )
     }
 
+    async fn invited_user(&self, token: String) -> Result<Option<UserRecord>, HostError> {
+        host_call!(self, "invited_user", (token))
+    }
+
+    async fn accept_invite(
+        &self,
+        token: String,
+        password: String,
+    ) -> Result<Option<UserRecord>, HostError> {
+        host_call!(self, "accept_invite", (token, password))
+    }
+
     async fn change_password(
         &self,
         user: Uuid,

@@ -20,6 +20,7 @@ from ceres.__internal__.app.handlers import exporters as exporter_handlers
 from ceres.__internal__.app.handlers import files as file_handlers
 from ceres.__internal__.app.handlers import permissions as permission_handlers
 from ceres.__internal__.app.handlers import playbacks as playback_handlers
+from ceres.__internal__.app.handlers import user_invites as user_invite_handlers
 from ceres.__internal__.app.handlers import user_variables as user_variable_handlers
 from ceres.__internal__.app.handlers import workspace_edits as edit_handlers
 from ceres.__internal__.app.handlers import workspaces as workspace_handlers
@@ -52,6 +53,9 @@ if TYPE_CHECKING:
 
 EXCLUDE_PASSWORDS = exclude_recursively(["password"])
 """Passwords never leave, at any nesting level."""
+
+EXCLUDE_TOKENS = exclude_recursively(["token"])
+"""A stored invite token is a hash nobody outside needs, so listings leave it out."""
 
 RECORDS: Mapping[str, tuple[type[Any], int]] = {
     "messages": (Message, 1000),
@@ -367,6 +371,32 @@ async def users_delete(host: Host, arguments: dict[str, Any]) -> Any:
 
     await host.engine.users.where(User.id == user.id).delete()
     return _serialize(user, EXCLUDE_PASSWORDS)
+
+
+@operation("users.invite")
+async def users_invite(host: Host, arguments: dict[str, Any]) -> Any:
+    actor = await _actor(host, arguments)
+    request = _validated(user_invite_handlers.InviteUserRequest, arguments)
+    inviter_id = actor.user.id if actor.user is not None else None
+    issued = await user_invite_handlers.invite_user(host.engine, request, inviter_id)
+    return _serialize(issued, EXCLUDE_PASSWORDS)
+
+
+@operation("users.invite_again")
+async def users_invite_again(host: Host, arguments: dict[str, Any]) -> Any:
+    actor = await _actor(host, arguments)
+    user = await host.engine.users.get(_uuid(arguments, "id"))
+    if user is None:
+        raise NotFoundError()
+
+    inviter_id = actor.user.id if actor.user is not None else None
+    issued = await user_invite_handlers.invite_again(host.engine, user, inviter_id)
+    return _serialize(issued, EXCLUDE_PASSWORDS)
+
+
+@operation("user_invites.list")
+async def user_invites_list(host: Host, arguments: dict[str, Any]) -> Any:
+    return _entities(await host.engine.user_invites.where(), EXCLUDE_TOKENS)
 
 
 @operation("statistics.list")

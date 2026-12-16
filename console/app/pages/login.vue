@@ -29,6 +29,12 @@ const setupCode = $computed(() => {
   return typeof value === 'string' ? value : null
 })
 
+// An invite link carries the token that lets its user choose a password.
+const inviteToken = $computed(() => {
+  const value = navigation.route.query.invite
+  return typeof value === 'string' && value !== '' ? value : null
+})
+
 async function enter() {
   await navigation.go(redirect ?? '/')
 }
@@ -64,7 +70,13 @@ const form = useForm({
 </script>
 
 <template>
-  <c-sign-in-page v-if="engine.auth.setup != null" title="Create Account">
+  <c-sign-in-page v-if="inviteToken != null" title="Create Account">
+    <c-invite-form :token="inviteToken" @accepted="enter()" />
+    <template #after>
+      <c-trust-link :authority="engine.auth.authority" class="mt-3" />
+    </template>
+  </c-sign-in-page>
+  <c-sign-in-page v-else-if="engine.auth.setup != null" title="Create Account">
     <c-setup-form :code="setupCode" :setup="engine.auth.setup" @created="enter()" />
     <template #after>
       <c-trust-link :authority="engine.auth.authority" class="mt-3" />

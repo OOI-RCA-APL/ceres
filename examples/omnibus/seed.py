@@ -14,7 +14,14 @@ from pathlib import Path
 SEED = Path(__file__).parent / "seed"
 
 # Referenced rows load before the rows referencing them.
-ROWS = ["users", "groups", "group-memberships", "user-permissions", "group-permissions"]
+ROWS = [
+    "users",
+    "user-invites",
+    "groups",
+    "group-memberships",
+    "user-permissions",
+    "group-permissions",
+]
 
 
 def load(ceres: str, kind: str, lines: list[str]) -> None:

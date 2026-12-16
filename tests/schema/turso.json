@@ -433,6 +433,49 @@
     ],
     "statement": "CREATE TABLE record_hours (table_name TEXT NOT NULL, hour TEXT NOT NULL, generation INTEGER NOT NULL, CONSTRAINT pk_record_hours PRIMARY KEY (table_name, hour))"
   },
+  "user_invites": {
+    "columns": [
+      {
+        "default": null,
+        "name": "user_id",
+        "nullable": false,
+        "type": "CHAR"
+      },
+      {
+        "default": null,
+        "name": "token",
+        "nullable": false,
+        "type": "TEXT"
+      },
+      {
+        "default": null,
+        "name": "expires",
+        "nullable": false,
+        "type": "TIMESTAMP"
+      },
+      {
+        "default": null,
+        "name": "created",
+        "nullable": false,
+        "type": "TIMESTAMP"
+      },
+      {
+        "default": null,
+        "name": "inviter_id",
+        "nullable": true,
+        "type": "CHAR"
+      }
+    ],
+    "foreign_keys": [
+      "inviter_id -> users.id on_delete=SET NULL on_update=CASCADE",
+      "user_id -> users.id on_delete=CASCADE on_update=CASCADE"
+    ],
+    "indexes": [],
+    "primary_key": [
+      "user_id"
+    ],
+    "statement": "CREATE TABLE user_invites (user_id CHAR (32) NOT NULL, token TEXT NOT NULL, expires TIMESTAMP NOT NULL, created TIMESTAMP NOT NULL, inviter_id CHAR (32), CONSTRAINT pk_user_invites PRIMARY KEY (user_id), CONSTRAINT uq_user_invites__token UNIQUE (token), CONSTRAINT fk_user_invites__user_id__users__id FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE ON UPDATE CASCADE, CONSTRAINT fk_user_invites__inviter_id__users__id FOREIGN KEY (inviter_id) REFERENCES users (id) ON DELETE SET NULL ON UPDATE CASCADE)"
+  },
   "user_permissions": {
     "columns": [
       {

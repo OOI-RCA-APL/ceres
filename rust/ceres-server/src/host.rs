@@ -207,6 +207,26 @@ pub trait Host: Send + Sync + 'static {
         Ok(None)
     }
 
+    /// The user an unexpired invite token belongs to, `None` for any other token.
+    async fn invited_user(&self, token: String) -> Result<Option<UserRecord>, HostError> {
+        let _ = token;
+        Ok(None)
+    }
+
+    /// Set an invited user's password and use up the invite, `None` when the token is
+    /// unknown, used or expired.
+    ///
+    /// The host claims the invite before writing the password so two acceptances racing on
+    /// one token cannot both succeed.
+    async fn accept_invite(
+        &self,
+        token: String,
+        password: String,
+    ) -> Result<Option<UserRecord>, HostError> {
+        let _ = (token, password);
+        Ok(None)
+    }
+
     /// Change a user's password, `None` when the old password does not match.
     ///
     /// The host validates the new password's shape, reporting refusals as typed

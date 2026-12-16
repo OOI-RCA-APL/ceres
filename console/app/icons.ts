@@ -48,6 +48,7 @@ const icons = {
   edit: 'i-mdi-pencil',
   editor: 'i-mdi-account-edit',
   email: 'i-mdi-email-outline',
+  invite: 'i-mdi-account-plus-outline',
   enable: 'i-mdi-check-circle-outline',
   engine: 'i-mdi-speedometer',
   export: 'i-mdi-download',

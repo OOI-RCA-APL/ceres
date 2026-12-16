@@ -214,6 +214,50 @@
         ]
       }
     },
+    "/api/auth/invite": {
+      "post": {
+        "responses": {
+          "200": {
+            "description": "The request succeeded."
+          },
+          "default": {
+            "description": "The request failed, carrying an error."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {}
+        ],
+        "summary": "Accept an invite by setting a password.",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/api/auth/invite/check": {
+      "post": {
+        "responses": {
+          "200": {
+            "description": "The request succeeded."
+          },
+          "default": {
+            "description": "The request failed, carrying an error."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {}
+        ],
+        "summary": "Name the user an invite token belongs to.",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
     "/api/auth/login": {
       "post": {
         "responses": {
@@ -2461,6 +2505,27 @@
         ]
       }
     },
+    "/api/user-invites": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "The request succeeded."
+          },
+          "default": {
+            "description": "The request failed, carrying an error."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List the invites not yet accepted, without their tokens.",
+        "tags": [
+          "user_invites"
+        ]
+      }
+    },
     "/api/users": {
       "get": {
         "responses": {
@@ -2517,6 +2582,27 @@
           }
         ],
         "summary": "Count users.",
+        "tags": [
+          "users"
+        ]
+      }
+    },
+    "/api/users/invite": {
+      "post": {
+        "responses": {
+          "200": {
+            "description": "The request succeeded."
+          },
+          "default": {
+            "description": "The request failed, carrying an error."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Create a user without a password and issue the invite that lets them set one.",
         "tags": [
           "users"
         ]
@@ -2691,6 +2777,34 @@
         "summary": "Add a user to a group.",
         "tags": [
           "memberships"
+        ]
+      }
+    },
+    "/api/users/{id}/invite": {
+      "post": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The request succeeded."
+          },
+          "default": {
+            "description": "The request failed, carrying an error."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Replace a user's invite with a new one, its token shown once.",
+        "tags": [
+          "users"
         ]
       }
     },
@@ -3128,6 +3242,9 @@
     },
     {
       "name": "users"
+    },
+    {
+      "name": "user_invites"
     },
     {
       "name": "groups"

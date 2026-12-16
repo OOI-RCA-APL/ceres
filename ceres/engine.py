@@ -64,6 +64,7 @@ with __lazy_imports__(__name__):
     from ceres.mount import Mount
     from ceres.pruner import PrunerManager
     from ceres.user import UserManager
+    from ceres.user_invite import UserInviteManager
     from ceres.user_variable import UserVariableManager
     from ceres.workspace import WorkspaceEditManager, WorkspaceManager
 
@@ -556,6 +557,11 @@ class Engine(Node):
     def user_variables(self) -> UserVariableManager:
         """Manager for each user's own variables, such as the console's open workspaces."""
         return UserVariableManager(self)
+
+    @cached_property
+    def user_invites(self) -> UserInviteManager:
+        """Manager for invites that let new users set their own password."""
+        return UserInviteManager(self)
 
     @cached_property
     def workspaces(self) -> WorkspaceManager:

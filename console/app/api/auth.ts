@@ -52,6 +52,13 @@ export const AuthFeaturesModel = z.object({
   setup: AuthSetupModel.nullish(),
 })
 
+export type InvitedUser = z.infer<typeof InvitedUserModel>
+/** The account an invite signs in as, shown before its password is chosen. */
+export const InvitedUserModel = z.object({
+  username: z.string(),
+  email: z.string(),
+})
+
 function getAuthorizationCookieType() {
   if (location.protocol.startsWith('https')) {
     return 'secure'
@@ -89,6 +96,28 @@ export const useAuth = defineStore('auth', () => {
   async function createFirstAccount({ code, ...account }: FirstAccount): Promise<Identity> {
     identity = await client.post('/api/auth/setup', {
       data: { ...account, code, cookie: getAuthorizationCookieType() },
+      parse: IdentityModel,
+    })
+
+    return identity
+  }
+
+  /** Name the user an invite token belongs to, `null` when the token is not usable. */
+  async function checkInvite(token: string): Promise<InvitedUser | null> {
+    try {
+      return await client.post('/api/auth/invite/check', {
+        data: { token },
+        parse: InvitedUserModel,
+      })
+    } catch {
+      return null
+    }
+  }
+
+  /** Accept an invite by choosing a password, signing in as the invited user. */
+  async function acceptInvite(token: string, password: string): Promise<Identity> {
+    identity = await client.post('/api/auth/invite', {
+      data: { token, password, cookie: getAuthorizationCookieType() },
       parse: IdentityModel,
     })
 
@@ -204,6 +233,8 @@ export const useAuth = defineStore('auth', () => {
   return {
     login,
     createFirstAccount,
+    checkInvite,
+    acceptInvite,
     refresh,
     logout,
     loadFeatures,

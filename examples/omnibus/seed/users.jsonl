@@ -2,3 +2,4 @@
 {"id": "0193e000-0000-7000-8000-000000000002", "username": "operator", "email": "operator@example.com", "password": "operator", "admin": false, "disabled": false}
 {"id": "0193e000-0000-7000-8000-000000000003", "username": "viewer", "email": "viewer@example.com", "password": "viewer", "admin": false, "disabled": false}
 {"id": "0193e000-0000-7000-8000-000000000004", "username": "retired", "email": "retired@example.com", "password": "retired", "admin": false, "disabled": true}
+{"id": "0193e000-0000-7000-8000-000000000005", "username": "guest", "email": "guest@example.com", "password": "seeded-invitee-password-nobody-uses", "admin": false, "disabled": false}

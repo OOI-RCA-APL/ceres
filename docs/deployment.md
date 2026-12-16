@@ -214,6 +214,17 @@ The engine makes a new code each time it starts and keeps it out of its logs. A 
 ceres users update --where 'username eq alice' --set '{password: <new-password>}'
 ```
 
+#### Inviting Users
+
+An administrator adds a user without choosing their password by inviting them. "Invite User" on the "Users" page asks for a username, an email address and whether the user administers the engine, then shows a link to send them. The link opens "Create Account" with the username filled in, and choosing a password there signs the user in. From the project directory of a running engine, the CLI prints the same link:
+
+```sh
+$ ceres users invite ada --email ada@example.com
+http://localhost:8080/login?invite=<token>
+```
+
+A link works once and for 7 days. Until it is used, the user cannot sign in at all, and the "Users" page marks them "Invited" or "Invite Expired". "New Invite Link" on the user's page, or `ceres users invite` with an existing username, replaces the link, and the old one stops working. The engine stores only a SHA-256 hash of each link's token, in the `user_invites` table that `ceres user-invites` manages like any other table, and deleting the user deletes their invite.
+
 ### Engine Resources
 
 The engine measures its own process, the machine, the disks holding the project, the SQLite database file and each engine mount, and the database every 5 seconds. When the database is a PostgreSQL server on the same machine, the measurement includes that server's processes, and on PostgreSQL it lists each table's size with the planner's row estimate. The SQLite family reports no per-table sizes, since measuring them reads the whole file. The last hour of measurements stays in memory. Once a minute the engine stores that minute's average and maximum in the `engine_metrics` table, and it deletes stored rows older than a day. `engine.metrics` sets all three intervals:

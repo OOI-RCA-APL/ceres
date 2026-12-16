@@ -9,7 +9,7 @@
 
 use ceres_entities::{
     Address, Entities, GrantLevel, Group, GroupMembership, GroupPermission, PermissionTargetType,
-    User, UserPermission, UserVariable, Variable, Workspace, WorkspaceEdit,
+    User, UserInvite, UserPermission, UserVariable, Variable, Workspace, WorkspaceEdit,
 };
 
 use crate::records::{Computed, FieldRead, FromRow, Schema, Shape, decoded};
@@ -21,6 +21,7 @@ pub enum EntityTable {
     Users,
     Variables,
     UserVariables,
+    UserInvites,
     Workspaces,
     WorkspaceEdits,
     Groups,
@@ -34,10 +35,11 @@ impl EntityTable {
     ///
     /// The order is a deletion contract. Emptying the tables in reverse clears a table
     /// only once nothing points at it, so foreign keys never block the sweep.
-    pub const ALL: [Self; 9] = [
+    pub const ALL: [Self; 10] = [
         Self::Users,
         Self::Variables,
         Self::UserVariables,
+        Self::UserInvites,
         Self::Workspaces,
         Self::WorkspaceEdits,
         Self::Groups,
@@ -52,6 +54,7 @@ impl EntityTable {
             "users" => Ok(Self::Users),
             "variables" => Ok(Self::Variables),
             "user_variables" => Ok(Self::UserVariables),
+            "user_invites" => Ok(Self::UserInvites),
             "workspaces" => Ok(Self::Workspaces),
             "workspace_edits" => Ok(Self::WorkspaceEdits),
             "groups" => Ok(Self::Groups),
@@ -72,6 +75,7 @@ impl EntityTable {
             Self::Users => "users",
             Self::Variables => "variables",
             Self::UserVariables => "user_variables",
+            Self::UserInvites => "user_invites",
             Self::Workspaces => "workspaces",
             Self::WorkspaceEdits => "workspace_edits",
             Self::Groups => "groups",
@@ -137,6 +141,19 @@ impl EntityTable {
                 key: &["user_id", "name"],
                 fixed: &["user_id"],
                 order: &["name"],
+                computed: &[],
+            },
+            Self::UserInvites => Schema {
+                name: self.name(),
+                entity: UserInvite::NAME,
+                python_module: "ceres.user_invite",
+                fields: UserInvite::FIELDS,
+                columns: UserInvite::COLUMNS,
+                doc: UserInvite::DOC,
+                delegated: &[],
+                key: &["user_id"],
+                fixed: &["user_id"],
+                order: &["created"],
                 computed: &[],
             },
             Self::Workspaces => Schema {
@@ -246,6 +263,7 @@ impl EntityTable {
             Self::Users => Entities::Users(Vec::new()),
             Self::Variables => Entities::Variables(Vec::new()),
             Self::UserVariables => Entities::UserVariables(Vec::new()),
+            Self::UserInvites => Entities::UserInvites(Vec::new()),
             Self::Workspaces => Entities::Workspaces(Vec::new()),
             Self::WorkspaceEdits => Entities::WorkspaceEdits(Vec::new()),
             Self::Groups => Entities::Groups(Vec::new()),
@@ -262,6 +280,7 @@ pub(crate) fn table_of(entities: &Entities) -> EntityTable {
         Entities::Users(_) => EntityTable::Users,
         Entities::Variables(_) => EntityTable::Variables,
         Entities::UserVariables(_) => EntityTable::UserVariables,
+        Entities::UserInvites(_) => EntityTable::UserInvites,
         Entities::Workspaces(_) => EntityTable::Workspaces,
         Entities::WorkspaceEdits(_) => EntityTable::WorkspaceEdits,
         Entities::Groups(_) => EntityTable::Groups,
@@ -301,6 +320,18 @@ impl FromRow for UserVariable {
             name: row.text("name")?,
             value: row.json("value")?,
             revision: row.integer("revision")?,
+        })
+    }
+}
+
+impl FromRow for UserInvite {
+    fn from_row<R: FieldRead>(row: &R) -> Result<Self, Error> {
+        Ok(UserInvite {
+            user_id: row.uuid("user_id")?,
+            token: row.text("token")?,
+            expires: row.timestamp("expires")?,
+            created: row.timestamp("created")?,
+            inviter_id: row.optional_uuid("inviter_id")?,
         })
     }
 }
@@ -377,6 +408,7 @@ pub(crate) fn decode<R: FieldRead>(table: EntityTable, rows: Vec<R>) -> Result<E
         EntityTable::Users => decoded(&rows).map(Entities::Users),
         EntityTable::Variables => decoded(&rows).map(Entities::Variables),
         EntityTable::UserVariables => decoded(&rows).map(Entities::UserVariables),
+        EntityTable::UserInvites => decoded(&rows).map(Entities::UserInvites),
         EntityTable::Workspaces => decoded(&rows).map(Entities::Workspaces),
         EntityTable::WorkspaceEdits => decoded(&rows).map(Entities::WorkspaceEdits),
         EntityTable::Groups => decoded(&rows).map(Entities::Groups),

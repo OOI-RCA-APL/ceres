@@ -8,7 +8,7 @@ and leaves the wire behavior unpinned. A server port must pass this file unchang
 import json
 from collections.abc import AsyncIterator, Awaitable, Callable, Sequence
 from contextlib import asynccontextmanager
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 from uuid import uuid4
@@ -29,7 +29,9 @@ from ceres.event import (
 from ceres.message import Message, MessageDirection
 from ceres.particle import Particle
 from ceres.rtsp import rtsp
+from ceres.timing import utc
 from ceres.user import User
+from ceres.user_invite import UserInvite
 from tests.testing import rtsp_server, wait_for_condition
 
 ADMIN_PASSWORD = "correct horse battery staple"
@@ -357,6 +359,99 @@ async def test_setup_through_a_proxy_needs_the_setup_code() -> None:
         )
         assert response.status_code == 200
         assert response.json()["user"]["admin"] is False
+
+
+async def test_an_invited_user_sets_their_password_once() -> None:
+    async with _serve() as (engine, client):
+        await _create_user(engine, "admin", ADMIN_PASSWORD, admin=True)
+        admin = _bearer(await _login(client, "admin", ADMIN_PASSWORD))
+
+        response = await client.post(
+            "/api/users/invite",
+            json={"username": "guest", "email": "guest@example.com"},
+            headers=admin,
+        )
+        assert response.status_code == 201
+        issued = response.json()
+        assert issued["user"]["username"] == "guest"
+        assert "password" not in issued["user"]
+
+        listed = (await client.get("/api/user-invites", headers=admin)).json()
+        assert [invite["user_id"] for invite in listed] == [issued["user"]["id"]]
+        assert "token" not in listed[0]
+
+        response = await client.post(
+            "/api/auth/login", json={"username": "guest", "password": "chosen"}
+        )
+        assert response.status_code == 401
+
+        token = issued["token"]
+        response = await client.post("/api/auth/invite/check", json={"token": token})
+        assert response.json() == {"username": "guest", "email": "guest@example.com"}
+
+        response = await client.post(
+            "/api/auth/invite", json={"token": token, "password": "chosen"}
+        )
+        assert response.status_code == 200
+        assert response.json()["user"]["username"] == "guest"
+        await _login(client, "guest", "chosen")
+
+        for path, body in [
+            ("/api/auth/invite", {"token": token, "password": "again"}),
+            ("/api/auth/invite/check", {"token": token}),
+        ]:
+            response = await client.post(path, json=body)
+            assert response.status_code == 410
+            assert response.json()["type"] == "invite-invalid-error"
+
+
+async def test_a_new_invite_link_replaces_the_old_one() -> None:
+    async with _serve() as (engine, client):
+        await _create_user(engine, "admin", ADMIN_PASSWORD, admin=True)
+        guest = await _create_user(engine, "guest", "original")
+        admin = _bearer(await _login(client, "admin", ADMIN_PASSWORD))
+
+        first = (await client.post(f"/api/users/{guest.id}/invite", headers=admin)).json()
+        second = (await client.post(f"/api/users/{guest.id}/invite", headers=admin)).json()
+
+        response = await client.post("/api/auth/invite/check", json={"token": first["token"]})
+        assert response.status_code == 410
+        response = await client.post(
+            "/api/auth/invite", json={"token": second["token"], "password": "replaced"}
+        )
+        assert response.status_code == 200
+        await _login(client, "guest", "replaced")
+
+
+async def test_an_expired_or_disabled_invite_is_refused() -> None:
+    async with _serve() as (engine, client):
+        expired = await _create_user(engine, "expired", "unknown")
+        disabled = await _create_user(engine, "disabled", "unknown")
+        expired_token = await engine.user_invites.issue(expired.id)
+        disabled_token = await engine.user_invites.issue(disabled.id)
+        await engine.user_invites.where(UserInvite.user_id == expired.id).update(
+            {"expires": utc() - timedelta(seconds=1)}
+        )
+        await engine.users.where(User.id == disabled.id).update({"disabled": True})
+
+        for token in [expired_token, disabled_token, "unknown"]:
+            response = await client.post(
+                "/api/auth/invite", json={"token": token, "password": "chosen"}
+            )
+            assert response.status_code == 410, token
+
+
+async def test_only_an_administrator_invites() -> None:
+    async with _serve() as (engine, client):
+        await _create_user(engine, "member", ADMIN_PASSWORD)
+        member = _bearer(await _login(client, "member", ADMIN_PASSWORD))
+        response = await client.post(
+            "/api/users/invite",
+            json={"username": "guest", "email": "guest@example.com"},
+            headers=member,
+        )
+        assert response.status_code == 403
+        assert (await client.get("/api/user-invites", headers=member)).status_code == 403
 
 
 async def test_the_authorization_cookie_authenticates_and_logs_out() -> None:

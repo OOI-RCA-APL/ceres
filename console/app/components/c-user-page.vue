@@ -171,6 +171,17 @@ function promptChangePassword() {
   }
 }
 
+async function issueInvite() {
+  if (user == null) {
+    return
+  }
+
+  const issued = await guard(engine.users.inviteAgain(user.id), () => {
+    notify.error('Failed to issue an invite link.')
+  })
+  dialogs.inviteUser(issued)
+}
+
 function promptDelete() {
   if (id == null || user == null) {
     return
@@ -284,6 +295,19 @@ async function logout() {
               @click="promptDelete"
             />
             <div class="flex-1" />
+            <c-tooltip
+              v-if="engine.auth.isAdmin && !isAccountPage"
+              text="Replace any invite with a link that sets this user's password once."
+            >
+              <c-button
+                color="neutral"
+                :icon="icons.invite"
+                label="New Invite Link"
+                size="sm"
+                variant="outline"
+                @click="issueInvite"
+              />
+            </c-tooltip>
             <c-button
               v-if="engine.auth.isAdmin || isAccountPage"
               color="neutral"

@@ -131,11 +131,19 @@ written, and the release workflow refuses a version that has no entry here.
   `POST /api/auth/setup`, an administrator unless `admin` is false. A request from the engine's own
   machine needs no proof, one from elsewhere or through a proxy needs the setup code the engine
   makes at each start and writes to `.ceres/server.json`, never to its logs.
+- An administrator invites a user through `POST /api/users/invite`, which creates them with a
+  random password and answers with a single-use token valid for 7 days, or replaces an existing
+  user's token through `POST /api/users/{id}/invite`. `POST /api/auth/invite/check` names the user a
+  token belongs to, and `POST /api/auth/invite` sets their password and signs them in. Invites are
+  the `UserInvite` entity, stored as a SHA-256 hash in the new `user_invites` table.
 
 **CLI**
 
 - `ceres console url` and `ceres console open` add the setup code to their link while the engine
   has no users, so a browser on another machine can create the first account.
+- `ceres users invite <username> --email <email>` creates a user and prints their invite link, and
+  with an existing username prints a new link in place of the old one. `ceres user-invites` manages
+  the stored invites like any other table.
 - `ceres status` shows the write backlog while it holds records or has dropped any.
 - `ceres reload` prints each change it made as a table and its failures, and `--dry-run` lists
   the changes a reload would make without making them.
@@ -150,6 +158,9 @@ written, and the release workflow refuses a version that has no entry here.
 - With no users yet, the login page shows "Create Account" with an "Administrator" switch, on by
   default. Away from the engine's machine it asks for the setup code, which a `?setup=` link fills
   in.
+- "Invite User" on the "Users" page creates a user and shows their invite link, "New Invite Link"
+  on a user's page replaces it, and the list marks users "Invited" or "Invite Expired". An invite
+  link opens "Create Account" with the username filled in.
 - Every filter in a record view, list widget or data source is a field, an operator and a value,
   for record fields and data fields alike. "Add Filter" lists the fields each particle type
   declares, grouped by type, with the operators and value inputs their type takes, and picking one

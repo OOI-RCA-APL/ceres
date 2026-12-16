@@ -62,7 +62,7 @@ fn pending_setup_code(project: &Project) -> Option<String> {
 }
 
 /// Build the web console URL from the project's server configuration.
-fn console_url(meta: &ConfigMeta) -> Result<String> {
+pub(crate) fn console_url(meta: &ConfigMeta) -> Result<String> {
     let Some((scheme, port)) = meta.server.console_listener() else {
         fail!(
             "Server is not configured. Add a `server.https` or `server.http` listener to \

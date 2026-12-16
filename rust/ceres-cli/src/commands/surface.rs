@@ -39,12 +39,13 @@ pub(crate) enum Table {
 
 impl Table {
     /// Every group the CLI declares, in the order they appear in help.
-    pub(crate) fn all() -> [Self; 13] {
+    pub(crate) fn all() -> [Self; 14] {
         [
             Self::Record(RecordTable::Alerts),
             Self::Record(RecordTable::Logs),
             Self::Record(RecordTable::Messages),
             Self::Record(RecordTable::Particles),
+            Self::Entity(EntityTable::UserInvites),
             Self::Entity(EntityTable::UserVariables),
             Self::Entity(EntityTable::Users),
             Self::Entity(EntityTable::Variables),
@@ -67,6 +68,7 @@ impl Table {
             Self::Record(RecordTable::Logs) => "logs",
             Self::Record(RecordTable::Messages) => "messages",
             Self::Record(RecordTable::Particles) => "particles",
+            Self::Entity(EntityTable::UserInvites) => "user-invites",
             Self::Entity(EntityTable::UserVariables) => "user-variables",
             Self::Entity(EntityTable::Users) => "users",
             Self::Entity(EntityTable::Variables) => "variables",
@@ -86,6 +88,7 @@ impl Table {
             Self::Record(RecordTable::Logs) => "log entry",
             Self::Record(RecordTable::Messages) => "message",
             Self::Record(RecordTable::Particles) => "particle",
+            Self::Entity(EntityTable::UserInvites) => "user invite",
             Self::Entity(EntityTable::UserVariables) => "user variable",
             Self::Entity(EntityTable::Users) => "user",
             Self::Entity(EntityTable::Variables) => "variable",
@@ -116,6 +119,7 @@ impl Table {
             Self::Record(RecordTable::Particles) => {
                 "--where 'address = @sensor.temp' --where 'data.depth > 10' --after 2026-01-01"
             }
+            Self::Entity(EntityTable::UserInvites) => "--where 'expires < 2026-01-01'",
             Self::Entity(EntityTable::UserVariables) => "--where 'name = theme'",
             Self::Entity(EntityTable::Users) => "--where 'username = ada'",
             Self::Entity(EntityTable::Variables) => {
@@ -143,6 +147,9 @@ impl Table {
                 "--address @sensor.temp --direction receive --data hello"
             }
             Self::Record(RecordTable::Particles) => "--address @sensor.temp --value 21.5",
+            Self::Entity(EntityTable::UserInvites) => {
+                "--user-id UUID --token SHA256 --expires 2026-01-08 --created 2026-01-01"
+            }
             Self::Entity(EntityTable::UserVariables) => {
                 "--user-id UUID --name theme --value '\"dark\"'"
             }
@@ -172,6 +179,7 @@ impl Table {
             Self::Record(RecordTable::Logs) => "{\"content\": \"redacted\"}",
             Self::Record(RecordTable::Messages) => "{\"data\": \"redacted\"}",
             Self::Record(RecordTable::Particles) => "{\"value\": 0}",
+            Self::Entity(EntityTable::UserInvites) => "{\"expires\": \"2026-01-15\"}",
             Self::Entity(EntityTable::UserVariables) => "{\"value\": \"solar\"}",
             Self::Entity(EntityTable::Users) => "{\"admin\": true}",
             Self::Entity(EntityTable::Variables) => "{\"value\": 9}",
@@ -231,6 +239,10 @@ impl Table {
             }
 
             command = command.subcommand(self.verb(verb));
+        }
+
+        if self == Self::Entity(EntityTable::Users) {
+            command = command.subcommand(crate::commands::invite::command());
         }
 
         command
@@ -770,6 +782,13 @@ mod tests {
     use super::*;
 
     #[test]
+    fn the_command_tree_is_consistent() {
+        // Clap checks argument names and conflicts only when a command is built, so a table
+        // whose filter keys collide fails here rather than on every run of the binary.
+        tree().debug_assert();
+    }
+
+    #[test]
     fn every_group_declares_its_verbs() {
         for table in Table::all() {
             let command = table.command();
@@ -778,12 +797,14 @@ mod tests {
                 .map(|verb| verb.get_name())
                 .collect();
 
-            // Only the component-filled record tables can be followed, and every other
-            // verb belongs to every group.
+            // Only the component-filled record tables can be followed, every other verb
+            // belongs to every group, and the users group adds `invite`.
+            let invites = table == Table::Entity(EntityTable::Users);
             let expected: Vec<_> = VERBS
                 .iter()
                 .filter(|verb| **verb != "follow" || table.follows())
                 .copied()
+                .chain(invites.then_some("invite"))
                 .collect();
             assert_eq!(declared, expected, "{}", table.plural());
         }

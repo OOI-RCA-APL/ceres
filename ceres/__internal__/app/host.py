@@ -24,7 +24,7 @@ from typing import TYPE_CHECKING, Any
 
 from pydantic import ValidationError
 
-from ceres.data import to_json, validate
+from ceres.data import Password, to_json, validate
 from ceres.error import (
     Error,
     HTTPError,
@@ -158,6 +158,23 @@ class Host:
                 user = await self._engine.users.create(validate(User.Create, data))
 
             return _record(user)
+        except Error as error:
+            return _failure(error)
+
+    async def invited_user(self, token: str) -> str:
+        """Answer with the user an unexpired invite belongs to, nobody for any other token."""
+        try:
+            invite = await self._engine.user_invites.find(token)
+            user = None if invite is None else await self._engine.users.get(invite.user_id)
+            return _record(None if user is None or user.disabled else user)
+        except Error as error:
+            return _failure(error)
+
+    async def accept_invite(self, token: str, password: str) -> str:
+        """Set an invited user's password, answering with nobody when the token is not usable."""
+        try:
+            password = validate(Password, password)
+            return _record(await self._engine.user_invites.accept(token, password))
         except Error as error:
             return _failure(error)
 
