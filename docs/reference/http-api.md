@@ -41,6 +41,9 @@ caller themselves against the resource they name.
 | `POST` | `/api/auth/logout` | optional | Delete the authorization cookie. |
 | `GET` | `/api/auth/me` | optional | Return the caller's identity. |
 | `POST` | `/api/auth/refresh` | optional | Reissue the caller's identity. |
+| `POST` | `/api/auth/reset` | optional | Set a new password with a password reset token. |
+| `POST` | `/api/auth/reset/check` | optional | Name the user a password reset token belongs to. |
+| `POST` | `/api/auth/reset/request` | optional | Mail a password reset link to the user a username or email address names. |
 | `POST` | `/api/auth/setup` | optional | Create the first account while no user exists. |
 
 ## Components
@@ -248,6 +251,7 @@ caller themselves against the resource they name.
 | `DELETE` | `/api/users/{id}` | required | Delete a user. |
 | `PATCH` | `/api/users/{id}` | required | Update a user. |
 | `POST` | `/api/users/{id}/invite` | required | Replace a user's invite with a new one, its token shown once. |
+| `POST` | `/api/users/{id}/reset` | required | Issue a password reset for a user, mailing its link when the engine sends mail, its token shown once. |
 
 ## Workspaces
 

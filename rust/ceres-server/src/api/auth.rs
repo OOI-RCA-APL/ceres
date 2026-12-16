@@ -71,7 +71,8 @@ pub(crate) async fn me(
 /// `authority` carries the fingerprint of the authority `/ca.crt` serves, null unless Ceres
 /// manages the HTTPS certificate. `setup` is null unless first-account setup is open,
 /// its `code` saying whether this request must present the setup code and its `username`
-/// suggesting the engine's account name to a visitor on this machine.
+/// suggesting the engine's account name to a visitor on this machine. `reset` says whether
+/// users can ask for a password reset by mail.
 pub(crate) async fn features(
     State(state): State<Arc<AppState>>,
     extensions: Extensions,
@@ -91,10 +92,14 @@ pub(crate) async fn features(
         .setup_open()
         .await?
         .then(|| json!({"code": !local, "username": local.then(account_name).flatten()}));
-    Ok(
-        Json(json!({"impersonate": impersonate, "authority": authority, "setup": setup}))
-            .into_response(),
-    )
+    let reset = state.auth.is_some() && state.host.password_resets().await?;
+    Ok(Json(json!({
+        "impersonate": impersonate,
+        "authority": authority,
+        "setup": setup,
+        "reset": reset,
+    }))
+    .into_response())
 }
 
 /// Create the first account while no user exists, answering with its identity.
@@ -197,6 +202,81 @@ pub(crate) async fn accept_invite(
     match state.host.accept_invite(token, password).await? {
         Some(user) => settings.identity_response(user, None, kind),
         None => Err(ApiError::invite_invalid()),
+    }
+}
+
+/// Mail a password reset to the user a username or email address names.
+///
+/// Answers 202 before the host looks anything up, so neither the answer nor its timing says
+/// whether the account exists.
+pub(crate) async fn request_reset(
+    State(state): State<Arc<AppState>>,
+    bytes: Bytes,
+) -> Result<Response, ApiError> {
+    let mut body = Body::parse(&bytes)?;
+    let login = body.required_string("login");
+    body.finish()?;
+
+    if state.auth.is_none() {
+        return Err(ApiError::authentication_disabled());
+    }
+
+    let Some(login) = login else {
+        unreachable!("finishing the body refused a missing login");
+    };
+    let host = Arc::clone(&state.host);
+    tokio::spawn(async move {
+        if let Err(error) = host.request_password_reset(login).await {
+            log::warn!("Failed to handle a password reset request. {error:?}");
+        }
+    });
+    Ok(StatusCode::ACCEPTED.into_response())
+}
+
+/// Name the user a password reset token belongs to, so the console can show whose password
+/// it sets.
+pub(crate) async fn check_reset(
+    State(state): State<Arc<AppState>>,
+    bytes: Bytes,
+) -> Result<Response, ApiError> {
+    let mut body = Body::parse(&bytes)?;
+    let token = body.required_string("token");
+    body.finish()?;
+
+    if state.auth.is_none() {
+        return Err(ApiError::authentication_disabled());
+    }
+
+    let Some(token) = token else {
+        unreachable!("finishing the body refused a missing token");
+    };
+    match state.host.reset_user(token).await? {
+        Some(user) => Ok(Json(json!({"username": user.payload["username"]})).into_response()),
+        None => Err(ApiError::reset_invalid()),
+    }
+}
+
+/// Set a new password with a password reset token and sign in.
+pub(crate) async fn accept_reset(
+    State(state): State<Arc<AppState>>,
+    bytes: Bytes,
+) -> Result<Response, ApiError> {
+    let mut body = Body::parse(&bytes)?;
+    let token = body.required_string("token");
+    let password = body.required_string("password");
+    let kind = body.cookie();
+    body.finish()?;
+
+    let Some(settings) = state.auth.as_ref() else {
+        return Err(ApiError::authentication_disabled());
+    };
+
+    let (Some(token), Some(password)) = (token, password) else {
+        unreachable!("finishing the body refused missing fields");
+    };
+    match state.host.accept_reset(token, password).await? {
+        Some(user) => settings.identity_response(user, None, kind),
+        None => Err(ApiError::reset_invalid()),
     }
 }
 

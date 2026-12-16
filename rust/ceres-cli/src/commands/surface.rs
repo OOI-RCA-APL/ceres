@@ -250,7 +250,9 @@ impl Table {
         }
 
         if self == Self::Entity(EntityTable::Users) {
-            command = command.subcommand(crate::commands::invite::command());
+            command = command
+                .subcommand(crate::commands::invite::command())
+                .subcommand(crate::commands::reset::command());
         }
 
         command
@@ -806,13 +808,13 @@ mod tests {
                 .collect();
 
             // Only the component-filled record tables can be followed, every other verb
-            // belongs to every group, and the users group adds `invite`.
-            let invites = table == Table::Entity(EntityTable::Users);
+            // belongs to every group, and the users group adds `invite` and `reset`.
+            let users = table == Table::Entity(EntityTable::Users);
             let expected: Vec<_> = VERBS
                 .iter()
                 .filter(|verb| **verb != "follow" || table.follows())
                 .copied()
-                .chain(invites.then_some("invite"))
+                .chain(users.then_some(["invite", "reset"]).into_iter().flatten())
                 .collect();
             assert_eq!(declared, expected, "{}", table.plural());
         }

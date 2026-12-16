@@ -1725,13 +1725,13 @@ class ConfigMeta(DataObject, config=ConfigDict(extra="allow")):
         return []
 
     async def _check_email(self) -> list[ConfigValidationError]:
-        from ceres.__internal__.core import NativeServer
+        from ceres.__internal__.core import Mailer
 
         if self.email is None:
             return []
 
         try:
-            await NativeServer.check_mail(self.email)
+            await Mailer(self.email).test()
         except (ConnectionError, ValueError) as error:
             problem = ValidationProblem(type="value_error", location=["email"], message=str(error))
             return [ConfigValidationError(problems=[problem])]

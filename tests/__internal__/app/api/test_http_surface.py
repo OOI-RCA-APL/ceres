@@ -6,16 +6,19 @@ and leaves the wire behavior unpinned. A server port must pass this file unchang
 """
 
 import json
+import re
 from collections.abc import AsyncIterator, Awaitable, Callable, Sequence
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from typing import Any
+from typing import Any, NamedTuple
 from uuid import uuid4
 
 import httpx
+import pytest
 
 from ceres import Bound, Component, Engine, Mount, listener, query
+from ceres.__internal__.mail import EngineMail
 from ceres.address import Address
 from ceres.component import FileOutput, StreamingOutput
 from ceres.config import ComponentConfig, Config
@@ -159,11 +162,13 @@ async def _serve(
     log: object = None,
     components: Sequence[Component] = (),
     setup_code: str | None = None,
+    email: bool = False,
 ) -> AsyncIterator[tuple[Engine, httpx.AsyncClient]]:
     """Serve an engine natively on a loopback port and yield a client against it.
 
     Requests travel over real TCP through the native server so routing, middleware,
-    authentication, and serialization are all exercised as deployed.
+    authentication, and serialization are all exercised as deployed. `email` configures a mail
+    server nothing listens on, for tests that record mail through the `mailbox` fixture.
     """
     import asyncio
 
@@ -188,6 +193,10 @@ async def _serve(
         # A file-backed database carries a native record store so its record routes and
         # authentication gate serve without Python.
         configuration["database"] = {"type": "sqlite", "path": str(database_path)}
+
+    if email:
+        configuration["console"] = {"url": "https://ceres.example.com", "title": "Probe"}
+        configuration["email"] = {"host": "127.0.0.1", "port": 9, "sender": "ceres@example.com"}
 
     await engine.load(validate(Config, configuration), checks=())
     await engine.database.migrate()
@@ -439,6 +448,115 @@ async def test_an_expired_or_disabled_invite_is_refused() -> None:
                 "/api/auth/invite", json={"token": token, "password": "chosen"}
             )
             assert response.status_code == 410, token
+
+
+class _Mail(NamedTuple):
+    recipient: str
+    subject: str
+    body: str
+
+    def link_token(self, kind: str) -> str:
+        match = re.search(rf"/login\?{kind}=([\w-]+)", self.body)
+        assert match is not None, self.body
+        return match[1]
+
+
+@pytest.fixture
+def mailbox(monkeypatch: pytest.MonkeyPatch) -> list[_Mail]:
+    """Collect the mail engines send instead of reaching a mail server."""
+    sent: list[_Mail] = []
+
+    async def send(self: EngineMail, recipient: str, subject: str, body: str) -> None:
+        sent.append(_Mail(recipient, subject, body))
+
+    monkeypatch.setattr(EngineMail, "send", send)
+    return sent
+
+
+async def test_a_mailed_password_reset_sets_a_new_password_once(mailbox: list[_Mail]) -> None:
+    async with _serve(email=True) as (engine, client):
+        await _create_user(engine, "viewer", VIEWER_PASSWORD)
+        features = (await client.get("/api/auth/features")).json()
+        assert features["reset"] is True
+
+        response = await client.post("/api/auth/reset/request", json={"login": "viewer@test.com"})
+        assert response.status_code == 202
+        await wait_for_condition("the reset is mailed", lambda: len(mailbox) == 1, 5)
+        [mail] = mailbox
+        assert mail.recipient == "viewer@test.com"
+        assert "https://ceres.example.com/login?reset=" in mail.body
+        token = mail.link_token("reset")
+
+        response = await client.post("/api/auth/reset/check", json={"token": token})
+        assert response.json() == {"username": "viewer"}
+        response = await client.post(
+            "/api/auth/reset", json={"token": token, "password": "a newer password"}
+        )
+        assert response.status_code == 200
+        assert response.json()["user"]["username"] == "viewer"
+        await _login(client, "viewer", "a newer password")
+
+        response = await client.post("/api/auth/reset", json={"token": token, "password": "again"})
+        assert response.status_code == 410
+        assert response.json()["type"] == "reset-invalid-error"
+
+
+async def test_a_reset_request_says_nothing_and_mails_each_user_once_a_while(
+    mailbox: list[_Mail],
+) -> None:
+    async with _serve(email=True) as (engine, client):
+        await _create_user(engine, "first", VIEWER_PASSWORD)
+        await _create_user(engine, "second", VIEWER_PASSWORD)
+
+        for login in ["nobody", "nobody@", "first", "first", "Second@Test.com"]:
+            response = await client.post("/api/auth/reset/request", json={"login": login})
+            assert (response.status_code, response.content) == (202, b"")
+
+        await wait_for_condition(
+            "the second user's reset is mailed",
+            lambda: any(mail.recipient == "second@test.com" for mail in mailbox),
+            5,
+        )
+        assert sorted(mail.recipient for mail in mailbox) == ["first@test.com", "second@test.com"]
+
+
+async def test_an_administrator_issues_a_reset_and_invites_by_mail(mailbox: list[_Mail]) -> None:
+    async with _serve(email=True) as (engine, client):
+        await _create_user(engine, "admin", ADMIN_PASSWORD, admin=True)
+        viewer = await _create_user(engine, "viewer", VIEWER_PASSWORD)
+        admin = _bearer(await _login(client, "admin", ADMIN_PASSWORD))
+
+        issued = (await client.post(f"/api/users/{viewer.id}/reset", headers=admin)).json()
+        assert issued["mailed"] is True
+        invited = await client.post(
+            "/api/users/invite",
+            json={"username": "guest", "email": "guest@test.com"},
+            headers=admin,
+        )
+        assert invited.json()["mailed"] is True
+
+        assert [mail.recipient for mail in mailbox] == ["viewer@test.com", "guest@test.com"]
+        assert mailbox[0].link_token("reset") == issued["token"]
+        assert mailbox[1].link_token("invite") == invited.json()["token"]
+
+
+async def test_without_mail_an_administrator_still_gets_the_reset_link() -> None:
+    async with _serve() as (engine, client):
+        await _create_user(engine, "admin", ADMIN_PASSWORD, admin=True)
+        viewer = await _create_user(engine, "viewer", VIEWER_PASSWORD)
+        admin = _bearer(await _login(client, "admin", ADMIN_PASSWORD))
+        assert (await client.get("/api/auth/features")).json()["reset"] is False
+
+        issued = (await client.post(f"/api/users/{viewer.id}/reset", headers=admin)).json()
+        assert issued["mailed"] is False
+        response = await client.post(
+            "/api/auth/reset", json={"token": issued["token"], "password": "a newer password"}
+        )
+        assert response.status_code == 200
+
+        viewer_session = _bearer(await _login(client, "viewer", "a newer password"))
+        response = await client.post(f"/api/users/{viewer.id}/reset", headers=viewer_session)
+        assert response.status_code == 403
 
 
 async def test_only_an_administrator_invites() -> None:

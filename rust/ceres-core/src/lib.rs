@@ -16,6 +16,7 @@ pub mod entities;
 pub mod filters;
 pub mod interop;
 pub mod logging;
+pub mod mail;
 pub mod media;
 pub mod metrics;
 pub mod migrations;
@@ -293,6 +294,7 @@ fn ceres_core(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_class::<filters::NativeFilter>()?;
     module.add_class::<writer::RecordWriter>()?;
     module.add_class::<backlog::RecordBacklog>()?;
+    module.add_class::<mail::Mailer>()?;
     module.add_class::<backlog::RecordBacklogPush>()?;
     module.add_class::<backlog::RecordBacklogStatus>()?;
     module.add_class::<metrics::EngineMetricsSampler>()?;

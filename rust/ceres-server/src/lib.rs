@@ -1352,12 +1352,12 @@ mod tests {
         assert_response!(
             request!(authenticated_app(user, true), get "/api/auth/features"),
             OK,
-            br#"{"impersonate":true,"authority":null,"setup":null}"#
+            br#"{"impersonate":true,"authority":null,"setup":null,"reset":false}"#
         );
         assert_response!(
             request!(authenticated_app(user, false), get "/api/auth/features"),
             OK,
-            br#"{"impersonate":false,"authority":null,"setup":null}"#
+            br#"{"impersonate":false,"authority":null,"setup":null,"reset":false}"#
         );
     }
 

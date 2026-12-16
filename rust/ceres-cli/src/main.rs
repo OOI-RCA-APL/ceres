@@ -218,9 +218,16 @@ fn table_command(
         .flatten();
     let config = config.map(PathBuf::as_path);
     let (name, verb) = verb.subcommand().expect("a group requires its verb");
-    if name == "invite" {
-        let project = Project::discover(config)?;
-        return commands::invite::run(&project, &Output::new(color), verb);
+    match name {
+        "invite" => {
+            let project = Project::discover(config)?;
+            return commands::invite::run(&project, &Output::new(color), verb);
+        }
+        "reset" => {
+            let project = Project::discover(config)?;
+            return commands::reset::run(&project, &Output::new(color), verb);
+        }
+        _ => {}
     }
 
     let named = commands::dump::Verb::parse(name).expect("a declared verb");

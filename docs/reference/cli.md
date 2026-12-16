@@ -1156,6 +1156,14 @@ Invite a user to set their own password, printing their single-use link. A user 
 | `--email` `EMAIL` |  | The new user's email address. Required unless the user exists. |
 | `--admin` |  | Make the new user an administrator. |
 
+#### `ceres users reset`
+
+Issue a password reset for a user, printing its single-use link and mailing it when the engine sends mail. A reset the user holds is replaced.
+
+| Option | Required | Description |
+| --- | --- | --- |
+| `<USERNAME>` | yes | The user whose password the link sets. |
+
 ### `ceres variables`
 
 Manage variables.

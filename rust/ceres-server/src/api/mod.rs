@@ -54,6 +54,9 @@ pub(crate) fn documented_routes() -> Vec<schema::Documented> {
         Post "/api/auth/setup" => "Create the first account while no user exists.", "auth", open: true;
         Post "/api/auth/invite/check" => "Name the user an invite token belongs to.", "auth", open: true;
         Post "/api/auth/invite" => "Accept an invite by setting a password.", "auth", open: true;
+        Post "/api/auth/reset/request" => "Mail a password reset link to the user a username or email address names.", "auth", open: true;
+        Post "/api/auth/reset/check" => "Name the user a password reset token belongs to.", "auth", open: true;
+        Post "/api/auth/reset" => "Set a new password with a password reset token.", "auth", open: true;
         Post "/api/auth/refresh" => "Reissue the caller's identity.", "auth", open: true;
         Post "/api/auth/logout" => "Delete the authorization cookie.", "auth", open: true;
         Post "/api/auth/impersonate" => "Take on another user's identity.", "auth", open: true;

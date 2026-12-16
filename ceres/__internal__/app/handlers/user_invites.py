@@ -8,6 +8,7 @@ import secrets
 from datetime import datetime
 from typing import TYPE_CHECKING
 
+from ceres.__internal__.mail import deliver
 from ceres.data import DataObject, EmailAddress, Username
 from ceres.user import User
 
@@ -42,6 +43,9 @@ class IssuedUserInvite(DataObject):
     expires: datetime
     """When the invite stops being accepted."""
 
+    mailed: bool
+    """Whether the link went out by mail, which needs `email` configured and the user's address."""
+
 
 async def invite_user(
     engine: Engine, request: InviteUserRequest, inviter_id: UUID | None
@@ -59,10 +63,14 @@ async def invite_user(
 
 
 async def invite_again(engine: Engine, user: User, inviter_id: UUID | None) -> IssuedUserInvite:
-    """Replace a user's invite with a new one."""
+    """Replace a user's invite with a new one, mailing its link when the engine sends mail."""
     token = await engine.user_invites.issue(user.id, inviter_id=inviter_id)
     invite = await engine.user_invites.get(user.id)
     if invite is None:
         raise RuntimeError("An issued invite is stored.")
 
-    return IssuedUserInvite(user=user, token=token, expires=invite.expires)
+    mail = engine.mail
+    mailed = await deliver(
+        engine, None if mail is None else mail.send_invite(user, token, invite.expires)
+    )
+    return IssuedUserInvite(user=user, token=token, expires=invite.expires, mailed=mailed)

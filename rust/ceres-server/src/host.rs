@@ -231,6 +231,41 @@ pub trait Host: Send + Sync + 'static {
         Ok(None)
     }
 
+    /// Whether users can ask for a password reset by mail, which needs the engine to send
+    /// mail.
+    async fn password_resets(&self) -> Result<bool, HostError> {
+        Ok(false)
+    }
+
+    /// Mail a password reset to the user whose username or email address is `login`.
+    ///
+    /// Answers nothing about whether such a user exists, and the server answers the request
+    /// before this finishes so its timing reveals nothing either.
+    async fn request_password_reset(&self, login: String) -> Result<(), HostError> {
+        let _ = login;
+        Ok(())
+    }
+
+    /// The user an unexpired password reset token belongs to, `None` for any other token.
+    async fn reset_user(&self, token: String) -> Result<Option<UserRecord>, HostError> {
+        let _ = token;
+        Ok(None)
+    }
+
+    /// Set a user's new password and use up the reset, `None` when the token is unknown,
+    /// used or expired.
+    ///
+    /// The host claims the reset before writing the password so two uses racing on one
+    /// token cannot both succeed.
+    async fn accept_reset(
+        &self,
+        token: String,
+        password: String,
+    ) -> Result<Option<UserRecord>, HostError> {
+        let _ = (token, password);
+        Ok(None)
+    }
+
     /// Change a user's password, `None` when the old password does not match.
     ///
     /// The host validates the new password's shape, reporting refusals as typed

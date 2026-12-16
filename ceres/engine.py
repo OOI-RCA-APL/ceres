@@ -16,6 +16,7 @@ from pydantic import Discriminator, Field, SerializeAsAny
 
 from ceres.__internal__.core import EngineMetricsSampler
 from ceres.__internal__.lazy import __lazy_imports__
+from ceres.__internal__.mail import EngineMail
 from ceres.__internal__.pending_exports import (
     PendingExport,
     drain_pending_exports,
@@ -553,6 +554,18 @@ class Engine(Node):
     def users(self) -> UserManager:
         """Manager for user accounts."""
         return UserManager(self)
+
+    @property
+    def mail(self) -> EngineMail | None:
+        """The account mail sent through the configured mail server, `None` without `email`.
+
+        Built per use so it always follows the configuration in force.
+        """
+        email, console = self._config.email, self._config.console
+        if email is None or console.url is None:
+            return None
+
+        return EngineMail(email, console.url, console.title or "Ceres")
 
     @cached_property
     def user_variables(self) -> UserVariableManager:

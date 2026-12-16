@@ -24,6 +24,7 @@ from typing import TYPE_CHECKING, Any
 
 from pydantic import ValidationError
 
+from ceres.__internal__.app.handlers.user_password_resets import PasswordResetRequests
 from ceres.data import Password, to_json, validate
 from ceres.error import (
     Error,
@@ -120,6 +121,7 @@ class Host:
         self._pulls: dict[int, asyncio.Task[Any]] = {}
         self._handles = count(1)
         self._setup = asyncio.Lock()
+        self._reset_requests = PasswordResetRequests()
 
     @property
     def engine(self) -> Engine:
@@ -175,6 +177,40 @@ class Host:
         try:
             password = validate(Password, password)
             return _record(await self._engine.user_invites.accept(token, password))
+        except Error as error:
+            return _failure(error)
+
+    async def password_resets(self) -> str:
+        """Answer whether users can ask for a password reset by mail."""
+        return json.dumps({"ok": self._engine.mail is not None})
+
+    async def request_password_reset(self, login: str) -> str:
+        """Mail a password reset to the user `login` names, saying nothing about who that is.
+
+        A failure is logged rather than answered because the caller has already been told
+        the request was taken.
+        """
+        try:
+            await self._reset_requests.request(self._engine, login)
+        except Error as error:
+            self._engine.log.warning(f"Failed to handle a password reset request. {error}")
+
+        return json.dumps({"ok": None})
+
+    async def reset_user(self, token: str) -> str:
+        """Answer with the user an unexpired reset belongs to, nobody for any other token."""
+        try:
+            reset = await self._engine.user_password_resets.find(token)
+            user = None if reset is None else await self._engine.users.get(reset.user_id)
+            return _record(None if user is None or user.disabled else user)
+        except Error as error:
+            return _failure(error)
+
+    async def accept_reset(self, token: str, password: str) -> str:
+        """Set a new password from a reset, answering with nobody when the token is not usable."""
+        try:
+            password = validate(Password, password)
+            return _record(await self._engine.user_password_resets.accept(token, password))
         except Error as error:
             return _failure(error)
 

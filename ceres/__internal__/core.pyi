@@ -24,6 +24,7 @@ __all__ = [
     "EngineMetricsSampler",
     "EntityTable",
     "LoggingConfig",
+    "Mailer",
     "Migration",
     "NativeFilter",
     "NativeServer",
@@ -695,6 +696,31 @@ class LoggingConfig:
     def __repr__(self) -> str: ...
 
 @final
+class Mailer:
+    r"""
+    A connection to the mail server `email` configures, opened per mail.
+    """
+    def __new__(cls, email: EmailConfig) -> Self:
+        r"""
+        Prepare a mailer for `email` without connecting yet. Raises `ValueError` when the
+        host name cannot be used.
+        """
+    def test(self) -> Awaitable[None]:
+        r"""
+        Connect to the mail server and sign in without sending anything.
+
+        Raises `ConnectionError` with the mail server's answer when it cannot be reached or
+        refuses the sign-in.
+        """
+    def send(self, recipient: str, subject: str, body: str) -> Awaitable[None]:
+        r"""
+        Send a plain text mail to `recipient`, an address or `Name <address>`.
+
+        Raises `ValueError` when `recipient` is no mail address and `ConnectionError` when the
+        mail server refuses the mail.
+        """
+
+@final
 class Migration:
     r"""
     A single ordered schema migration backed by one or more SQL scripts.
@@ -840,14 +866,6 @@ class NativeServer:
         r"""
         Bind the plain HTTP listener that redirects every request to the HTTPS listener
         bound on `https_port`, except `/ca.crt`, which it serves in place.
-        """
-    @staticmethod
-    def check_mail(email: EmailConfig) -> Awaitable[None]:
-        r"""
-        Connect to the mail server `email` configures and sign in without sending anything.
-
-        Raises `ConnectionError` with the mail server's answer when it cannot be reached or
-        refuses the sign-in.
         """
     @staticmethod
     def certificate_status(

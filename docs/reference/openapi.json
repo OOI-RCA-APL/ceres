@@ -346,6 +346,72 @@
         ]
       }
     },
+    "/api/auth/reset": {
+      "post": {
+        "responses": {
+          "200": {
+            "description": "The request succeeded."
+          },
+          "default": {
+            "description": "The request failed, carrying an error."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {}
+        ],
+        "summary": "Set a new password with a password reset token.",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/api/auth/reset/check": {
+      "post": {
+        "responses": {
+          "200": {
+            "description": "The request succeeded."
+          },
+          "default": {
+            "description": "The request failed, carrying an error."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {}
+        ],
+        "summary": "Name the user a password reset token belongs to.",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/api/auth/reset/request": {
+      "post": {
+        "responses": {
+          "200": {
+            "description": "The request succeeded."
+          },
+          "default": {
+            "description": "The request failed, carrying an error."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {}
+        ],
+        "summary": "Mail a password reset link to the user a username or email address names.",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
     "/api/auth/setup": {
       "post": {
         "responses": {
@@ -2803,6 +2869,34 @@
           }
         ],
         "summary": "Replace a user's invite with a new one, its token shown once.",
+        "tags": [
+          "users"
+        ]
+      }
+    },
+    "/api/users/{id}/reset": {
+      "post": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The request succeeded."
+          },
+          "default": {
+            "description": "The request failed, carrying an error."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Issue a password reset for a user, mailing its link when the engine sends mail, its token shown once.",
         "tags": [
           "users"
         ]

@@ -21,6 +21,7 @@ from ceres.__internal__.app.handlers import files as file_handlers
 from ceres.__internal__.app.handlers import permissions as permission_handlers
 from ceres.__internal__.app.handlers import playbacks as playback_handlers
 from ceres.__internal__.app.handlers import user_invites as user_invite_handlers
+from ceres.__internal__.app.handlers import user_password_resets as user_password_reset_handlers
 from ceres.__internal__.app.handlers import user_variables as user_variable_handlers
 from ceres.__internal__.app.handlers import workspace_edits as edit_handlers
 from ceres.__internal__.app.handlers import workspaces as workspace_handlers
@@ -391,6 +392,18 @@ async def users_invite_again(host: Host, arguments: dict[str, Any]) -> Any:
 
     inviter_id = actor.user.id if actor.user is not None else None
     issued = await user_invite_handlers.invite_again(host.engine, user, inviter_id)
+    return _serialize(issued, EXCLUDE_PASSWORDS)
+
+
+@operation("users.reset")
+async def users_reset(host: Host, arguments: dict[str, Any]) -> Any:
+    actor = await _actor(host, arguments)
+    user = await host.engine.users.get(_uuid(arguments, "id"))
+    if user is None:
+        raise NotFoundError()
+
+    requester_id = actor.user.id if actor.user is not None else None
+    issued = await user_password_reset_handlers.reset_password(host.engine, user, requester_id)
     return _serialize(issued, EXCLUDE_PASSWORDS)
 
 

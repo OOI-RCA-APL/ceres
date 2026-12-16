@@ -283,6 +283,12 @@ pub fn build_router(config: AppConfig) -> Router {
             "/api/auth/invite/check",
             post(crate::api::auth::check_invite),
         )
+        .route("/api/auth/reset", post(crate::api::auth::accept_reset))
+        .route("/api/auth/reset/check", post(crate::api::auth::check_reset))
+        .route(
+            "/api/auth/reset/request",
+            post(crate::api::auth::request_reset),
+        )
         .route("/api/auth/refresh", post(crate::api::auth::refresh))
         .route("/api/auth/logout", post(crate::api::auth::logout))
         .route("/api/auth/impersonate", post(crate::api::auth::impersonate))

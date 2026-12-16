@@ -157,6 +157,10 @@ host_routes! {
     /// Replace a user's invite with a new one, its token shown once.
     UsersInviteAgain: typed_post "/api/users/{id}/invite" => Gate::Admin, "users.invite_again",
         params(id => "id": Uuid);
+    /// Issue a password reset for a user, mailing its link when the engine sends mail, its
+    /// token shown once.
+    UsersReset: typed_post "/api/users/{id}/reset" => Gate::Admin, "users.reset",
+        params(id => "id": Uuid);
     /// List the invites not yet accepted, without their tokens.
     UserInvitesCollection: typed_get "/api/user-invites" => Gate::Admin, "user_invites.list";
 
