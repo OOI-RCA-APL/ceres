@@ -193,7 +193,7 @@ export class Engine {
 
   /** The stored user named `username`, or `null` when there is none. */
   async user(username: string): Promise<EngineUserRecord | null> {
-    return first(await this.ceres('users', 'select', '--username', username, '--format', 'json'))
+    return first(await this.ceres('users', 'select', ...where({ username }), '--format', 'json'))
   }
 
   /** Creates a group named after `name`. */
@@ -211,7 +211,7 @@ export class Engine {
 
   /** The stored group named `name`, or `null` when there is none. */
   async group(name: string): Promise<EngineGroup | null> {
-    return first(await this.ceres('groups', 'select', '--name', name, '--format', 'json'))
+    return first(await this.ceres('groups', 'select', ...where({ name }), '--format', 'json'))
   }
 
   /** Whether `user` is a member of `group`. */
@@ -219,10 +219,7 @@ export class Engine {
     const output = await this.ceres(
       'group-memberships',
       'count',
-      '--user-id',
-      user.id,
-      '--group-id',
-      group.id,
+      ...where({ user_id: user.id, group_id: group.id }),
     )
     return Number(output.trim()) > 0
   }
@@ -249,7 +246,8 @@ export class Engine {
 
   /** How many workspace drafts `user` has stored. */
   async edits(user: EngineUser): Promise<number> {
-    return Number((await this.ceres('workspace-edits', 'count', '--user-id', user.id)).trim())
+    const output = await this.ceres('workspace-edits', 'count', ...where({ user_id: user.id }))
+    return Number(output.trim())
   }
 
   /** The stored logs of `address` whose content contains `text`. */
@@ -257,10 +255,7 @@ export class Engine {
     const output = await this.ceres(
       'logs',
       'select',
-      '--address',
-      address,
-      '--contains',
-      text,
+      ...where({ address, content: { contains: text } }),
       '--format',
       'json',
     )
@@ -311,6 +306,11 @@ function lines(text: string): string[] {
 function first<T>(output: string): T | null {
   const [line] = lines(output)
   return line == null ? null : (JSON.parse(line) as T)
+}
+
+/** A `--where` condition in the tree form, which JSON writes as YAML flow does. */
+function where(condition: Record<string, unknown>): string[] {
+  return ['--where', JSON.stringify(condition)]
 }
 
 function configuration(port: number, title = defaultTitle, label?: string): string {

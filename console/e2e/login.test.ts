@@ -61,8 +61,8 @@ test.describe('login', () => {
     await engine.ceres(
       'users',
       'update',
-      '--id',
-      user.id,
+      '--where',
+      JSON.stringify({ id: user.id }),
       '--set',
       '{"disabled": true}',
       '--no-confirm',
