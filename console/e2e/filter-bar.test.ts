@@ -47,7 +47,7 @@ test.describe('the filter bar', () => {
     })
   })
 
-  test('shows a declared data field as a column of its own', async ({ admin, engine, page }) => {
+  test('shows a declared data field as a column of its own', async ({ engine, page }) => {
     const name = 'Reading Columns'
     const record = { type: 'button', name: 'Record', address: '@device', action: 'record' }
     const workspace = {
@@ -67,7 +67,9 @@ test.describe('the filter bar', () => {
       '--data',
       JSON.stringify(workspace),
     )
-    await login(page, admin)
+    // A new account, whose only draft is the column chosen below.
+    const user = await engine.createUser('editor', { admin: true })
+    await login(page, user)
     await page.goto('/components/@device')
     await page.getByRole('tab', { name }).click()
     await page.getByRole('button', { name: 'Record' }).click()
@@ -77,6 +79,8 @@ test.describe('the filter bar', () => {
     await page.keyboard.press('Escape')
 
     await expect(page.getByRole('button', { name: 'Value', exact: true })).toBeVisible()
+    // The column lives in the draft, which saves after a pause, so a reload before then loses it.
+    await expect.poll(() => engine.edits(user)).toBe(1)
     // A stored particle publishes no live event the way a sieved one does, so the view reads it
     // once it is written.
     await expect(async () => {
