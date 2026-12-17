@@ -156,7 +156,7 @@ mod tests {
     fn the_dump_carries_the_model_essentials() {
         let dump = tables();
         let tables = dump["tables"].as_array().expect("a table list");
-        assert_eq!(tables.len(), 13);
+        assert_eq!(tables.len(), 15);
 
         let users = tables
             .iter()
