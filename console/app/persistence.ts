@@ -240,6 +240,7 @@ function writeToUrl<TData extends BaseData<TSchema>, TSchema extends BaseSchema>
   const fields = new Set(getFields(data, method))
   const url = new URL(window.location.href)
   const search = url.searchParams
+  const shown = search.toString()
 
   const defaults = schema.parse({})
   for (const [field, value] of Object.entries(data)) {
@@ -281,6 +282,12 @@ function writeToUrl<TData extends BaseData<TSchema>, TSchema extends BaseSchema>
   }
 
   const params = url.searchParams.toString()
+
+  // A replace cancels any navigation still pending, so one that changes nothing must not run, or a
+  // link followed while this page empties its own query would land back here.
+  if (params === shown) {
+    return
+  }
 
   void method.router.replace(`${url.pathname}${params ? '?' + params : ''}`)
 }
