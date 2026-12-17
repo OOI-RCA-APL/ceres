@@ -68,6 +68,12 @@ written, and the release workflow refuses a version that has no entry here.
   per-item predicate moves from `.where(function)` to `.keep(function)`.
 - A workspace's stored filters read as conditions. A filter matching the whole text of `data` or a
   time of day has no condition form and is dropped when the workspace loads.
+- Setting a password by any route ends every other session of the account. A token carries a
+  `pwd` claim, a fingerprint of the password it was issued under, and a token without one is
+  refused, so every session signed in before the upgrade signs in again once.
+- `POST /api/auth/change-password` answers the new identity with its token, as login does, in
+  place of the user, and takes `cookie` to assign it. The token that made the request stops
+  working.
 
 **Engine**
 
@@ -136,6 +142,18 @@ written, and the release workflow refuses a version that has no entry here.
   user's token through `POST /api/users/{id}/invite`. `POST /api/auth/invite/check` names the user a
   token belongs to, and `POST /api/auth/invite` sets their password and signs them in. Invites are
   the `UserInvite` entity, stored as a SHA-256 hash in the new `user_invites` table.
+- `email:` names a mail server, and `console.url` the address people reach the console at, which
+  links in mail point at and `email` requires. With mail configured, an invite mails its link and
+  its answer says `mailed`. `ceres check` connects to the mail server, and the engine starts
+  without that check.
+- A user asks for a password reset by mail through `POST /api/auth/reset/request`, which takes a
+  username or an email address, answers 202 at once whether or not an account matches, and mails
+  an account at most once every 5 minutes. An administrator issues a reset through
+  `POST /api/users/{id}/reset`, which answers the token and mails it when it can.
+  `POST /api/auth/reset/check` names the user a token belongs to and `POST /api/auth/reset` sets
+  the password and signs in, refusing a used or expired token with `reset-invalid-error` (410). A
+  token works once and for an hour. Resets are the `UserPasswordReset` entity, stored as a SHA-256
+  hash in the new `user_password_resets` table (migration 16).
 
 **CLI**
 
@@ -144,6 +162,9 @@ written, and the release workflow refuses a version that has no entry here.
 - `ceres users invite <username> --email <email>` creates a user and prints their invite link, and
   with an existing username prints a new link in place of the old one. `ceres user-invites` manages
   the stored invites like any other table.
+- `ceres users reset <username>` issues a password reset and prints its link, and
+  `ceres user-password-resets` manages the stored resets. `ceres console url` prints `console.url`
+  when it is set.
 - `ceres status` shows the write backlog while it holds records or has dropped any.
 - `ceres reload` prints each change it made as a table and its failures, and `--dry-run` lists
   the changes a reload would make without making them.
@@ -161,6 +182,10 @@ written, and the release workflow refuses a version that has no entry here.
 - "Invite User" on the "Users" page creates a user and shows their invite link, "New Invite Link"
   on a user's page replaces it, and the list marks users "Invited" or "Invite Expired". An invite
   link opens "Create Account" with the username filled in.
+- With mail configured, the login page offers "Forgot Password?", and a reset link opens "Reset
+  Password". "New Reset Link" on a user's page shows an administrator a reset link, and the invite
+  and reset dialogs say when the link went out by mail. "Change Password" keeps the session that
+  made the change signed in.
 - Every filter in a record view, list widget or data source is a field, an operator and a value,
   for record fields and data fields alike. "Add Filter" lists the fields each particle type
   declares, grouped by type, with the operators and value inputs their type takes, and picking one

@@ -21,6 +21,18 @@ database:
   type: sqlite
   path: ./local/database.sqlite
 
+# Where the console is reached, which links in mail point at.
+console:
+  url: http://localhost:8080
+
+# Invite and password reset mail goes to a Postfix-style relay on port 25. Without one there, each
+# mail fails with a warning while the console still shows its link.
+email:
+  host: 127.0.0.1
+  port: 25
+  security: none
+  sender: Omnibus <omnibus@example.com>
+
 # Log INFO and above to stdout, and log component lifecycle events.
 logging:
   output: info

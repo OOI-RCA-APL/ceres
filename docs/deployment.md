@@ -223,7 +223,51 @@ $ ceres users invite ada --email ada@example.com
 http://localhost:8080/login?invite=<token>
 ```
 
-A link works once and for 7 days. Until it is used, the user cannot sign in at all, and the "Users" page marks them "Invited" or "Invite Expired". "New Invite Link" on the user's page, or `ceres users invite` with an existing username, replaces the link, and the old one stops working. The engine stores only a SHA-256 hash of each link's token, in the `user_invites` table that `ceres user-invites` manages like any other table, and deleting the user deletes their invite.
+A link works once and for 7 days. Until it is used, the user cannot sign in at all, and the "Users" page marks them "Invited" or "Invite Expired". "New Invite Link" on the user's page, or `ceres users invite` with an existing username, replaces the link, and the old one stops working. The engine stores only a SHA-256 hash of each link's token, in the `user_invites` table that `ceres user-invites` manages like any other table, and deleting the user deletes their invite. With mail configured, inviting a user with an email address also mails them the link.
+
+#### Mail
+
+The engine mails invite and password reset links through the mail server `email` names. Links in mail point at `console.url`, the address people reach the console at, because the engine cannot trust the address a request claims. `email` requires it. A Postfix relay on the engine's own machine takes mail on port 25 without signing in:
+
+```yaml
+console:
+  url: https://ceres.example.com
+
+email:
+  host: localhost
+  port: 25
+  security: none
+  sender: Ceres <ceres@example.com>
+```
+
+A mail server elsewhere usually wants TLS and a sign-in:
+
+```yaml
+email:
+  host: smtp.example.com
+  port: 587               # 465 for `tls`, 587 for `starttls` and 25 for `none` when omitted
+  security: starttls      # tls, starttls or none
+  username: ceres
+  password: <password>
+  sender: Ceres <ceres@example.com>
+```
+
+The engine verifies the mail server's certificate against the operating system's trust store, so an internal authority the machine trusts works. `ceres check` connects and signs in to prove the settings. The engine starts without that check so a mail outage cannot keep it down. A mail the server refuses is logged as a warning.
+
+#### Password Resets
+
+With mail configured, the login page offers "Forgot Password?", which takes a username or an email address and mails that account a link that sets a new password. The answer is the same whether or not an account matches, and an account gets at most one such mail every 5 minutes. A disabled user and a user who has not accepted their invite get none.
+
+An administrator issues a reset for any user with "New Reset Link" on the user's page, which shows the link and mails it when it can, or from the project directory of a running engine:
+
+```sh
+$ ceres users reset ada
+http://localhost:8080/login?reset=<token>
+```
+
+A reset link works once and for an hour, and the user's current password keeps working until the link is used. The engine stores only a SHA-256 hash of each token, in the `user_password_resets` table that `ceres user-password-resets` manages.
+
+Setting a password by any route, a reset, "Change Password", `ceres users update` or `load`, signs out every other session of that account. A session token carries a fingerprint of the password it was issued under and stops working once that password changes, and "Change Password" answers the session that made the change with a fresh token.
 
 ### Engine Resources
 

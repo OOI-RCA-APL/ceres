@@ -17,6 +17,7 @@ SEED = Path(__file__).parent / "seed"
 ROWS = [
     "users",
     "user-invites",
+    "user-password-resets",
     "groups",
     "group-memberships",
     "user-permissions",

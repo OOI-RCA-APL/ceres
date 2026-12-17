@@ -216,9 +216,11 @@ make omnibus
 The seed, in `examples/omnibus/seed`, holds users with their passwords equal to their
 names (`admin`, an `operator` in the "Pilots" group, a `viewer` in the "Observers" group
 and a disabled `retired`), an invited `guest` whose link is
-`http://localhost:8080/login?invite=omnibus-guest`, the groups' permissions, and workspaces
-using every widget kind. Loading it again resets those rows, the invite included, and leaves
-everything else alone. Its exporters write to
+`http://localhost:8080/login?invite=omnibus-guest`, a password reset for `viewer` at
+`http://localhost:8080/login?reset=omnibus-reset`, the groups' permissions, and workspaces
+using every widget kind. Loading it again resets those rows, the invite and reset included, and
+leaves everything else alone. Invite and reset mail goes to a mail server on port 25, and
+without one each mail fails with a warning while the console still shows its link. Its exporters write to
 `local/archive` as records arrive, and `ceres export` and `ceres playback` run against it like
 any deployment.
 
