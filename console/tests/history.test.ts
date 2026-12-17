@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import { effectScope } from 'vue'
+import { effectScope, type EffectScope } from 'vue'
 
 import { filePlace, useFileHistory } from '@/api/files'
 import { createHistory } from '@/history'
@@ -86,10 +86,19 @@ describe('createHistory', () => {
 })
 
 describe('useFileHistory', () => {
-  afterEach(() => localStorage.clear())
+  const scopes: EffectScope[] = []
+
+  afterEach(() => {
+    for (const scope of scopes.splice(0)) {
+      scope.stop()
+    }
+
+    localStorage.clear()
+  })
 
   function inScope<T>(run: () => T) {
     const scope = effectScope()
+    scopes.push(scope)
     const result = scope.run(run)!
     return { result, stop: () => scope.stop() }
   }
