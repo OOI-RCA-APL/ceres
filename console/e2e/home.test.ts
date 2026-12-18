@@ -46,4 +46,42 @@ test.describe('Home', () => {
       'true',
     )
   })
+
+  test('shows a workspace set as a personal dashboard from its tab, until removed', async ({
+    engine,
+    page,
+  }) => {
+    await engine.ceres('workspaces', 'create', '--name', 'Own Board', '--scope', '@')
+    // A global dashboard of its own keeps the switcher showing once the personal one goes.
+    await engine.ceres('workspaces', 'create', '--name', 'Gamma Board', '--scope', '@')
+    await engine.ceres(
+      'workspaces',
+      'update',
+      '--where',
+      'name eq "Gamma Board"',
+      '--set',
+      '{global_dashboard: true}',
+      '--no-confirm',
+    )
+    await login(page, await engine.createUser('owner', { admin: true }))
+    await page.goto('/workspaces')
+    await page.getByRole('main').getByText('Own Board', { exact: true }).click()
+    const tab = page.getByRole('tab', { name: /Own Board/ })
+    // Other tests' global dashboards may share the switcher, which a name tells apart.
+    const ownDashboard = page
+      .getByRole('navigation', { name: 'Dashboards' })
+      .getByRole('tab', { name: 'Own Board' })
+
+    await tab.click({ button: 'right' })
+    await page.getByRole('menuitem', { name: 'Set As Personal Dashboard' }).click()
+    await page.getByRole('navigation', { name: 'breadcrumb' }).getByRole('link').first().click()
+    await expect(ownDashboard).toBeVisible()
+
+    await page.goto('/workspaces')
+    await tab.click({ button: 'right' })
+    await page.getByRole('menuitem', { name: 'Remove From Personal Dashboards' }).click()
+    await page.getByRole('navigation', { name: 'breadcrumb' }).getByRole('link').first().click()
+    await expect(page.getByRole('navigation', { name: 'Dashboards' })).toBeVisible()
+    await expect(ownDashboard).toHaveCount(0)
+  })
 })

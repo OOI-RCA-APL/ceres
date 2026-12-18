@@ -3,8 +3,11 @@ import type { DropdownMenuItem } from '@nuxt/ui'
 import { useResizeObserver } from '@vueuse/core'
 import { nextTick, watch } from 'vue'
 
+import { useAccess } from '@/api/access'
+import { engineRoot } from '@/api/address'
 import { useAuth } from '@/api/auth'
 import strip from '@/assets/css/tab-strip.module.css'
+import { useDashboards } from '@/dashboards'
 import { useDialogs } from '@/dialogs'
 import { isWorkspaceFile, useFileDrop } from '@/filedrop'
 import icons from '@/icons'
@@ -77,9 +80,14 @@ const emit = defineEmits<{
 }>()
 
 const auth = useAuth()
+const access = useAccess()
+const dashboards = useDashboards()
 const dialogs = useDialogs()
 const workspaceStore = useWorkspaces()
 const shortcuts = useWorkspaceShortcuts()
+
+// The menu says whether each workspace is already a personal dashboard.
+void dashboards.load()
 
 // Dropping an exported workspace file onto the strip adds it to this component, the same as
 // dropping a file onto a browser's tab bar opens it there.
@@ -313,6 +321,41 @@ function promptDeleteById(workspace: Workspace) {
 
 type MenuItem = DropdownMenuItem
 
+/** Making `workspace` a dashboard for everyone, for engine managers, or for the user alone. A
+global dashboard already shows for the user, so it offers no personal entry. */
+function dashboardItems(workspace: Workspace): MenuItem[] {
+  const items: MenuItem[] = []
+  const isShared = workspace.owner_id == null
+  if (isShared && access.canManage(engineRoot)) {
+    items.push({
+      label: workspace.global_dashboard
+        ? 'Remove From Global Dashboards'
+        : 'Set As Global Dashboard',
+      icon: icons.globalDashboard,
+      onSelect: () => void setGlobalDashboard(workspace, !workspace.global_dashboard),
+    })
+  }
+
+  if (!workspace.global_dashboard) {
+    const isPersonal = dashboards.isPersonal(workspace.id)
+    items.push({
+      label: isPersonal ? 'Remove From Personal Dashboards' : 'Set As Personal Dashboard',
+      icon: icons.personalDashboard,
+      onSelect: () =>
+        void (isPersonal
+          ? dashboards.removePersonal(workspace.id)
+          : dashboards.setPersonal(workspace.id)),
+    })
+  }
+
+  return items
+}
+
+async function setGlobalDashboard(workspace: Workspace, isGlobal: boolean) {
+  await workspaceStore.update(workspace.id, { global_dashboard: isGlobal })
+  await workspaceStore.refresh()
+}
+
 /** The tab's menu, one definition serving the dots dropdown and the right-click context menu. */
 function menuItems(workspace: Workspace): MenuItem[][] {
   const isActive = workspace.id === active && activeActions != null && activeState != null
@@ -349,7 +392,7 @@ function menuItems(workspace: Workspace): MenuItem[][] {
           onSelect: () => void shortcuts.unpin(workspace.id),
         }
       : {
-          label: 'Pin to Drawer',
+          label: 'Pin To Drawer',
           icon: icons.pin,
           onSelect: () => void shortcuts.pin(workspace.id),
         },
@@ -368,7 +411,7 @@ function menuItems(workspace: Workspace): MenuItem[][] {
     })
   }
 
-  const groups = [closing, editing, sharing]
+  const groups = [closing, editing, sharing, dashboardItems(workspace)]
 
   const mayDelete = isActive ? activeState?.canManage === true : isWritable(workspace)
   if (mayDelete) {

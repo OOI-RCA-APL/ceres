@@ -14,7 +14,7 @@ test.describe('the drawer', () => {
 
     await expect(row).toContainText('@device')
     await tab.click({ button: 'right' })
-    await page.getByRole('menuitem', { name: 'Pin to Drawer' }).click()
+    await page.getByRole('menuitem', { name: 'Pin To Drawer' }).click()
     await expect(row.getByLabel('Pinned')).toBeVisible()
 
     await drawer.getByRole('button', { name: 'All Workspaces' }).click()
