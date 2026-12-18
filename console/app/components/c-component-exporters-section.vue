@@ -40,10 +40,12 @@ const exportersQuery = useQuery({
     isExportRunning(query.state.data) ? 1000 : false,
 })
 
-// A playback's record changes while it goes, polled like the exporters' runs.
+// A playback's record changes while it goes, polled like the exporters' runs. The engine has
+// no sieves, so it plays nothing back.
 const playbacksQuery = useQuery({
   queryKey: computed(() => ['component-playbacks', address.toString()]),
   queryFn: () => engine.components.getPlaybacks(address),
+  enabled: !address.isEngine,
   retry: false,
   refetchInterval: (query: { state: { data?: PlaybackRecord[] } }) =>
     isPlaybackRunning(query.state.data) ? 1000 : false,
@@ -80,13 +82,20 @@ function playBack() {
   })
 }
 
-const running = $computed(() => engine.statuses.get(address)?.running ?? false)
+// The engine runs while the console can reach it, and only administrators run its exporters.
+const running = $computed(
+  () => address.isEngine || (engine.statuses.get(address)?.running ?? false),
+)
 
-const canOperate = $computed(() => access.canOperate(address.toString()))
+const canOperate = $computed(() =>
+  address.isEngine ? engine.auth.isAdmin : access.canOperate(address.toString()),
+)
 
 const blockedReason = $computed(() => {
   if (!canOperate) {
-    return 'Rebuilding needs operate access.'
+    return address.isEngine
+      ? 'Rebuilding an engine exporter needs an administrator.'
+      : 'Rebuilding needs operate access.'
   }
 
   return running ? null : 'Rebuilding needs the component running.'
@@ -95,7 +104,8 @@ const blockedReason = $computed(() => {
 /** The "Files" page at the folder of the exporter's current file, or at its mount's root. */
 function exporterFolderPath(exporter: ExporterInfo): string {
   const folder = exporter.file?.split('/').slice(0, -1) ?? []
-  return filesPagePath(`${address.toString()}/${exporter.mount}`, folder)
+  const mount = address.isEngine ? exporter.mount : `${address.toString()}/${exporter.mount}`
+  return filesPagePath(mount, folder)
 }
 
 function rebuild(exporter: ExporterInfo) {
@@ -108,7 +118,7 @@ function rebuild(exporter: ExporterInfo) {
 
 <template>
   <c-detail-section v-model:expanded="expanded" :title="`Exporters (${exporters.length})`">
-    <c-list-item>
+    <c-list-item v-if="!address.isEngine">
       <div class="grow">
         <c-text variant="body3">Playback</c-text>
         <c-text variant="description">

@@ -91,7 +91,11 @@ async function preview(target: string[]) {
 </script>
 
 <template>
-  <c-full-page class="h-[calc(100vh-50px)]" fill title="Files">
+  <c-full-page
+    class="h-[calc(var(--console-viewport-height)-var(--spacing-row)-var(--console-footer-height))]"
+    fill
+    title="Files"
+  >
     <!-- The page holds to the window's height, so the browser's toolbar stays in view and its
     content scrolls under it. -->
     <div class="flex min-h-0 flex-1 flex-col gap-3 overflow-auto p-4">

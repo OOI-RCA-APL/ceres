@@ -7,6 +7,7 @@ export type TextVariant =
   | 'body2'
   | 'body3'
   | 'th'
+  | 'label'
   | 'description'
   | 'value'
   | 'mono-lg'
@@ -15,21 +16,23 @@ export type TextVariant =
   | 'mono-xs'
 
 export const variantClasses: Record<TextVariant, string> = {
-  // A two point step between them, close enough that a heading reads as one rank above the body
-  // text under it rather than as a banner over it.
-  title1: 'text-[19px] font-light leading-normal',
-  title2: 'text-[15px] font-light leading-normal',
-  title3: 'text-[13px] font-light leading-normal',
-  body1: 'text-base font-normal leading-6 tracking-[0.03125em]',
-  body2: 'text-sm font-normal leading-6 tracking-[0.03125em]',
-  body3: 'text-xs font-normal leading-5 tracking-[0.03125em]',
+  // Sizes come from the theme's scale. Headings sit one step above the text under them and take
+  // a medium weight, which carries their rank where a size step alone would be too slight.
+  title1: 'text-lg font-medium',
+  title2: 'text-base font-medium',
+  title3: 'text-sm font-medium',
+  body1: 'text-base font-normal',
+  body2: 'text-sm font-normal',
+  body3: 'text-xs font-normal',
   th: 'text-xs font-medium',
-  description: 'text-[11px] text-muted',
-  value: 'text-lg font-light leading-normal',
-  'mono-lg': 'font-mono text-[13px] font-normal whitespace-pre',
+  // A form field's or a preference's name, read as the question its control answers.
+  label: 'text-sm font-medium',
+  description: 'text-2xs text-muted',
+  value: 'text-xl font-light',
+  'mono-lg': 'font-mono text-sm font-normal whitespace-pre',
   'mono-md': 'font-mono text-xs font-normal whitespace-pre',
-  'mono-sm': 'font-mono text-[11px] font-normal whitespace-pre',
-  'mono-xs': 'font-mono text-[10px] font-normal whitespace-pre',
+  'mono-sm': 'font-mono text-2xs font-normal whitespace-pre',
+  'mono-xs': 'font-mono text-3xs font-normal whitespace-pre',
 }
 </script>
 

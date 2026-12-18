@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { duration, utc } from '@/time'
+import { displayDuration, duration, utc } from '@/time'
 
 describe('utc', () => {
   it('converts microsecond precision to millisecond precision', () => {
@@ -19,5 +19,13 @@ describe('duration', () => {
 
   it('accepts a duration input', () => {
     expect(duration(duration(5, 'seconds')).asSeconds()).toBe(5)
+  })
+})
+
+describe('displayDuration', () => {
+  it('names one unit in the singular, whatever the decimals', () => {
+    expect(displayDuration(3600, { decimals: 0 })).toBe('1 hour')
+    expect(displayDuration(3600, { decimals: 0, hideOne: true })).toBe('hour')
+    expect(displayDuration(7200, { decimals: 0 })).toBe('2 hours')
   })
 })

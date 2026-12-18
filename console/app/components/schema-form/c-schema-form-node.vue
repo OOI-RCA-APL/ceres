@@ -2,7 +2,7 @@
 import { useResizeObserver } from '@vueuse/core'
 import { nextTick, watchEffect } from 'vue'
 
-import { isType } from '@/schema-form'
+import { isType, schemaChoices } from '@/schema-form'
 import type { SchemaForm, SchemaPath } from '@/schema-form'
 
 let modelValue: unknown = $(defineModel<unknown>({ required: true }))
@@ -35,10 +35,11 @@ function is(type: string) {
   return isType(schema, type)
 }
 
+// One test for every choice field, whether it lists an `enum` or titled `const` members.
+const hasChoices = $computed(() => schema != null && schemaChoices(schema) != null)
+
 // A switch marks its own unset and error states, see `c-schema-form-boolean`.
-const isSwitch = $computed(
-  () => schema != null && typeof schema !== 'boolean' && schema.enum == null && is('boolean'),
-)
+const isSwitch = $computed(() => schema != null && !hasChoices && is('boolean'))
 
 let root = $ref<HTMLElement | null>(null)
 
@@ -115,7 +116,7 @@ function isFormat(format: string) {
     <template v-if="typeof schema === 'boolean'">
       <c-schema-form-any v-bind="forward" @update:model-value="update" />
     </template>
-    <template v-else-if="schema.enum != null">
+    <template v-else-if="hasChoices">
       <c-schema-form-enum v-bind="forward" @update:model-value="update" />
     </template>
     <template v-else-if="is('boolean')">

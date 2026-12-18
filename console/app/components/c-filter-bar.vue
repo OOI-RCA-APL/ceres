@@ -1,13 +1,17 @@
 <script lang="ts" setup>
 import type { DropdownMenuItem } from '@nuxt/ui'
-import { nextTick, provide } from 'vue'
+import { nextTick, provide, watch } from 'vue'
 
 import { useDialogs } from '@/dialogs'
 import {
-  defaultTextKind,
+  defaultTextField,
+  definitionKey,
   definitionsFor,
+  describeDefinition,
+  findDefinition,
   getFilterDefinition,
   matchDefinitions,
+  operatorLabels,
 } from '@/filters/definitions'
 import type { FilterDefinition, FilterValueInput, RecordKind } from '@/filters/definitions'
 import { filterLiftKey } from '@/filters/lift'
@@ -17,23 +21,29 @@ import {
   isBlock,
   withAppendedTo,
   withBlockOp,
-  withConditionValue,
+  withCondition,
   withGrouped,
   withMovedToRoot,
   withoutItems,
 } from '@/filters/model'
-import type { FilterItem, FilterQuery } from '@/filters/model'
+import type { FilterCondition, FilterItem, FilterOperator, FilterQuery } from '@/filters/model'
 import { createFilterSelection } from '@/filters/selection'
+import { readTypedConditions, typedValue } from '@/filters/typed'
 import icons from '@/icons'
 import { moved, usePointerReorder } from '@/reorder'
 import type { SelectMode } from '@/workspace'
+import { cssPixels } from '@/zoom'
 
 const {
   recordKind,
   addressOptions = [],
   connectionOptions = [],
+  dataDefinitions = [],
 } = defineProps<{
   recordKind: RecordKind
+  /** The data fields of the particle types the hosting view reaches, offered beside the record
+  fields. */
+  dataDefinitions?: readonly FilterDefinition[]
   /** The choices an address condition offers, from the hosting view's scope. */
   addressOptions?: readonly string[]
   /** The connection names the hosting view's scope declares, offered the same way. */
@@ -65,7 +75,10 @@ let highlighted = $ref(0)
 /** The condition whose value input claims focus, the one just accepted. */
 let focusId = $ref<string | null>(null)
 
-const suggestions = $computed(() => matchDefinitions(definitionsFor(recordKind), search))
+/** Every field the bar offers, the record kind's own and then the data fields. */
+const offered = $computed(() => [...definitionsFor(recordKind), ...dataDefinitions])
+
+const suggestions = $computed(() => matchDefinitions(offered, search))
 
 /** The record kind's own text search, offered with the text as typed.
 
@@ -77,7 +90,8 @@ const freeTextDefinition = $computed(() => {
     return null
   }
 
-  return getFilterDefinition(defaultTextKind(recordKind))
+  const field = defaultTextField(recordKind)
+  return field == null ? null : getFilterDefinition(field)
 })
 
 /** The grouping an operator typed into the bar would make, which nothing else can express.
@@ -102,7 +116,14 @@ const minimumValueSearch = 2
 /** The most values offered at once, so a common substring cannot fill the list. */
 const maximumValueSuggestions = 8
 
-type ValueSuggestion = { definition: FilterDefinition; value: string }
+/** A condition offered from what was typed, `value` `null` for one still needing its value. */
+type ConditionSuggestion = {
+  definition: FilterDefinition
+  operator: FilterOperator
+  value: unknown
+  /** Whether the typed text wrote its operator out, making it the reading Enter takes. */
+  isOperatorWritten?: boolean
+}
 
 /** How a value's type reads in the list. The input types naming how a value is picked rather
 than what it is show as the string they store. */
@@ -119,66 +140,56 @@ function valuesFor(definition: FilterDefinition): readonly string[] {
     return addressOptions
   }
 
-  return definition.kind === 'connection' ? connectionOptions : []
+  return definition.field === 'connection' ? connectionOptions : []
 }
 
-/** What a definition answers to, its own label included. */
-function termsFor(definition: FilterDefinition): string[] {
-  return [definition.label.toLowerCase(), ...definition.aliases]
-}
+/** The conditions the typed words spell out, a field at their head and then an operator, a value
+or both, written however loosely `readTypedConditions` allows.
 
-/** A condition written out in full, a field named at the head and its value in the rest.
-
-`connection contains contr` says the whole thing, so it is offered whole. The longest name
-matched wins, since `connection` opens both `Connection` and `Connection Contains` and only the
-words after it say which was meant.
+A value the console knows, such as a level or an address, is matched by part and offered once for
+each match. Any other value is taken as typed where it parses for the field, so a name the engine
+is not carrying right now still filters.
 */
-function qualifiedValues(): ValueSuggestion[] {
-  const typed = search.trim()
-  const lowered = typed.toLowerCase()
-
-  const matched: { definition: FilterDefinition; value: string; named: number }[] = []
-  for (const definition of definitionsFor(recordKind)) {
-    const term = termsFor(definition)
-      .filter((candidate) => lowered.startsWith(`${candidate} `))
-      .sort((first, second) => second.length - first.length)[0]
-    if (term == null) {
+function typedConditions(): ConditionSuggestion[] {
+  const suggested: ConditionSuggestion[] = []
+  for (const typed of readTypedConditions(search, offered)) {
+    const { definition, operator, valueText, isOperatorWritten } = typed
+    if (operator === 'exists') {
+      suggested.push({ definition, operator, value: true, isOperatorWritten })
       continue
     }
 
-    const rest = typed.slice(term.length).trim()
-    if (rest === '') {
+    if (valueText === '') {
+      suggested.push({ definition, operator, value: null, isOperatorWritten })
       continue
     }
 
-    const known = valuesFor(definition)
-    const wanted = withoutMarker(rest.toLowerCase())
-    const found = known.filter((value) => withoutMarker(value.toLowerCase()).includes(wanted))
+    const wanted = withoutMarker(valueText.toLowerCase())
+    const found = valuesFor(definition).filter((value) =>
+      withoutMarker(value.toLowerCase()).includes(wanted),
+    )
     for (const value of found) {
-      matched.push({ definition, value, named: term.length })
+      suggested.push({ definition, operator, value, isOperatorWritten })
     }
 
-    // Taken as typed where the value is free text, so a name the engine is not carrying right
-    // now still filters. An enum accepts only what it declares, so it is left alone.
-    if (found.length === 0 && definition.input.type !== 'enum') {
-      matched.push({ definition, value: rest, named: term.length })
+    const value = found.length === 0 ? typedValue(definition, valueText) : undefined
+    if (value !== undefined) {
+      suggested.push({ definition, operator, value, isOperatorWritten })
     }
   }
 
-  return matched
-    .sort((first, second) => second.named - first.named)
-    .map(({ definition, value }) => ({ definition, value }))
+  return suggested
 }
 
 /** The known values the typed text names outright, prefix matches first. */
-function knownValues(): ValueSuggestion[] {
+function knownValues(): ConditionSuggestion[] {
   const typed = withoutMarker(search.trim().toLowerCase())
   if (typed.length < minimumValueSearch) {
     return []
   }
 
   const matched: { definition: FilterDefinition; value: string; leads: boolean }[] = []
-  for (const definition of definitionsFor(recordKind)) {
+  for (const definition of offered) {
     for (const value of valuesFor(definition)) {
       const candidate = withoutMarker(value.toLowerCase())
       if (candidate.includes(typed)) {
@@ -190,23 +201,27 @@ function knownValues(): ValueSuggestion[] {
   return [
     ...matched.filter((match) => match.leads),
     ...matched.filter((match) => !match.leads),
-  ].map(({ definition, value }) => ({ definition, value }))
+  ].map(({ definition, value }) => ({ definition, operator: 'eq', value }))
+}
+
+/** What identifies a suggested condition in the list. */
+function suggestionKey(suggestion: ConditionSuggestion): string {
+  const { definition, operator, value } = suggestion
+  return `${definitionKey(definition)} ${operator} ${JSON.stringify(value)}`
 }
 
 /** The conditions the typed words name, offered so saying one is not two steps.
 
-A field written out with its value comes first, that being the whole condition spelled out,
-and a bare value follows.
+A condition spelled out from its field comes first, and a bare value follows.
 */
-const valueSuggestions = $computed<ValueSuggestion[]>(() => {
-  const key = (suggestion: ValueSuggestion) => `${suggestion.definition.kind}=${suggestion.value}`
-  const qualified = qualifiedValues()
-  const named = new Set(qualified.map(key))
+const valueSuggestions = $computed<ConditionSuggestion[]>(() => {
+  const spelled = typedConditions()
+  const named = new Set(spelled.map(suggestionKey))
 
-  return [...qualified, ...knownValues().filter((suggestion) => !named.has(key(suggestion)))].slice(
-    0,
-    maximumValueSuggestions,
-  )
+  return [
+    ...spelled,
+    ...knownValues().filter((suggestion) => !named.has(suggestionKey(suggestion))),
+  ].slice(0, maximumValueSuggestions)
 })
 
 const groupingCount = $computed(() => (groupingOperator == null ? 0 : 1))
@@ -225,6 +240,16 @@ Typing a value the console knows leaves the text search on top, that being the s
 words nothing else matched. Tab takes the reading underneath it without moving off Enter.
 */
 const tabRow = $computed(() => (freeTextIndex === 0 && suggestionCount > 1 ? 1 : -1))
+
+// Text with its operator written out is plainly a condition, so Enter takes that reading over a
+// text search, and anything else starts the list at its top.
+watch(
+  () => search,
+  () => {
+    const written = valueSuggestions.findIndex((suggestion) => suggestion.isOperatorWritten)
+    highlighted = written < 0 ? 0 : written + valuesOffset
+  },
+)
 
 /** The group conditions are being added to, set by typing its operator and left behind on the
 first click away, so `Address and Level` builds one group rather than three loose chips. */
@@ -251,37 +276,60 @@ function acceptGrouping(op: 'and' | 'or') {
 }
 
 /** Put `item` in the group being built, or at the end of the bar when there is none. */
-function append(item: FilterItem) {
-  if (openBlockId == null) {
-    query = [...query, item]
-    return
-  }
-
-  query = withAppendedTo(query, openBlockId, item)
+/** `base` with `item` in the group being built, or at its end when there is none. */
+function appended(base: FilterQuery, item: FilterItem): FilterQuery {
+  return openBlockId == null ? [...base, item] : withAppendedTo(base, openBlockId, item)
 }
 
-function accept(definition: FilterDefinition) {
-  const condition = createCondition(definition.kind, null)
-  append(condition)
+/** Put `item` in the group being built, or at the end of the bar when there is none. */
+function append(item: FilterItem) {
+  query = appended(query, item)
+}
+
+/** Whether the root of the query already narrows to the particle type `type`. */
+function narrowsToType(type: string): boolean {
+  return query.some(
+    (item) =>
+      !isBlock(item) && item.field === 'type' && item.operator === 'eq' && item.value === type,
+  )
+}
+
+/** Add a condition on `definition`, focusing its value input when it arrives without one. */
+function accept(
+  definition: FilterDefinition,
+  operator = definition.operators[0],
+  value: unknown = null,
+) {
+  const condition = createCondition(definition.field, operator, value)
+
+  // A data field belongs to its type, so picking one narrows the whole bar to that type too, as
+  // a chip of its own that can be removed to search every type declaring the field. The model
+  // updates only once the parent renders, so both land in one assignment.
+  const type = definition.particleType
+  const base =
+    type != null && !narrowsToType(type) ? [...query, createCondition('type', 'eq', type)] : query
+  query = appended(base, condition)
   search = ''
   highlighted = 0
-  focusId = condition.id
+  // A condition arriving with its value keeps focus in the bar rather than moving into a picker
+  // offering the choice just made.
+  focusId = value == null ? condition.id : null
+}
+
+function acceptSuggestion(suggestion: ConditionSuggestion) {
+  accept(suggestion.definition, suggestion.operator, suggestion.value)
 }
 
 function acceptFreeText() {
-  const condition = createCondition(defaultTextKind(recordKind), search.trim())
+  if (freeTextDefinition == null) {
+    return
+  }
+
+  const condition = createCondition(freeTextDefinition.field, 'contains', search.trim())
   append(condition)
   search = ''
   highlighted = 0
   focusId = condition.id
-}
-
-// The condition arrives with its value already, so focus stays in the bar rather than moving
-// into a picker offering the choice that was just made.
-function acceptValue(suggestion: ValueSuggestion) {
-  append(createCondition(suggestion.definition.kind, suggestion.value))
-  search = ''
-  highlighted = 0
 }
 
 /** Take the row under a leading text search, leaving Tab to move focus when there is none. */
@@ -298,7 +346,7 @@ function onTab(event: KeyboardEvent) {
 
   event.preventDefault()
   if (suggested != null) {
-    acceptValue(suggested)
+    acceptSuggestion(suggested)
   } else if (definition != null) {
     accept(definition)
   }
@@ -323,7 +371,7 @@ function onEnter() {
 
   const suggested = valueSuggestions[highlighted - valuesOffset]
   if (suggested != null) {
-    acceptValue(suggested)
+    acceptSuggestion(suggested)
     return
   }
 
@@ -355,8 +403,8 @@ async function onCommit() {
   inputElement?.focus()
 }
 
-function onChange(id: string, value: unknown) {
-  query = withConditionValue(query, id, value)
+function onChange(id: string, changes: Partial<Pick<FilterCondition, 'operator' | 'value'>>) {
+  query = withCondition(query, id, changes)
 }
 
 function onRemove(id: string) {
@@ -465,16 +513,16 @@ const contextMenuItems = $computed<DropdownMenuItem[][]>(() => {
   return grouping.length > 0 ? [grouping, clipboard, removal] : [clipboard, removal]
 })
 
-/** Append a condition of `kind`, selected with its value input focused, the header quick filters'
-path into the bar. */
-function appendKind(kind: string) {
-  const condition = createCondition(kind, null)
+/** Append a condition on `field`, selected with its value input focused, the header quick
+filters' path into the bar. */
+function appendField(field: string) {
+  const condition = createCondition(field, getFilterDefinition(field)?.operators[0], null)
   append(condition)
   focusId = condition.id
   selection.select(condition.id, 'replace')
 }
 
-defineExpose({ appendKind })
+defineExpose({ appendField })
 
 const dialogs = useDialogs()
 
@@ -521,7 +569,8 @@ function labelOf(item: FilterItem): string {
     return `(${item.op})`
   }
 
-  return getFilterDefinition(item.kind)?.label ?? item.kind
+  const definition = findDefinition(offered, item.field)
+  return definition == null ? item.field : describeDefinition(definition)
 }
 
 const reorder = usePointerReorder({
@@ -653,7 +702,7 @@ provide(filterLiftKey, {
   }),
   styleFor: (id: string) =>
     lifted?.id === id && lifted.moved
-      ? { transform: `translateX(${lifted.x - lifted.origin}px)`, zIndex: '1' }
+      ? { transform: `translateX(${cssPixels(lifted.x - lifted.origin)}px)`, zIndex: '1' }
       : undefined,
 })
 </script>
@@ -689,6 +738,7 @@ provide(filterLiftKey, {
           <c-filter-item
             :address-options="addressOptions"
             :connection-options="connectionOptions"
+            :definitions="offered"
             :focus-id="focusId"
             :group-target="groupTargetId === item.id"
             :item="item"
@@ -709,7 +759,8 @@ provide(filterLiftKey, {
       <input
         ref="inputElement"
         v-model="search"
-        class="w-full bg-transparent py-0.5 font-mono text-[11px] outline-none"
+        aria-label="Filter"
+        class="w-full bg-transparent py-0.5 font-mono text-2xs outline-none"
         placeholder=""
         spellcheck="false"
         type="text"
@@ -758,16 +809,18 @@ provide(filterLiftKey, {
         </button>
         <button
           v-for="(suggestion, index) in valueSuggestions"
-          :key="`${suggestion.definition.kind}=${suggestion.value}`"
+          :key="suggestionKey(suggestion)"
           class="flex w-full cursor-pointer items-baseline gap-0 px-2 py-0.5 text-left"
           :class="index + valuesOffset === highlighted && 'bg-accented/60'"
           type="button"
-          @mousedown.prevent="acceptValue(suggestion)"
+          @mousedown.prevent="acceptSuggestion(suggestion)"
           @mousemove="highlighted = index + valuesOffset"
         >
-          <c-text inline variant="mono-sm">{{ suggestion.definition.label }}</c-text>
+          <c-text inline variant="mono-sm">{{ describeDefinition(suggestion.definition) }}</c-text>
           <c-text class="text-muted truncate" inline variant="mono-xs"
-            >: {{ typeLabel(suggestion.definition.input) }} = "{{ suggestion.value }}"</c-text
+            >: {{ typeLabel(suggestion.definition.input) }}
+            {{ operatorLabels[suggestion.operator] }}
+            {{ suggestion.value == null ? '' : JSON.stringify(suggestion.value) }}</c-text
           >
           <!-- Says which row Tab lands on, that being the only way to reach it without leaving
           the keys the typing is already on. -->
@@ -783,14 +836,14 @@ provide(filterLiftKey, {
         one. -->
         <button
           v-for="(definition, index) in suggestions"
-          :key="definition.kind"
+          :key="definitionKey(definition)"
           class="flex w-full cursor-pointer items-baseline gap-0 px-2 py-0.5 text-left"
           :class="index + fieldsOffset === highlighted && 'bg-accented/60'"
           type="button"
           @mousedown.prevent="accept(definition)"
           @mousemove="highlighted = index + fieldsOffset"
         >
-          <c-text inline variant="mono-sm">{{ definition.label }}</c-text>
+          <c-text inline variant="mono-sm">{{ describeDefinition(definition) }}</c-text>
           <c-text class="text-muted" inline variant="mono-xs"
             >: {{ typeLabel(definition.input) }}</c-text
           >

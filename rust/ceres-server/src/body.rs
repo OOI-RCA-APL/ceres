@@ -83,6 +83,21 @@ impl Body {
         }
     }
 
+    pub fn optional_bool(&mut self, field: &'static str) -> Option<bool> {
+        match self.fields.get(field) {
+            None | Some(Value::Null) => None,
+            Some(Value::Bool(value)) => Some(*value),
+            Some(_) => {
+                self.problems.push(Problem::new(
+                    "bool_type",
+                    &["body", field],
+                    "Input should be a valid boolean",
+                ));
+                None
+            }
+        }
+    }
+
     pub fn required_uuid(&mut self, field: &'static str) -> Option<Uuid> {
         let text = self.required_string(field)?;
         match text.parse() {

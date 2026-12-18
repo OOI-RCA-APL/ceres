@@ -1,4 +1,4 @@
-from typing import TYPE_CHECKING, ClassVar, Unpack, override
+from typing import TYPE_CHECKING, ClassVar, override
 
 from ceres.__internal__.entity import (
     BaseEntityManager,
@@ -11,22 +11,23 @@ from ceres.__internal__.models.permissions import (
     GroupPermissionCreate,
     GroupPermissionField,
     GroupPermissionFilter,
-    GroupPermissionFilterArgs,
     GroupPermissionOrder,
     GroupPermissionUpdate,
+    GroupPermissionWhere,
     PermissionTargetType,
     UserPermissionCreate,
     UserPermissionField,
     UserPermissionFilter,
-    UserPermissionFilterArgs,
     UserPermissionOrder,
     UserPermissionUpdate,
+    UserPermissionWhere,
 )
 
 if TYPE_CHECKING:
     from uuid import UUID
 
     from ceres.__internal__.protocols import DatabaseSource
+    from ceres.condition import ConditionInput
 
 __all__ = [
     "GroupPermission",
@@ -48,10 +49,9 @@ class _BaseUserPermissionQuery(
     @override
     def where(  # type: ignore
         self,
-        filter: UserPermissionFilter | None = None,
-        **kwargs: Unpack[UserPermissionFilterArgs],
+        *conditions: ConditionInput[UserPermission, UserPermissionWhere] | UserPermissionFilter,
     ) -> UserPermissionQuery:
-        return super().where(filter, **kwargs)
+        return super().where(*conditions)
 
     @override
     def _get_query_class(self) -> type[UserPermissionQuery]:
@@ -77,7 +77,6 @@ class UserPermissionManager(
         UserPermissionCreate,
         UserPermissionUpdate,
         UserPermissionFilter,
-        UserPermissionFilterArgs,
     ],
     _BaseUserPermissionQuery,
 ):
@@ -105,7 +104,11 @@ class UserPermissionManager(
         Returns:
             The matching permission, or `None` if no grant exists.
         """
-        return await self.where(user_id=user_id, target_type=target_type, target=target).first()
+        return await self.where(
+            UserPermission.user_id == user_id,
+            UserPermission.target_type == target_type,
+            UserPermission.target == target,
+        ).first()
 
 
 class UserPermission(
@@ -119,7 +122,7 @@ class UserPermission(
     Create = UserPermissionCreate
     Update = UserPermissionUpdate
     Filter = UserPermissionFilter
-    FilterArgs = UserPermissionFilterArgs
+    Where = UserPermissionWhere
     Field = UserPermissionField
     Order = UserPermissionOrder
 
@@ -139,10 +142,9 @@ class _BaseGroupPermissionQuery(
     @override
     def where(  # type: ignore
         self,
-        filter: GroupPermissionFilter | None = None,
-        **kwargs: Unpack[GroupPermissionFilterArgs],
+        *conditions: ConditionInput[GroupPermission, GroupPermissionWhere] | GroupPermissionFilter,
     ) -> GroupPermissionQuery:
-        return super().where(filter, **kwargs)
+        return super().where(*conditions)
 
     @override
     def _get_query_class(self) -> type[GroupPermissionQuery]:
@@ -168,7 +170,6 @@ class GroupPermissionManager(
         GroupPermissionCreate,
         GroupPermissionUpdate,
         GroupPermissionFilter,
-        GroupPermissionFilterArgs,
     ],
     _BaseGroupPermissionQuery,
 ):
@@ -196,7 +197,11 @@ class GroupPermissionManager(
         Returns:
             The matching permission, or `None` if no grant exists.
         """
-        return await self.where(group_id=group_id, target_type=target_type, target=target).first()
+        return await self.where(
+            GroupPermission.group_id == group_id,
+            GroupPermission.target_type == target_type,
+            GroupPermission.target == target,
+        ).first()
 
 
 class GroupPermission(
@@ -210,7 +215,7 @@ class GroupPermission(
     Create = GroupPermissionCreate
     Update = GroupPermissionUpdate
     Filter = GroupPermissionFilter
-    FilterArgs = GroupPermissionFilterArgs
+    Where = GroupPermissionWhere
     Field = GroupPermissionField
     Order = GroupPermissionOrder
 

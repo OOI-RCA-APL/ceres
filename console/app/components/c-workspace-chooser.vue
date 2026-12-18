@@ -186,12 +186,12 @@ function onSelect(item: CommandPaletteItem & { workspace?: Workspace }) {
     <c-tabs
       v-if="tabbed"
       class="w-full p-2 pb-0"
-      color="primary"
+      color="neutral"
       :content="false"
       :items="tabs"
       :model-value="kind"
       size="xs"
-      :ui="{ list: 'w-full', trigger: 'flex-1 justify-center data-[state=active]:text-white' }"
+      :ui="{ list: 'w-full', trigger: 'flex-1 justify-center' }"
       variant="pill"
       @update:model-value="chooseKind"
     >

@@ -2,10 +2,16 @@
 import type { DropdownMenuItem } from '@nuxt/ui'
 import { inject } from 'vue'
 
-import { getFilterDefinition } from '@/filters/definitions'
+import {
+  describeDefinition,
+  findDefinition,
+  operatorLabels,
+  textOperators,
+} from '@/filters/definitions'
+import type { FilterDefinition } from '@/filters/definitions'
 import { filterLiftKey } from '@/filters/lift'
 import { isBlock } from '@/filters/model'
-import type { FilterItem } from '@/filters/model'
+import type { FilterCondition, FilterItem } from '@/filters/model'
 import icons from '@/icons'
 
 const {
@@ -16,6 +22,7 @@ const {
   focusId = null,
   addressOptions = [],
   connectionOptions = [],
+  definitions = [],
 } = defineProps<{
   item: FilterItem
   /** Whether the root item renders highlighted. Children never highlight on their own. */
@@ -28,14 +35,16 @@ const {
   focusId?: string | null
   addressOptions?: readonly string[]
   connectionOptions?: readonly string[]
+  /** The fields the bar offers, data fields included, each condition reading its own. */
+  definitions?: readonly FilterDefinition[]
 }>()
 
 // The bar carries a lifted chip, since where it lands is a root position only the bar knows.
 const lift = inject(filterLiftKey, null)
 
 const emit = defineEmits<{
-  /** A condition's value changed, `id` naming the condition wherever it nests. */
-  change: [id: string, value: unknown]
+  /** A condition's operator or value changed, `id` naming the condition wherever it nests. */
+  change: [id: string, changes: Partial<Pick<FilterCondition, 'operator' | 'value'>>]
   /** The X on a condition or block, `id` naming the item to remove. */
   remove: [id: string]
   /** A value input finished, so the bar can return focus to its own input. */
@@ -51,7 +60,21 @@ const operatorItems = $computed<DropdownMenuItem[]>(() =>
   })),
 )
 
-const definition = $computed(() => (isBlock(item) ? null : getFilterDefinition(item.kind)))
+const definition = $computed(() => (isBlock(item) ? null : findDefinition(definitions, item.field)))
+
+/** The comparisons a condition switches between, its own kept even where its field offers it no
+longer. */
+const comparisonItems = $computed<DropdownMenuItem[]>(() => {
+  if (isBlock(item)) {
+    return []
+  }
+
+  const operators = definition?.operators ?? textOperators
+  return [...new Set([item.operator, ...operators])].map((operator) => ({
+    label: operatorLabels[operator],
+    onSelect: () => emit('change', item.id, { operator }),
+  }))
+})
 </script>
 
 <template>
@@ -86,10 +109,11 @@ const definition = $computed(() => (isBlock(item) ? null : getFilterDefinition(i
       <c-filter-item
         :address-options="addressOptions"
         :connection-options="connectionOptions"
+        :definitions="definitions"
         :focus-id="focusId"
         :item="child"
         nested
-        @change="(id, value) => emit('change', id, value)"
+        @change="(id, changes) => emit('change', id, changes)"
         @commit="emit('commit')"
         @operator="(id, op) => emit('operator', id, op)"
         @remove="(id) => emit('remove', id)"
@@ -123,8 +147,20 @@ const definition = $computed(() => (isBlock(item) ? null : getFilterDefinition(i
     v-on="nested ? (lift?.handlers(item.id) ?? {}) : {}"
   >
     <c-text class="text-muted" inline variant="mono-xs">
-      {{ definition?.label ?? item.kind }}:
+      {{ definition == null ? item.field : describeDefinition(definition) }}
     </c-text>
+    <!-- The comparison is the condition's own control, switched where it reads. -->
+    <c-dropdown-menu :items="comparisonItems" size="sm">
+      <button
+        :aria-label="`Comparison: ${operatorLabels[item.operator]}`"
+        class="text-muted hover:text-default cursor-pointer px-0.5"
+        type="button"
+        @click.stop
+        @pointerdown.stop
+      >
+        <c-text inline variant="mono-xs">{{ operatorLabels[item.operator] }}</c-text>
+      </button>
+    </c-dropdown-menu>
     <c-filter-value-input
       :address-options="addressOptions"
       :autofocus="focusId === item.id"
@@ -132,7 +168,7 @@ const definition = $computed(() => (isBlock(item) ? null : getFilterDefinition(i
       :input="definition?.input ?? { type: 'text' }"
       :model-value="item.value"
       @commit="emit('commit')"
-      @update:model-value="(value) => emit('change', item.id, value)"
+      @update:model-value="(value) => emit('change', item.id, { value })"
     />
     <button
       class="text-muted hover:text-default flex cursor-pointer items-center p-0.5"

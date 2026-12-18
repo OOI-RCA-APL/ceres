@@ -6,6 +6,8 @@
 
 use std::time::Duration;
 
+use serde::de::DeserializeOwned;
+
 use crate::error::{Result, fail, failure};
 use crate::project::{Project, ServerInfo};
 
@@ -32,6 +34,11 @@ impl Client {
     pub fn connect_alive(project: &Project) -> Option<Self> {
         let client = Self::connect(project).ok()?;
         if client.alive() { Some(client) } else { None }
+    }
+
+    /// The setup code the running engine admits first-account setup with, if any.
+    pub fn setup_code(&self) -> Option<&str> {
+        self.info.setup_code.as_deref()
     }
 
     /// Check whether the server is reachable and responding.
@@ -203,6 +210,11 @@ fn agent(timeout: Option<Duration>) -> ureq::Agent {
         .into()
 }
 
+/// Parse a response body the engine answered with.
+pub(crate) fn parse<T: DeserializeOwned>(body: &str) -> Result<T> {
+    serde_json::from_str(body).map_err(|error| failure!("Received an invalid response. {error}"))
+}
+
 /// Percent-encode a query parameter value or a path segment.
 pub(crate) fn encode(value: &str) -> String {
     let mut encoded = String::with_capacity(value.len());
@@ -258,6 +270,7 @@ mod tests {
             info: ServerInfo {
                 port,
                 token: "token".into(),
+                setup_code: None,
             },
         };
 

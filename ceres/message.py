@@ -1,14 +1,13 @@
-from collections.abc import Callable
 from typing import TYPE_CHECKING, ClassVar, Unpack, override
 
 from ceres.__internal__.entity import (
     BaseEntityManager,
-    BaseEntityQuery,
     ConcreteEntity,
     EntityNaming,
     EntityOutputChannel,
     EntityQuery,
     Filtering,
+    WhereRecordKeys,
 )
 from ceres.__internal__.manager import BaseNodeManager
 from ceres.__internal__.models.messages import (
@@ -19,31 +18,33 @@ from ceres.__internal__.models.messages import (
     MessageDirectionRaw,
     MessageField,
     MessageFilter,
-    MessageFilterArgs,
     MessageOrder,
     MessageUpdate,
+    MessageWhere,
 )
-from ceres.__internal__.record import BaseRecord
+from ceres.__internal__.record import BaseRecord, RecordQuery
 
 if TYPE_CHECKING:
     from uuid import UUID
 
     from ceres.__internal__.protocols import DatabaseSource, NodeSource
+    from ceres.condition import ConditionInput
 
 __all__ = [
     "Message",
     "MessageDirectionInput",
     "MessageDirectionRaw",
+    "MessageWhere",
 ]
 
 
 class _BaseMessageQuery(
-    BaseEntityQuery[
+    RecordQuery[
         "Message",
         MessageFilter,
         MessageUpdate,
         "MessageQuery",
-    ]
+    ],
 ):
     __slots__ = ()
 
@@ -54,10 +55,10 @@ class _BaseMessageQuery(
     @override
     def where(  # type: ignore
         self,
-        filter: MessageFilter | None = None,
-        **kwargs: Unpack[MessageFilterArgs],
+        *conditions: ConditionInput[Message, MessageWhere] | MessageFilter,
+        **keys: Unpack[WhereRecordKeys],
     ) -> MessageQuery:
-        return super().where(filter, **kwargs)
+        return super().where(*conditions, **keys)
 
 
 class MessageQuery(
@@ -79,7 +80,6 @@ class MessageManager(
         MessageCreate,
         MessageUpdate,
         MessageFilter,
-        MessageFilterArgs,
     ],
     _BaseMessageQuery,
 ):
@@ -91,7 +91,7 @@ class MessageManager(
         self,
         source: DatabaseSource,
         /,
-        filtering: Filtering[MessageFilter] = None,
+        filtering: Filtering = None,
     ) -> None:
         super().__init__(source, Message, filtering)
 
@@ -104,7 +104,7 @@ class MessageManager(
         Returns:
             The matching message, or `None` if no message with that id exists.
         """
-        return await self.where(id=id).first()
+        return await self.where(Message.id == id).first()
 
 
 class BoundMessageManager(MessageManager, BaseNodeManager):
@@ -116,7 +116,7 @@ class BoundMessageManager(MessageManager, BaseNodeManager):
         self,
         source: NodeSource,
         /,
-        filtering: Filtering[MessageFilter] = None,
+        filtering: Filtering = None,
     ) -> None:
         super().__init__(source, filtering)
 
@@ -128,7 +128,7 @@ class BoundMessageManager(MessageManager, BaseNodeManager):
         return MessageOutputChannel(
             self.__node__.events.stream.every(MessageSentEvent, MessageReceivedEvent)
             .map(lambda event: event.message)
-            .where(lambda message: self._get_resolved_filter().matches(message))
+            .keep(lambda message: self._get_resolved_filter().matches(message))
         )
 
 
@@ -136,7 +136,6 @@ class MessageOutputChannel(
     EntityOutputChannel[
         "Message",
         MessageFilter,
-        MessageFilterArgs,
     ]
 ):
     """Output channel for streaming `Message` instances with filtering helpers."""
@@ -146,6 +145,10 @@ class MessageOutputChannel(
     @override
     def _get_filter_class(self) -> type[MessageFilter]:
         return MessageFilter
+
+    @override
+    def _get_entity_class(self) -> type[Message]:
+        return Message
 
     @property
     def received(self) -> MessageOutputChannel:
@@ -160,21 +163,19 @@ class MessageOutputChannel(
     @override
     def where(  # type: ignore
         self,
-        filter: MessageFilter | Callable[[Message], bool] | None = None,
-        /,
-        **kwargs: Unpack[MessageFilterArgs],
+        *conditions: ConditionInput[Message, MessageWhere] | MessageFilter,
+        **keys: Unpack[WhereRecordKeys],
     ) -> MessageOutputChannel:
         """Return a new channel that only yields messages matching the given filter.
 
         Args:
-            filter: A `MessageFilter`, a callable predicate, or `None` to filter by keyword
-                arguments only.
-            **kwargs: Additional filter fields forwarded to `MessageFilter`.
+            *conditions: Conditions in any form `.where(...)` takes, all of which hold.
+            **keys: The `after` and `before` window and the `root` of relative selectors.
 
         Returns:
             A filtered `MessageOutputChannel`.
         """
-        return super().where(filter, **kwargs)
+        return super().where(*conditions, **keys)
 
 
 class Message(
@@ -195,7 +196,7 @@ class Message(
     Create = MessageCreate
     Update = MessageUpdate
     Filter = MessageFilter
-    FilterArgs = MessageFilterArgs
+    Where = MessageWhere
     Field = MessageField
     Order = MessageOrder
     Direction = MessageDirection

@@ -71,6 +71,9 @@ export type ErrorType =
   | 'already-exists-error'
   | 'bad-credentials-error'
   | 'not-permitted-error'
+  | 'setup-closed-error'
+  | 'invite-invalid-error'
+  | 'reset-invalid-error'
   | 'validation-failed-error'
 
 type BaseErrorInfo = {
@@ -84,5 +87,6 @@ export type ErrorInfo = BaseErrorInfo &
     | { type: 'non-json-response-error'; message: string }
     | { type: 'response-parse-error'; issues: z.core.$ZodIssue[] }
     | { type: 'request-timeout-error'; timeout: number }
+    | { type: 'user-variable-changed-error'; revision: number | null }
     | { type: string }
   )

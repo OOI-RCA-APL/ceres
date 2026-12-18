@@ -5,11 +5,11 @@ import subprocess
 from asyncio import sleep
 from collections.abc import AsyncIterator, Awaitable, Callable, Iterable, Sequence
 from contextlib import asynccontextmanager
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from functools import cache
 from pathlib import Path
 from random import choice, randbytes, shuffle
-from string import ascii_letters, printable
+from string import ascii_letters, hexdigits, printable
 from typing import TYPE_CHECKING, Any, NotRequired, TypedDict
 
 from ceres import (
@@ -25,18 +25,15 @@ from ceres import (
     MessageDirection,
     Particle,
     PermissionTargetType,
-    Setting,
     User,
+    UserInvite,
+    UserPasswordReset,
     UserPermission,
+    UserVariable,
     Variable,
     utc,
 )
 from ceres.__internal__.auth import get_password_hash
-from ceres.__internal__.entity import (
-    BaseAddressEntityFilterArgs,
-    BaseEntityFilterArgs,
-    BaseUUIDEntityFilterArgs,
-)
 from ceres.__internal__.utilities.collections import group_by
 from ceres.__internal__.utilities.randomize import randstr
 from ceres.concurrency import awaitify
@@ -46,10 +43,7 @@ from ceres.database import Database
 from ceres.timing import set_fake_now
 
 if TYPE_CHECKING:
-    from ceres.__internal__.record import BaseRecordFilterArgs
-    from ceres.alert import AlertFilterArgs
     from ceres.item import Item
-    from ceres.particle import ParticleFilterArgs
     from ceres.record import Record
 
 
@@ -102,16 +96,16 @@ async def wait_for_condition(
         await sleep(0.05)
 
 
-class FilterTest[TFilter: BaseEntityFilterArgs](TypedDict):
+class FilterTest(TypedDict):
     filter: JSONDict
     keys: Sequence[str] | None
     update: NotRequired[JSONDict]
 
 
-class FilterTestGroup[TFilter: BaseEntityFilterArgs](TypedDict):
+class FilterTestGroup(TypedDict):
     order: NotRequired[MaybeSequence[str] | None]
     entities: dict[str, dict[str, Any]]
-    tests: list[FilterTest[TFilter]]
+    tests: list[FilterTest]
 
 
 async def _iterate(executor: Any):
@@ -186,7 +180,7 @@ async def execute_filter_test(
         async with query as results:
             return await results.all()
 
-    async def run(test: FilterTest[BaseEntityFilterArgs]):
+    async def run(test: FilterTest):
         Filter = cls.Filter
 
         filter_kwargs: Any = test["filter"]
@@ -206,14 +200,14 @@ async def execute_filter_test(
         first = expected[0] if expected else None
 
         assert filter == Filter(**filter_kwargs)
-        assert manager.where(filter) == manager.where(**filter_kwargs)
-        assert manager.where(filter) == manager.where(**filter_kwargs)
-        assert manager.where(filter).select() == manager.where(**filter_kwargs).select()
-        assert manager.where(filter).delete() == manager.where(**filter_kwargs).delete()
+        assert manager.where(filter) == manager._narrowed((), filter_kwargs)
+        assert manager.where(filter) == manager._narrowed((), filter_kwargs)
+        assert manager.where(filter).select() == manager._narrowed((), filter_kwargs).select()
+        assert manager.where(filter).delete() == manager._narrowed((), filter_kwargs).delete()
         if update:
-            assert manager.where(filter).update(update) == manager.where(**filter_kwargs).update(
-                update
-            )
+            assert manager.where(filter).update(update) == manager._narrowed(
+                (), filter_kwargs
+            ).update(update)
 
         assert unordered(await manager.where(filter)) == unordered(expected)
         assert await manager.where(filter).select() == expected
@@ -392,7 +386,7 @@ async def arbitrary(cls: type[Entity], values: JSONDict) -> list[Entity]:
             )
         ]
 
-    if cls is Setting:
+    if cls is UserVariable:
         user_id = values.get("user_id") or str(uuid7())
         user = (await arbitrary(User, {"id": user_id}))[0]
         return [
@@ -403,6 +397,24 @@ async def arbitrary(cls: type[Entity], values: JSONDict) -> list[Entity]:
                     "user_id": user_id,
                     "name": randstr(printable, 8),
                     "value": 0,
+                    **values,
+                },
+            ),
+        ]
+
+    if cls is UserInvite or cls is UserPasswordReset:
+        user_id = values.get("user_id") or str(uuid7())
+        user = (await arbitrary(User, {"id": user_id}))[0]
+        created = utc()
+        return [
+            user,
+            validate(
+                cls,
+                {
+                    "user_id": user_id,
+                    "token": randstr(hexdigits.lower()[:16], 64),
+                    "expires": created + timedelta(hours=1),
+                    "created": created,
                     **values,
                 },
             ),
@@ -498,18 +510,17 @@ async def execute_string_filter_test(
     cls: type[Entity],
     field: str,
     *,
-    prefixed: bool = True,
     equals: bool = True,
     contains: bool = True,
     prefix: bool = True,
     suffix: bool = True,
 ):
     equals_field = field
-    contains_field = f"{field}_contains" if prefixed else "contains"
-    prefix_field = f"{field}_prefix" if prefixed else "prefix"
-    suffix_field = f"{field}_suffix" if prefixed else "suffix"
+    contains_field = "contains"
+    prefix_field = "starts-with"
+    suffix_field = "ends-with"
 
-    group: FilterTestGroup[BaseEntityFilterArgs] = {
+    group: FilterTestGroup = {
         "order": field,
         "entities": {
             "ABC": {field: "ABC"},
@@ -535,15 +546,18 @@ async def execute_string_filter_test(
             # Contains
             *(
                 [
-                    {"filter": {contains_field: ""}, "keys": None},
-                    {"filter": {contains_field: []}, "keys": []},
-                    {"filter": {contains_field: "ab"}, "keys": ["abc"]},
-                    {"filter": {contains_field: ["ab"]}, "keys": ["abc"]},
-                    {"filter": {contains_field: "ba"}, "keys": ["cba"]},
-                    {"filter": {contains_field: ["ab", "ba"]}, "keys": ["abc", "cba"]},
-                    {"filter": {contains_field: "A"}, "keys": ["ABC", "CBA"]},
-                    {"filter": {contains_field: "CBA"}, "keys": ["CBA"]},
-                    {"filter": {contains_field: ["", "CBA"]}, "keys": None},
+                    {"filter": {"where": [{field: {contains_field: ""}}]}, "keys": None},
+                    {"filter": {"where": [{field: {contains_field: []}}]}, "keys": []},
+                    {"filter": {"where": [{field: {contains_field: "ab"}}]}, "keys": ["abc"]},
+                    {"filter": {"where": [{field: {contains_field: ["ab"]}}]}, "keys": ["abc"]},
+                    {"filter": {"where": [{field: {contains_field: "ba"}}]}, "keys": ["cba"]},
+                    {
+                        "filter": {"where": [{field: {contains_field: ["ab", "ba"]}}]},
+                        "keys": ["abc", "cba"],
+                    },
+                    {"filter": {"where": [{field: {contains_field: "A"}}]}, "keys": ["ABC", "CBA"]},
+                    {"filter": {"where": [{field: {contains_field: "CBA"}}]}, "keys": ["CBA"]},
+                    {"filter": {"where": [{field: {contains_field: ["", "CBA"]}}]}, "keys": None},
                 ]
                 if contains
                 else []
@@ -551,14 +565,17 @@ async def execute_string_filter_test(
             # Prefix
             *(
                 [
-                    {"filter": {prefix_field: ""}, "keys": None},
-                    {"filter": {prefix_field: []}, "keys": []},
-                    {"filter": {prefix_field: "a"}, "keys": ["abc"]},
-                    {"filter": {prefix_field: ["a"]}, "keys": ["abc"]},
-                    {"filter": {prefix_field: "abc"}, "keys": ["abc"]},
-                    {"filter": {prefix_field: "AB"}, "keys": ["ABC"]},
-                    {"filter": {prefix_field: ["CB", "c"]}, "keys": ["CBA", "cba"]},
-                    {"filter": {prefix_field: ["", "CBA"]}, "keys": None},
+                    {"filter": {"where": [{field: {prefix_field: ""}}]}, "keys": None},
+                    {"filter": {"where": [{field: {prefix_field: []}}]}, "keys": []},
+                    {"filter": {"where": [{field: {prefix_field: "a"}}]}, "keys": ["abc"]},
+                    {"filter": {"where": [{field: {prefix_field: ["a"]}}]}, "keys": ["abc"]},
+                    {"filter": {"where": [{field: {prefix_field: "abc"}}]}, "keys": ["abc"]},
+                    {"filter": {"where": [{field: {prefix_field: "AB"}}]}, "keys": ["ABC"]},
+                    {
+                        "filter": {"where": [{field: {prefix_field: ["CB", "c"]}}]},
+                        "keys": ["CBA", "cba"],
+                    },
+                    {"filter": {"where": [{field: {prefix_field: ["", "CBA"]}}]}, "keys": None},
                 ]
                 if prefix
                 else []
@@ -566,14 +583,17 @@ async def execute_string_filter_test(
             # Suffix
             *(
                 [
-                    {"filter": {suffix_field: ""}, "keys": None},
-                    {"filter": {suffix_field: []}, "keys": []},
-                    {"filter": {suffix_field: "c"}, "keys": ["abc"]},
-                    {"filter": {suffix_field: "abc"}, "keys": ["abc"]},
-                    {"filter": {suffix_field: ["abc"]}, "keys": ["abc"]},
-                    {"filter": {suffix_field: "BC"}, "keys": ["ABC"]},
-                    {"filter": {suffix_field: ["BA", "a"]}, "keys": ["CBA", "cba"]},
-                    {"filter": {suffix_field: ["", "CBA"]}, "keys": None},
+                    {"filter": {"where": [{field: {suffix_field: ""}}]}, "keys": None},
+                    {"filter": {"where": [{field: {suffix_field: []}}]}, "keys": []},
+                    {"filter": {"where": [{field: {suffix_field: "c"}}]}, "keys": ["abc"]},
+                    {"filter": {"where": [{field: {suffix_field: "abc"}}]}, "keys": ["abc"]},
+                    {"filter": {"where": [{field: {suffix_field: ["abc"]}}]}, "keys": ["abc"]},
+                    {"filter": {"where": [{field: {suffix_field: "BC"}}]}, "keys": ["ABC"]},
+                    {
+                        "filter": {"where": [{field: {suffix_field: ["BA", "a"]}}]},
+                        "keys": ["CBA", "cba"],
+                    },
+                    {"filter": {"where": [{field: {suffix_field: ["", "CBA"]}}]}, "keys": None},
                 ]
                 if suffix
                 else []
@@ -594,11 +614,11 @@ async def execute_email_filter_test(
     suffix: bool = True,
 ):
     equals_field = field
-    contains_field = f"{field}_contains"
-    prefix_field = f"{field}_prefix"
-    suffix_field = f"{field}_suffix"
+    contains_field = "icontains"
+    prefix_field = "istarts-with"
+    suffix_field = "iends-with"
 
-    group: FilterTestGroup[BaseEntityFilterArgs] = {
+    group: FilterTestGroup = {
         "order": field,
         "entities": {
             "jake": {field: "jake@jake.com"},
@@ -620,37 +640,49 @@ async def execute_email_filter_test(
                 "keys": ["nancy", "sarah"],
             },
             # Contains
-            {"filter": {contains_field: ""}, "keys": None},
-            {"filter": {contains_field: "@"}, "keys": None},
-            {"filter": {contains_field: []}, "keys": []},
-            {"filter": {contains_field: "none"}, "keys": []},
-            {"filter": {contains_field: "ake"}, "keys": ["jake"]},
-            {"filter": {contains_field: "AKE"}, "keys": ["jake"]},
-            {"filter": {contains_field: ["AKE"]}, "keys": ["jake"]},
-            {"filter": {contains_field: ".co"}, "keys": ["jake", "nancy"]},
-            {"filter": {contains_field: ".CO"}, "keys": ["jake", "nancy"]},
-            {"filter": {contains_field: [".co", ".CO"]}, "keys": ["jake", "nancy"]},
-            {"filter": {contains_field: ["Jake", "RaH"]}, "keys": ["jake", "sarah"]},
+            {"filter": {"where": [{field: {contains_field: ""}}]}, "keys": None},
+            {"filter": {"where": [{field: {contains_field: "@"}}]}, "keys": None},
+            {"filter": {"where": [{field: {contains_field: []}}]}, "keys": []},
+            {"filter": {"where": [{field: {contains_field: "none"}}]}, "keys": []},
+            {"filter": {"where": [{field: {contains_field: "ake"}}]}, "keys": ["jake"]},
+            {"filter": {"where": [{field: {contains_field: "AKE"}}]}, "keys": ["jake"]},
+            {"filter": {"where": [{field: {contains_field: ["AKE"]}}]}, "keys": ["jake"]},
+            {"filter": {"where": [{field: {contains_field: ".co"}}]}, "keys": ["jake", "nancy"]},
+            {"filter": {"where": [{field: {contains_field: ".CO"}}]}, "keys": ["jake", "nancy"]},
+            {
+                "filter": {"where": [{field: {contains_field: [".co", ".CO"]}}]},
+                "keys": ["jake", "nancy"],
+            },
+            {
+                "filter": {"where": [{field: {contains_field: ["Jake", "RaH"]}}]},
+                "keys": ["jake", "sarah"],
+            },
             # Prefix
-            {"filter": {prefix_field: ""}, "keys": None},
-            {"filter": {prefix_field: []}, "keys": []},
-            {"filter": {prefix_field: ["none"]}, "keys": []},
-            {"filter": {prefix_field: "jake"}, "keys": ["jake"]},
-            {"filter": {prefix_field: "JAKE"}, "keys": ["jake"]},
-            {"filter": {prefix_field: ["JAKE"]}, "keys": ["jake"]},
-            {"filter": {prefix_field: "j"}, "keys": ["jake", "john"]},
-            {"filter": {prefix_field: "J"}, "keys": ["jake", "john"]},
-            {"filter": {prefix_field: ["j", "J"]}, "keys": ["jake", "john"]},
-            {"filter": {prefix_field: ["nancy@NAN", "sAr"]}, "keys": ["nancy", "sarah"]},
+            {"filter": {"where": [{field: {prefix_field: ""}}]}, "keys": None},
+            {"filter": {"where": [{field: {prefix_field: []}}]}, "keys": []},
+            {"filter": {"where": [{field: {prefix_field: ["none"]}}]}, "keys": []},
+            {"filter": {"where": [{field: {prefix_field: "jake"}}]}, "keys": ["jake"]},
+            {"filter": {"where": [{field: {prefix_field: "JAKE"}}]}, "keys": ["jake"]},
+            {"filter": {"where": [{field: {prefix_field: ["JAKE"]}}]}, "keys": ["jake"]},
+            {"filter": {"where": [{field: {prefix_field: "j"}}]}, "keys": ["jake", "john"]},
+            {"filter": {"where": [{field: {prefix_field: "J"}}]}, "keys": ["jake", "john"]},
+            {"filter": {"where": [{field: {prefix_field: ["j", "J"]}}]}, "keys": ["jake", "john"]},
+            {
+                "filter": {"where": [{field: {prefix_field: ["nancy@NAN", "sAr"]}}]},
+                "keys": ["nancy", "sarah"],
+            },
             # # Suffix
-            {"filter": {suffix_field: ""}, "keys": None},
-            {"filter": {suffix_field: []}, "keys": []},
-            {"filter": {suffix_field: ["none"]}, "keys": []},
-            {"filter": {suffix_field: "jake.com"}, "keys": ["jake"]},
-            {"filter": {suffix_field: "JAKE.COM"}, "keys": ["jake"]},
-            {"filter": {suffix_field: ["JAKE.COM"]}, "keys": ["jake"]},
-            {"filter": {suffix_field: ".com"}, "keys": ["jake", "nancy"]},
-            {"filter": {suffix_field: [".org", ".io"]}, "keys": ["john", "sarah"]},
+            {"filter": {"where": [{field: {suffix_field: ""}}]}, "keys": None},
+            {"filter": {"where": [{field: {suffix_field: []}}]}, "keys": []},
+            {"filter": {"where": [{field: {suffix_field: ["none"]}}]}, "keys": []},
+            {"filter": {"where": [{field: {suffix_field: "jake.com"}}]}, "keys": ["jake"]},
+            {"filter": {"where": [{field: {suffix_field: "JAKE.COM"}}]}, "keys": ["jake"]},
+            {"filter": {"where": [{field: {suffix_field: ["JAKE.COM"]}}]}, "keys": ["jake"]},
+            {"filter": {"where": [{field: {suffix_field: ".com"}}]}, "keys": ["jake", "nancy"]},
+            {
+                "filter": {"where": [{field: {suffix_field: [".org", ".io"]}}]},
+                "keys": ["john", "sarah"],
+            },
         ],
     }
 
@@ -658,13 +690,13 @@ async def execute_email_filter_test(
 
 
 async def execute_address_filter_test(cls: type[Item]):
-    group: FilterTestGroup[BaseAddressEntityFilterArgs] = {
+    group: FilterTestGroup = {
         "entities": {
+            "@": {"address": "@"},
             "@abc": {"address": "@abc"},
             "@abc.cde": {"address": "@abc.cde"},
             "@abc.cde.efg": {"address": "@abc.cde.efg"},
             "@cde": {"address": "@cde"},
-            "~": {"address": "~"},
         },
         "tests": [
             {"filter": {}, "keys": None},
@@ -672,16 +704,17 @@ async def execute_address_filter_test(cls: type[Item]):
             {"filter": {"address": "@none:all"}, "keys": []},
             {"filter": {"address": "none"}, "keys": []},
             {"filter": {"address": "none:all"}, "keys": []},
-            {"filter": {"address": "~"}, "keys": ["~"]},
+            {"filter": {"address": "@"}, "keys": ["@"]},
             {"filter": {"address": "@abc"}, "keys": ["@abc"]},
             {"filter": {"address": "@abc.cde"}, "keys": ["@abc.cde"]},
             {"filter": {"address": ["@abc", "@cde"]}, "keys": ["@abc", "@cde"]},
-            {"filter": {"address": "~:all"}, "keys": None},
+            {"filter": {"address": "@:all"}, "keys": None},
             {
-                "filter": {"address": "@:all"},
+                "filter": {"address": "@:descendants"},
                 "keys": ["@abc", "@abc.cde", "@abc.cde.efg", "@cde"],
             },
-            {"filter": {"address": "~:all|@:all"}, "keys": None},
+            {"filter": {"address": "@:children"}, "keys": ["@abc", "@cde"]},
+            {"filter": {"address": "@|@:descendants"}, "keys": None},
             # {"filter": {"address": "all"}, "keys": None}, # TODO: Fix bare all.
             {"filter": {"address": "@abc:all"}, "keys": ["@abc", "@abc.cde", "@abc.cde.efg"]},
             {"filter": {"address": "abc:all"}, "keys": ["@abc", "@abc.cde", "@abc.cde.efg"]},
@@ -702,7 +735,7 @@ async def execute_enum_filter_test(
 ):
     options = list(enum)
 
-    group: FilterTestGroup[BaseEntityFilterArgs] = {
+    group: FilterTestGroup = {
         "order": field,
         "entities": {value: {field: value} for value in options},
         "tests": [
@@ -733,14 +766,12 @@ async def execute_enum_filter_test(
 
         group["tests"].extend(
             [
-                {"filter": {f"min_{field}": None}, "keys": None},
-                {"filter": {f"min_{field}": first}, "keys": None},
-                {"filter": {f"min_{field}": second_last}, "keys": options[-2:]},
-                {"filter": {f"min_{field}": last}, "keys": [last]},
-                {"filter": {f"max_{field}": None}, "keys": None},
-                {"filter": {f"max_{field}": first}, "keys": options[:1]},
-                {"filter": {f"max_{field}": second}, "keys": options[:2]},
-                {"filter": {f"max_{field}": last}, "keys": None},
+                {"filter": {"where": [{field: {"ge": first}}]}, "keys": None},
+                {"filter": {"where": [{field: {"ge": second_last}}]}, "keys": options[-2:]},
+                {"filter": {"where": [{field: {"ge": last}}]}, "keys": [last]},
+                {"filter": {"where": [{field: {"le": first}}]}, "keys": options[:1]},
+                {"filter": {"where": [{field: {"le": second}}]}, "keys": options[:2]},
+                {"filter": {"where": [{field: {"le": last}}]}, "keys": None},
             ]
         )
 
@@ -752,7 +783,7 @@ async def execute_enum_filter_test(
 
 
 async def execute_boolean_filter_test(cls: type[Entity], field: str):
-    group: FilterTestGroup[BaseEntityFilterArgs] = {
+    group: FilterTestGroup = {
         "order": field,
         "entities": {
             "a": {field: False},
@@ -770,7 +801,7 @@ async def execute_boolean_filter_test(cls: type[Entity], field: str):
 
 
 async def execute_id_filter_test(cls: type[Entity], field: str = "id"):
-    group: FilterTestGroup[BaseUUIDEntityFilterArgs] = {
+    group: FilterTestGroup = {
         "order": field,
         "entities": {
             "a": {field: "00000000-0000-0000-0000-000000000000"},
@@ -799,11 +830,7 @@ async def execute_id_filter_test(cls: type[Entity], field: str = "id"):
 
 
 async def execute_json_data_filter_test(cls: type[Particle | Alert], field: str):
-    contains_field = f"{field}_contains"
-    prefix_field = f"{field}_prefix"
-    suffix_field = f"{field}_suffix"
-
-    group: FilterTestGroup[ParticleFilterArgs | AlertFilterArgs] = {
+    group: FilterTestGroup = {
         "entities": {
             "a": {field: {"number": 123, "name": "abc"}},
             "b": {field: {"number": 345, "name": "cba"}},
@@ -812,42 +839,11 @@ async def execute_json_data_filter_test(cls: type[Particle | Alert], field: str)
         },
         "tests": [
             {"filter": {}, "keys": None},
-            # Contains
-            {"filter": {contains_field: ""}, "keys": None},
-            {"filter": {contains_field: []}, "keys": []},
-            {"filter": {contains_field: "abc"}, "keys": ["a"]},
-            {"filter": {contains_field: '"abc"'}, "keys": ["a"]},
-            {"filter": {contains_field: "ABC"}, "keys": ["c"]},
-            {"filter": {contains_field: '"ABC",'}, "keys": ["c"]},
-            {"filter": {contains_field: '"name":'}, "keys": ["a", "b"]},
-            {"filter": {contains_field: '"NUMBERS":'}, "keys": ["c", "d"]},
-            {"filter": {contains_field: "123"}, "keys": ["a", "c"]},
-            {"filter": {contains_field: "[123]"}, "keys": ["c"]},
-            {"filter": {contains_field: ["123", ':"cba"']}, "keys": ["a", "b", "c"]},
-            # Prefix
-            {"filter": {prefix_field: ""}, "keys": None},
-            {"filter": {prefix_field: []}, "keys": []},
-            {"filter": {prefix_field: "none"}, "keys": []},
-            {"filter": {prefix_field: "{"}, "keys": None},
-            {"filter": {prefix_field: '{"number":123,'}, "keys": ["a"]},
-            {"filter": {prefix_field: '{"number"'}, "keys": ["a", "b"]},
-            {"filter": {prefix_field: '{"NAME":'}, "keys": ["c", "d"]},
-            {"filter": {prefix_field: '{"NAME":'}, "keys": ["c", "d"]},
-            {"filter": {prefix_field: "number"}, "keys": []},
-            {"filter": {prefix_field: "NUMBERS"}, "keys": []},
-            {"filter": {prefix_field: ['{"number"', '{"NAME":"CBA"']}, "keys": ["a", "b", "d"]},
-            # Suffix
-            {"filter": {suffix_field: ""}, "keys": None},
-            {"filter": {suffix_field: []}, "keys": []},
-            {"filter": {suffix_field: "none"}, "keys": []},
-            {"filter": {suffix_field: "}"}, "keys": None},
-            {"filter": {suffix_field: ',"name":"abc"}'}, "keys": ["a"]},
-            {"filter": {suffix_field: "]}"}, "keys": ["c", "d"]},
-            {"filter": {suffix_field: ',"NUMBERS":[123]}'}, "keys": ["c"]},
-            {"filter": {suffix_field: ',"NUMBERS":[345]}'}, "keys": ["d"]},
-            {"filter": {suffix_field: "number"}, "keys": []},
-            {"filter": {suffix_field: "NUMBERS"}, "keys": []},
-            {"filter": {suffix_field: ['"name":"abc"}', ',"NUMBERS":[345]}']}, "keys": ["a", "d"]},
+            {"filter": {"where": [{f"{field}.name": {"contains": "ab"}}]}, "keys": ["a"]},
+            {"filter": {"where": [{f"{field}.NAME": {"starts-with": "CB"}}]}, "keys": ["d"]},
+            {"filter": {"where": [{f"{field}.name": {"ends-with": "ba"}}]}, "keys": ["b"]},
+            {"filter": {"where": [{f"{field}.number": {"exists": True}}]}, "keys": ["a", "b"]},
+            {"filter": {"where": [{f"{field}.NUMBERS[0]": 123}]}, "keys": ["c"]},
         ],
     }
 
@@ -855,7 +851,7 @@ async def execute_json_data_filter_test(cls: type[Particle | Alert], field: str)
 
 
 async def execute_timestamp_filter_test(cls: type[Record]):
-    group: FilterTestGroup[BaseRecordFilterArgs] = {
+    group: FilterTestGroup = {
         "entities": {
             "a": {"timestamp": "2024-01-01T00:00:00Z"},
             "b": {"timestamp": "2024-01-02T00:00:00Z"},
@@ -902,9 +898,12 @@ async def execute_timestamp_filter_test(cls: type[Record]):
                 "keys": ["b", "c", "d"],
             },
             # Timespan After and Before
-            {"filter": {"after": "2024-01-01T00:00:05Z", "timespan": "2h"}, "keys": ["b", "c"]},
             {
-                "filter": {"before": "2024-01-02T00:00:00Z", "timespan": "23h"},
+                "filter": {"after": "2024-01-01T00:00:05Z", "before": "2024-01-01T02:00:05Z"},
+                "keys": ["b", "c"],
+            },
+            {
+                "filter": {"before": "2024-01-02T00:00:00Z", "after": "2024-01-01T01:00:00Z"},
                 "keys": ["c", "d"],
             },
         ],
@@ -923,16 +922,16 @@ async def execute_timestamp_filter_test(cls: type[Record]):
         "tests": [
             {"filter": {}, "keys": None},
             # Min Age
-            {"filter": {"min_age": 0}, "keys": ["a", "b", "c"]},
-            {"filter": {"min_age": "1d"}, "keys": ["a", "b"]},
-            {"filter": {"min_age": "1.5d"}, "keys": ["a"]},
-            {"filter": {"min_age": "2d"}, "keys": ["a"]},
-            {"filter": {"min_age": "3d"}, "keys": []},
+            {"filter": {"where": [{"age": {"ge": 0}}]}, "keys": ["a", "b", "c"]},
+            {"filter": {"where": [{"age": {"ge": "1d"}}]}, "keys": ["a", "b"]},
+            {"filter": {"where": [{"age": {"ge": "1.5d"}}]}, "keys": ["a"]},
+            {"filter": {"where": [{"age": {"ge": "2d"}}]}, "keys": ["a"]},
+            {"filter": {"where": [{"age": {"ge": "3d"}}]}, "keys": []},
             # # Max Age
-            {"filter": {"max_age": "1d"}, "keys": ["c", "d", "e"]},
-            {"filter": {"max_age": "1.5d"}, "keys": ["b", "c", "d", "e"]},
-            {"filter": {"max_age": "2d"}, "keys": ["b", "c", "d", "e"]},
-            {"filter": {"max_age": "3d"}, "keys": None},
+            {"filter": {"where": [{"age": {"lt": "1d"}}]}, "keys": ["c", "d", "e"]},
+            {"filter": {"where": [{"age": {"lt": "1.5d"}}]}, "keys": ["b", "c", "d", "e"]},
+            {"filter": {"where": [{"age": {"lt": "2d"}}]}, "keys": ["b", "c", "d", "e"]},
+            {"filter": {"where": [{"age": {"lt": "3d"}}]}, "keys": None},
         ],
     }
 
@@ -940,56 +939,3 @@ async def execute_timestamp_filter_test(cls: type[Record]):
         datetime(year=2024, month=1, day=3, tzinfo=UTC),
         execute_filter_test(cls, group),
     )
-
-    group: FilterTestGroup[BaseRecordFilterArgs] = {
-        "entities": {
-            "a": {"timestamp": "2024-01-01T00:00:00Z"},
-            "b": {"timestamp": "2024-01-01T01:00:00Z"},
-            "c": {"timestamp": "2024-01-01T02:00:00Z"},
-            "d": {"timestamp": "2024-01-01T03:00:00Z"},
-        },
-        "tests": [
-            {"filter": {}, "keys": None},
-            # After Hour
-            {"filter": {"after_hour": 0}, "keys": None},
-            {"filter": {"after_hour": 2}, "keys": ["c", "d"]},
-            {"filter": {"after_hour": 4}, "keys": []},
-            # Before Hour
-            {"filter": {"before_hour": 3}, "keys": ["a", "b", "c"]},
-            {"filter": {"before_hour": 4}, "keys": None},
-            {"filter": {"before_hour": 24}, "keys": None},
-            # After and Before Hour
-            {"filter": {"after_hour": 0, "before_hour": 24}, "keys": None},
-            {"filter": {"after_hour": 1, "before_hour": 3}, "keys": ["b", "c"]},
-            {"filter": {"after_hour": 3, "before_hour": 1}, "keys": ["a", "d"]},
-        ],
-    }
-
-    await execute_filter_test(cls, group)
-
-    group: FilterTestGroup[BaseRecordFilterArgs] = {
-        "entities": {
-            "a": {"timestamp": "2024-01-01T00:00:00Z"},
-            "b": {"timestamp": "2024-01-01T00:01:00Z"},
-            "c": {"timestamp": "2024-01-01T00:02:00Z"},
-            "d": {"timestamp": "2024-01-01T00:03:00Z"},
-        },
-        "tests": [
-            {"filter": {}, "keys": None},
-            # After Minute
-            {"filter": {"after_minute": 0}, "keys": None},
-            {"filter": {"after_minute": 2}, "keys": ["c", "d"]},
-            {"filter": {"after_minute": 4}, "keys": []},
-            # Before Minute
-            {"filter": {"after_minute": 0}, "keys": None},
-            {"filter": {"before_minute": 3}, "keys": ["a", "b", "c"]},
-            {"filter": {"before_minute": 4}, "keys": None},
-            {"filter": {"before_minute": 60}, "keys": None},
-            # After and Before Minute
-            {"filter": {"after_minute": 0, "before_minute": 60}, "keys": None},
-            {"filter": {"after_minute": 1, "before_minute": 3}, "keys": ["b", "c"]},
-            {"filter": {"after_minute": 3, "before_minute": 1}, "keys": ["a", "d"]},
-        ],
-    }
-
-    await execute_filter_test(cls, group)

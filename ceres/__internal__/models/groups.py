@@ -2,19 +2,19 @@
 
 """Generated models for the `groups`, `group_memberships` tables."""
 
+from collections.abc import Sequence
 from typing import TYPE_CHECKING, ClassVar, Literal, TypedDict
 from uuid import UUID
 
 from ceres.__internal__.entity import (
     BaseEntityCreate,
     BaseEntityFilter,
-    BaseEntityFilterArgs,
     BaseUUIDEntityCreate,
     BaseUUIDEntityField,
     BaseUUIDEntityFilter,
-    BaseUUIDEntityFilterArgs,
     BaseUUIDEntityOrder,
 )
+from ceres.condition import Condition, ConditionField, FieldCriteria
 from ceres.data import (
     MaybeSequence,
     Name,
@@ -28,15 +28,15 @@ __all__ = [
     "GroupCreate",
     "GroupField",
     "GroupFilter",
-    "GroupFilterArgs",
     "GroupMembershipCreate",
     "GroupMembershipField",
     "GroupMembershipFilter",
-    "GroupMembershipFilterArgs",
     "GroupMembershipOrder",
     "GroupMembershipUpdate",
+    "GroupMembershipWhere",
     "GroupOrder",
     "GroupUpdate",
+    "GroupWhere",
 ]
 
 
@@ -60,13 +60,18 @@ type GroupOrder = (
 """Ordering keys accepted by `Group` queries."""
 
 
-class GroupFilterArgs(BaseUUIDEntityFilterArgs[GroupField, GroupOrder], total=False):
-    """Keyword-argument form of `GroupFilter` for ergonomic call sites."""
-
-    name: MaybeSequence[str] | None
-    name_contains: MaybeSequence[str] | None
-    name_prefix: MaybeSequence[str] | None
-    name_suffix: MaybeSequence[str] | None
+GroupWhere = TypedDict(
+    "GroupWhere",
+    {
+        "id": FieldCriteria[UUID],
+        "name": FieldCriteria[str],
+        "and": Sequence["GroupWhere | Condition | ConditionField"],
+        "or": Sequence["GroupWhere | Condition | ConditionField"],
+        "not": "GroupWhere | Condition | ConditionField",
+    },
+    total=False,
+)
+"""Conditions on `Group` fields, all of which must hold."""
 
 
 class GroupFilter(BaseUUIDEntityFilter["Group", GroupField, GroupOrder]):
@@ -76,12 +81,6 @@ class GroupFilter(BaseUUIDEntityFilter["Group", GroupField, GroupOrder]):
 
     name: MaybeSequence[str] | None = None
     """Filter by `name` being equal to one or more given names."""
-    name_contains: MaybeSequence[str] | None = None
-    """Filter by `name` containing one or more given substrings."""
-    name_prefix: MaybeSequence[str] | None = None
-    """Filter by `name` starting with one or more given prefixes."""
-    name_suffix: MaybeSequence[str] | None = None
-    """Filter by `name` ending with one or more given suffixes."""
 
 
 class GroupCreate(BaseUUIDEntityCreate, slots=True):
@@ -117,13 +116,18 @@ type GroupMembershipOrder = Literal[
 """Ordering keys accepted by `GroupMembership` queries."""
 
 
-class GroupMembershipFilterArgs(
-    BaseEntityFilterArgs[GroupMembershipField, GroupMembershipOrder], total=False
-):
-    """Keyword-argument form of `GroupMembershipFilter` for ergonomic call sites."""
-
-    user_id: MaybeSequence[UUID] | None
-    group_id: MaybeSequence[UUID] | None
+GroupMembershipWhere = TypedDict(
+    "GroupMembershipWhere",
+    {
+        "user_id": FieldCriteria[UUID],
+        "group_id": FieldCriteria[UUID],
+        "and": Sequence["GroupMembershipWhere | Condition | ConditionField"],
+        "or": Sequence["GroupMembershipWhere | Condition | ConditionField"],
+        "not": "GroupMembershipWhere | Condition | ConditionField",
+    },
+    total=False,
+)
+"""Conditions on `GroupMembership` fields, all of which must hold."""
 
 
 class GroupMembershipFilter(
@@ -159,11 +163,11 @@ class GroupMembershipUpdate(TypedDict, total=False):
 for _model in (
     GroupCreate,
     GroupFilter,
-    GroupFilterArgs,
     GroupUpdate,
+    GroupWhere,
     GroupMembershipCreate,
     GroupMembershipFilter,
-    GroupMembershipFilterArgs,
     GroupMembershipUpdate,
+    GroupMembershipWhere,
 ):
     _model.__module__ = "ceres.group"

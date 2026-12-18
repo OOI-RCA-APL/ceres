@@ -237,9 +237,10 @@ export function displayDuration(
   let result = (seconds / divisor).toFixed(decimals)
   if (result.endsWith('.0')) {
     result = result.slice(0, result.length - '.0'.length)
-    if (!short && result === '1' && unit.endsWith('s')) {
-      unit = unit.slice(0, unit.length - 's'.length)
-    }
+  }
+
+  if (!short && result === '1' && unit.endsWith('s')) {
+    unit = unit.slice(0, unit.length - 's'.length)
   }
 
   if (hideOne && result === '1') {

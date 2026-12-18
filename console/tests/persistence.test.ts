@@ -76,4 +76,15 @@ describe('url persistence', () => {
       expect(written).toContain('tab=main')
     })
   })
+
+  // Replacing cancels a navigation still pending, such as a link the user just followed.
+  it('leaves the address alone when a change writes what it already shows', async () => {
+    at('?tab=main')
+    const { router, replace } = recordingRouter()
+    const data = usePersisted({ schema, methods: [{ type: 'url', router }] })
+
+    data.workspace = []
+    await new Promise((resolve) => setTimeout(resolve, 100))
+    expect(replace).not.toHaveBeenCalled()
+  })
 })

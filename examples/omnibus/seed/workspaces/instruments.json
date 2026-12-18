@@ -1,0 +1,281 @@
+{
+  "id": "0193e000-0000-7000-8000-000000000301",
+  "name": "Instruments",
+  "scope": "@omnibus",
+  "owner_id": null,
+  "show_when_logged_out": false,
+  "data": {
+    "meta": { "order": 0 },
+    "layout": [
+      {
+        "id": "0193e000-0000-7000-8000-000000000314",
+        "height": 280,
+        "widgets": [
+          {
+            "id": "0193e000-0000-7000-8000-000000000361",
+            "type": "meter",
+            "name": "Battery Charge",
+            "width": 30,
+            "source": {
+              "kind": "particle",
+              "address": "@omnibus",
+              "type": "sub/power",
+              "field": "charge",
+              "connection": { "kind": "named", "name": "power" }
+            },
+            "decimals": 0,
+            "warningBelow": 30,
+            "errorBelow": 15,
+            "staleAfter": "30s"
+          },
+          {
+            "id": "0193e000-0000-7000-8000-000000000362",
+            "type": "chart",
+            "name": "Bus Voltage",
+            "width": 45,
+            "timespan": 3600,
+            "entries": [
+              {
+                "id": "0193e000-0000-7000-8000-000000000363",
+                "source": {
+                  "kind": "particle",
+                  "address": "@omnibus",
+                  "type": "sub/power",
+                  "field": "voltage",
+                  "connection": { "kind": "all" }
+                }
+              }
+            ]
+          },
+          {
+            "id": "0193e000-0000-7000-8000-000000000364",
+            "type": "table",
+            "name": "Water Temperature By Sensor",
+            "width": 45,
+            "statistics": ["average", "minimum", "maximum"],
+            "span": "day",
+            "entries": [
+              {
+                "id": "0193e000-0000-7000-8000-000000000365",
+                "label": "Primary",
+                "source": {
+                  "kind": "particle",
+                  "address": "@omnibus",
+                  "type": "sub/environment",
+                  "field": "temperature",
+                  "connection": { "kind": "named", "name": "environment" }
+                }
+              },
+              {
+                "id": "0193e000-0000-7000-8000-000000000366",
+                "label": "Backup",
+                "source": {
+                  "kind": "particle",
+                  "address": "@omnibus",
+                  "type": "sub/environment",
+                  "field": "temperature",
+                  "connection": { "kind": "named", "name": "backup-environment" }
+                }
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "0193e000-0000-7000-8000-000000000311",
+        "height": 320,
+        "widgets": [
+          {
+            "id": "0193e000-0000-7000-8000-000000000321",
+            "type": "video",
+            "name": "Sonar Video",
+            "width": 60,
+            "query": "@omnibus::queries::video"
+          },
+          {
+            "id": "0193e000-0000-7000-8000-000000000322",
+            "type": "files",
+            "name": "Files",
+            "width": 60,
+            "component": "@omnibus",
+            "mount": null,
+            "path": []
+          }
+        ]
+      },
+      {
+        "id": "0193e000-0000-7000-8000-000000000312",
+        "height": 400,
+        "widgets": [
+          {
+            "id": "0193e000-0000-7000-8000-000000000331",
+            "type": "carousel",
+            "name": "Instrument Charts",
+            "width": 80,
+            "autoplay": true,
+            "interval": 10,
+            "shrink": true,
+            "slides": [
+              {
+                "id": "0193e000-0000-7000-8000-000000000332",
+                "name": "Heading And Speed",
+                "arrange": "rows",
+                "layout": [
+                  {
+                    "id": "0193e000-0000-7000-8000-000000000333",
+                    "height": 300,
+                    "widgets": [
+                      {
+                        "id": "0193e000-0000-7000-8000-000000000334",
+                        "type": "chart",
+                        "name": "Heading And Speed",
+                        "width": 120,
+                        "timespan": 900,
+                        "entries": [
+                          {
+                            "id": "0193e000-0000-7000-8000-000000000335",
+                            "source": {
+                              "kind": "particle",
+                              "address": "@omnibus",
+                              "type": "sub/navigation",
+                              "field": "heading",
+                              "connection": { "kind": "all" }
+                            }
+                          },
+                          {
+                            "id": "0193e000-0000-7000-8000-000000000336",
+                            "source": {
+                              "kind": "particle",
+                              "address": "@omnibus",
+                              "type": "sub/navigation",
+                              "field": "speed",
+                              "connection": { "kind": "all" }
+                            }
+                          }
+                        ],
+                        "seriesTypes": { "0193e000-0000-7000-8000-000000000336": "scatter" }
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "id": "0193e000-0000-7000-8000-000000000337",
+                "name": "Water Chemistry",
+                "arrange": "rows",
+                "layout": [
+                  {
+                    "id": "0193e000-0000-7000-8000-000000000338",
+                    "height": 300,
+                    "widgets": [
+                      {
+                        "id": "0193e000-0000-7000-8000-000000000339",
+                        "type": "chart",
+                        "name": "Water Chemistry",
+                        "width": 120,
+                        "timespan": 900,
+                        "entries": [
+                          {
+                            "id": "0193e000-0000-7000-8000-00000000033a",
+                            "source": {
+                              "kind": "particle",
+                              "address": "@omnibus",
+                              "type": "sub/environment",
+                              "field": "salinity",
+                              "connection": { "kind": "all" }
+                            }
+                          },
+                          {
+                            "id": "0193e000-0000-7000-8000-00000000033b",
+                            "source": {
+                              "kind": "particle",
+                              "address": "@omnibus",
+                              "type": "sub/environment",
+                              "field": "dissolved_oxygen",
+                              "connection": { "kind": "all" }
+                            }
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "id": "0193e000-0000-7000-8000-000000000341",
+            "type": "procedures",
+            "name": "Procedures",
+            "width": 40,
+            "procedureAddress": "@omnibus"
+          }
+        ]
+      },
+      {
+        "id": "0193e000-0000-7000-8000-000000000313",
+        "height": 280,
+        "widgets": [
+          {
+            "id": "0193e000-0000-7000-8000-000000000351",
+            "type": "chart",
+            "name": "Messages Received Per Connection",
+            "width": 60,
+            "timespan": 3600,
+            "entries": [
+              {
+                "id": "0193e000-0000-7000-8000-000000000352",
+                "source": {
+                  "kind": "component",
+                  "address": "@omnibus",
+                  "metric": "received-messages",
+                  "connection": "navigation"
+                }
+              },
+              {
+                "id": "0193e000-0000-7000-8000-000000000353",
+                "source": {
+                  "kind": "component",
+                  "address": "@omnibus",
+                  "metric": "received-messages",
+                  "connection": "environment"
+                }
+              }
+            ]
+          },
+          {
+            "id": "0193e000-0000-7000-8000-000000000354",
+            "type": "table",
+            "name": "Runs",
+            "width": 60,
+            "statistics": ["total"],
+            "span": "day",
+            "entries": [
+              {
+                "id": "0193e000-0000-7000-8000-000000000355",
+                "source": {
+                  "kind": "component",
+                  "address": "@omnibus",
+                  "metric": "runs",
+                  "run": { "kind": "routine", "name": "health_check" }
+                }
+              },
+              {
+                "id": "0193e000-0000-7000-8000-000000000356",
+                "source": {
+                  "kind": "component",
+                  "address": "@omnibus",
+                  "metric": "failures"
+                }
+              },
+              {
+                "id": "0193e000-0000-7000-8000-000000000357",
+                "source": { "kind": "component", "address": "@omnibus", "metric": "reconnects" }
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

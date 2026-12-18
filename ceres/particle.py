@@ -1,4 +1,5 @@
 import builtins
+import inspect
 from abc import abstractmethod
 from collections.abc import (
     Callable,
@@ -7,9 +8,11 @@ from collections.abc import (
     Iterator,
     KeysView,
     Mapping,
+    Sequence,
     ValuesView,
 )
 from dataclasses import dataclass, field
+from datetime import datetime, timedelta
 from re import Match, Pattern
 from types import MappingProxyType
 from typing import (
@@ -22,23 +25,26 @@ from typing import (
     LiteralString,
     Self,
     TypeAlias,
+    TypedDict,
     TypeVar,
     Unpack,
+    cast,
     overload,
     override,
 )
+from uuid import UUID
 
 import pydantic
 from pydantic import ConfigDict, Field, ImportString, SerializeAsAny, ValidationError
 
 from ceres.__internal__.entity import (
     BaseEntityManager,
-    BaseEntityQuery,
     ConcreteEntity,
     EntityNaming,
     EntityOutputChannel,
     EntityQuery,
     EntityTransform,
+    WhereRecordKeys,
 )
 from ceres.__internal__.manager import BaseNodeManager
 from ceres.__internal__.record import (
@@ -46,17 +52,19 @@ from ceres.__internal__.record import (
     BaseRecordCreate,
     BaseRecordField,
     BaseRecordFilter,
-    BaseRecordFilterArgs,
     BaseRecordOrder,
     BaseRecordUpdate,
+    RecordQuery,
 )
 from ceres.__internal__.utilities.classes import fields_cached_class_property
 from ceres.__internal__.utilities.typing import extract_annotation
 from ceres.__internal__.utilities.undefined import Undefined
+from ceres.condition import Condition, ConditionField, ConditionInput, Criteria, FieldCriteria
 from ceres.data import (
     DataObject,
     DateTime,
     JSONSerializableDict,
+    JSONValue,
     MaybeSequence,
     construct,
     dump,
@@ -67,8 +75,6 @@ from ceres.data import (
 from ceres.timing import utc
 
 if TYPE_CHECKING:
-    from uuid import UUID
-
     from ceres.__internal__.protocols import DatabaseSource, NodeSource
     from ceres.address import Address
     from ceres.connection import Buffer
@@ -77,6 +83,7 @@ if TYPE_CHECKING:
 __all__ = [
     "Particle",
     "ParticleData",
+    "ParticleWhere",
     "DynamicParticleData",
     "ParseableParticle",
     "RegexParticle",
@@ -212,29 +219,33 @@ else:
     )
 
 
+ParticleWhere = TypedDict(
+    "ParticleWhere",
+    {
+        "id": FieldCriteria[UUID],
+        "address": FieldCriteria[str],
+        "timestamp": FieldCriteria[datetime],
+        "connection": FieldCriteria[str | None],
+        "type": FieldCriteria[str],
+        "data": Mapping[str, JSONValue | Criteria],
+        "after": datetime | timedelta,
+        "before": datetime | timedelta,
+        "age": FieldCriteria[timedelta],
+        "and": Sequence["ParticleWhere | Condition | ConditionField"],
+        "or": Sequence["ParticleWhere | Condition | ConditionField"],
+        "not": "ParticleWhere | Condition | ConditionField",
+    },
+    total=False,
+)
+"""Conditions on `Particle` fields, all of which must hold.
+
+`data` maps paths inside the payload to their conditions, since a `TypedDict` cannot follow a
+particle class's fields.
+"""
+
+
 # ruff: disable[UP046] Need to use `typing.Generic` here due to weird Pydantic issues.
 #
-class ParticleFilterArgs(
-    BaseRecordFilterArgs[ParticleField, ParticleOrder],
-    Generic[ParticleT],
-    total=False,
-):
-    """`TypedDict` of keyword arguments accepted by `ParticleQuery.where()`."""
-
-    cls: ImportString[type[ParticleT]] | None
-    connection: MaybeSequence[str] | None
-    connection_contains: MaybeSequence[str] | None
-    connection_prefix: MaybeSequence[str] | None
-    connection_suffix: MaybeSequence[str] | None
-    type: MaybeSequence[str] | None
-    type_contains: MaybeSequence[str] | None
-    type_prefix: MaybeSequence[str] | None
-    type_suffix: MaybeSequence[str] | None
-    data_contains: MaybeSequence[str] | None
-    data_prefix: MaybeSequence[str] | None
-    data_suffix: MaybeSequence[str] | None
-
-
 class ParticleFilter(
     BaseRecordFilter["Particle", ParticleField, ParticleOrder],
     Generic[ParticleT],
@@ -247,34 +258,15 @@ class ParticleFilter(
     """Filter by particles being instances of a specific data class."""
     connection: MaybeSequence[str] | None = None
     """Filter by `connection` being equal to one or more given connections."""
-    connection_contains: MaybeSequence[str] | None = None
-    """Filter by `connection` containing one or more given substrings."""
-    connection_prefix: MaybeSequence[str] | None = None
-    """Filter by `connection` starting with one or more given prefixes."""
-    connection_suffix: MaybeSequence[str] | None = None
-    """Filter by `connection` ending with one or more given suffixes."""
     type: MaybeSequence[str] | None = None
     """Filter by `type` being equal to one or more given types."""
-    type_contains: MaybeSequence[str] | None = None
-    """Filter by `type` containing one or more given substrings."""
-    type_prefix: MaybeSequence[str] | None = None
-    """Filter by `type` starting with one or more given prefixes."""
-    type_suffix: MaybeSequence[str] | None = None
-    """Filter by `type` ending with one or more given suffixes."""
-    data_contains: MaybeSequence[str] | None = None
-    """Filter by whether or not the JSON text of `data` contains one or more given substrings."""
-    data_prefix: MaybeSequence[str] | None = None
-    """Filter by whether or not the JSON text of `data` starts with one or more given prefixes."""
-    data_suffix: MaybeSequence[str] | None = None
-    """Filter by whether or not the JSON text of `data` ends with one or more given suffixes."""
 
     @override
     def _native_dump(self) -> str:
         """Serialize for the native compiler, the class filter resolved to its type.
 
         A particle class is a Python import with no native form so its discriminator
-        folds into an `and` subfilter, mirroring the extra type condition the class
-        filter compiles to.
+        joins the conditions as one on `type`.
         """
         import json
 
@@ -288,14 +280,7 @@ class ParticleFilter(
                 expected = self.cls.type
 
         if expected is not None:
-            grouped = data.get("and")
-            if grouped is None:
-                grouped = []
-            elif not isinstance(grouped, list):
-                grouped = [grouped]
-
-            grouped.append({"type": expected})
-            data["and"] = grouped
+            data["where"] = [*data.get("where", ()), {"type": expected}]
 
         return json.dumps(data)
 
@@ -334,19 +319,20 @@ class ParticleUpdate(BaseRecordUpdate, total=False):
 
 
 class _BaseParticleQuery(
-    BaseEntityQuery[
+    RecordQuery[
         "ParticleT",
         ParticleFilter[ParticleT],
         ParticleUpdate,
-        "ParticleQuery",
+        "ParticleQuery[ParticleT]",
     ],
     Generic[ParticleT],
 ):
     __slots__ = ()
 
     @override
-    def _get_query_class(self) -> type[ParticleQuery]:
-        return ParticleQuery
+    def _get_query_class(self) -> type[ParticleQuery[ParticleT]]:
+        # A query class is generic only in what a type checker sees, so one class serves all.
+        return cast("type[ParticleQuery[ParticleT]]", ParticleQuery)
 
     @override
     def _get_transform(self) -> EntityTransform | None:
@@ -359,27 +345,26 @@ class _BaseParticleQuery(
 
         return transform
 
-    @overload
-    def where(
-        self,
-        filter: ParticleFilter[ConvertedParticleT] | None = None,
-        **kwargs: Unpack[ParticleFilterArgs[ConvertedParticleT]],
-    ) -> ParticleQuery[ConvertedParticleT]: ...
-
-    @overload
-    def where(
-        self,
-        filter: ParticleFilter[Any] | None = None,
-        **kwargs: Unpack[ParticleFilterArgs[Any]],
-    ) -> ParticleQuery[Any]: ...
-
     @override
     def where(  # type: ignore
         self,
-        filter: ParticleFilter[Any] | None = None,
-        **kwargs: Unpack[ParticleFilterArgs[Any]],
+        *conditions: ConditionInput[Particle[Any], ParticleWhere] | ParticleFilter[Any],
+        **keys: Unpack[WhereRecordKeys],
     ) -> ParticleQuery[Any]:
-        return super().where(filter, **kwargs)
+        return super().where(*conditions, **keys)
+
+    def of[ConvertedT: Particle[Any]](
+        self, cls: builtins.type[ConvertedT], /
+    ) -> ParticleQuery[ConvertedT]:
+        """Return this query narrowed to the particles of `cls`, each converted to `cls`.
+
+        Args:
+            cls: A concrete particle class, whose `type` the particles carry.
+
+        Returns:
+            A query reading `cls` particles.
+        """
+        return cast("ParticleQuery[ConvertedT]", self._narrowed((), {"cls": cls}))
 
 
 class ParticleQuery(  # type: ignore
@@ -402,7 +387,6 @@ class ParticleManager(
         ParticleCreate,
         ParticleUpdate,
         ParticleFilter,
-        ParticleFilterArgs,
     ],
     _BaseParticleQuery["Particle"],
 ):
@@ -440,7 +424,9 @@ class ParticleManager(
         Returns:
             The matching particle, or `None` if no particle with the given id exists.
         """
-        return await self.where(id=id, cls=cls, limit=1).first()
+        # `cls` may be a data class, which `of` does not take but the filter does.
+        query = self._narrowed((Particle.id == id,), {"cls": cls} if cls is not None else {})
+        return await query.limit(1).first()
 
 
 class BoundParticleManager(ParticleManager, BaseNodeManager):
@@ -459,7 +445,7 @@ class BoundParticleManager(ParticleManager, BaseNodeManager):
         return ParticleOutputChannel(
             self.__node__.events.stream.every(ParticleEvent)
             .map(lambda event: event.particle)
-            .where(lambda particle: self._get_resolved_filter().matches(particle))
+            .keep(lambda particle: self._get_resolved_filter().matches(particle))
         )
 
 
@@ -467,7 +453,6 @@ class ParticleOutputChannel(
     EntityOutputChannel[
         "ParticleT",
         ParticleFilter,
-        ParticleFilterArgs,
     ],
     Generic[ParticleT],
 ):
@@ -479,61 +464,55 @@ class ParticleOutputChannel(
     def _get_filter_class(self) -> type[ParticleFilter]:
         return ParticleFilter
 
-    @overload
-    def where(
-        self,
-        **kwargs: Unpack[ParticleFilterArgs[ConvertedParticleT]],
-    ) -> ParticleOutputChannel[ConvertedParticleT]: ...
-
-    @overload
-    def where(
-        self,
-        filter: ParticleFilter[ConvertedParticleT] | None = None,
-        /,
-        **kwargs: Unpack[ParticleFilterArgs[ConvertedParticleT]],
-    ) -> ParticleOutputChannel[ConvertedParticleT]: ...
-
-    @overload
-    def where(
-        self,
-        filter: ParticleFilter[ParticleT] | Callable[[ParticleT], bool] | None = None,
-        /,
-        **kwargs: Unpack[ParticleFilterArgs[ParticleT]],
-    ) -> ParticleOutputChannel[ParticleT]: ...
+    @override
+    def _get_entity_class(self) -> type[ParticleT]:
+        # Conditions read from the base class, which every particle this channel carries is.
+        return cast("type[ParticleT]", Particle)
 
     @override
     def where(  # type: ignore
         self,
-        filter: ParticleFilter | Callable[[Particle], bool] | None = None,
-        /,
-        **kwargs: Unpack[ParticleFilterArgs],
+        *conditions: ConditionInput[Particle[Any], ParticleWhere] | ParticleFilter,
+        **keys: Unpack[WhereRecordKeys],
     ) -> ParticleOutputChannel:
-        """Return a new channel that only yields particles matching the given filter.
+        """Return a channel of the particles meeting `conditions`, all of which hold.
 
-        When a `cls` keyword is present (or carried by the filter), each particle is
-        converted to that class before filtering. Particles that fail conversion are
-        silently dropped.
+        A filter carrying a class converts each particle to that class first, and drops the
+        particles that fail conversion.
 
         Args:
-            filter: A `ParticleFilter`, a callable predicate, or `None`.
-            **kwargs: Additional filter keyword arguments forwarded to the underlying
-                channel.
+            *conditions: Conditions built from particle fields, mappings in the tree form, or
+                functions of the particle class returning one.
+            **keys: The `after` and `before` window and the `root` of relative selectors.
 
         Returns:
             A filtered `ParticleOutputChannel`.
         """
-        cls = _get_particle_class(filter, kwargs)
+        filter = next(
+            (condition for condition in conditions if isinstance(condition, ParticleFilter)),
+            None,
+        )
+        cls = filter.cls if filter is not None else None
         if cls is None:
-            return super().where(filter, **kwargs)
+            return super().where(*conditions, **keys)
 
         return ParticleOutputChannel(
-            super()
-            .map(lambda particle: _convert_or_none(particle, cls))
-            .where(
-                filter,
-                **kwargs,  # type: ignore
-            )
+            super().map(lambda particle: _convert_or_none(particle, cls)).where(*conditions, **keys)  # type: ignore
         )
+
+    def of[ConvertedT: Particle[Any]](
+        self, cls: builtins.type[ConvertedT], /
+    ) -> ParticleOutputChannel[ConvertedT]:
+        """Return a channel of the particles of `cls`, each converted to `cls`.
+
+        Args:
+            cls: A concrete particle class, whose `type` the particles carry.
+
+        Returns:
+            A channel of `cls` particles.
+        """
+        filter = ParticleFilter[ConvertedT].model_validate({"class": cls})
+        return cast("ParticleOutputChannel[ConvertedT]", self.where(filter))
 
 
 _particle_class_is_defined = False
@@ -559,7 +538,7 @@ class Particle(
     Create = ParticleCreate
     Update = ParticleUpdate
     Filter = ParticleFilter
-    FilterArgs = ParticleFilterArgs
+    Where = ParticleWhere
     Field = ParticleField
     Order = ParticleOrder
 
@@ -584,6 +563,17 @@ class Particle(
     def Data(cls) -> type[DataT]:
         """Resolved `ParticleData` subclass bound to the `data` field of `cls`."""
         return extract_annotation(cls.__data_object_fields__["data"]).type
+
+    @classmethod
+    @override
+    def __condition_field__(cls, name: str, /) -> ConditionField:
+        # A concrete particle class's fields select its own particles, so a condition on
+        # `Reading.data.depth` holds only for readings.
+        particle_type = _get_cls_particle_type(cls)
+        if particle_type is None:
+            return ConditionField(name)
+
+        return ConditionField(name, implied=Condition({"type": particle_type}))
 
     @classmethod
     @override
@@ -674,7 +664,8 @@ def _get_cls_particle_type(cls: type) -> str | None:
     if isinstance(default, str):
         return default
 
-    attribute = getattr(cls, "type", None)
+    # Read statically because the field itself reads as a condition on the class.
+    attribute = inspect.getattr_static(cls, "type", None)
     return attribute if isinstance(attribute, str) else None
 
 
@@ -702,19 +693,6 @@ def _convert_or_none[ParticleT: Particle[Any]](
             f"{cls.__name__}. {error}"
         )
         return None
-
-
-def _get_particle_class[T: Particle[Any]](
-    filter: ParticleFilter[T] | object | None,
-    filter_kwargs: ParticleFilterArgs[T] | None,
-) -> type[T] | None:
-    # Prefer the explicit `cls` keyword argument over a `cls` field on the filter object.
-    cls = filter_kwargs.get("cls") if filter_kwargs is not None else None
-    if cls is None:
-        if isinstance(filter, ParticleFilter):
-            cls = filter.cls
-
-    return cls
 
 
 class ParseableParticle[DataT: ParticleData = ParticleData](Particle[DataT]):

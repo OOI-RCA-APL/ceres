@@ -21,7 +21,7 @@ use crate::credentials::normalize_email;
 use crate::dynamic::Table;
 use crate::filter::SqlDialect;
 use crate::records::Schema;
-use crate::store::Parameter;
+use crate::store::{Parameter, upsert_conflict};
 
 /// One `SET` clause, a column and the value to store in it.
 pub(crate) struct SetClause {
@@ -144,17 +144,10 @@ pub fn insert_compiled(
         .map_err(|error| format!("The insert could not be built. {error}"))?;
 
     if upsert {
-        let mut clause = sea_query::OnConflict::columns(
-            schema.key.iter().map(|&key| sea_query::Alias::new(key)),
-        );
-        clause.update_columns(
-            set_clauses
-                .iter()
-                .map(|clause| clause.column)
-                .filter(|column| !schema.key.contains(column))
-                .map(sea_query::Alias::new),
-        );
-        statement.on_conflict(clause);
+        statement.on_conflict(upsert_conflict(
+            schema.key,
+            set_clauses.iter().map(|clause| clause.column),
+        ));
     }
 
     let (sql, values) = match dialect {
@@ -390,16 +383,16 @@ mod tests {
 
         // A setting's value is outside the filter surface and still settable, which
         // is why the encoder reads the column list rather than the filter fields.
-        assert!(set(EntityTable::Settings, "{\"value\": 5}").is_ok());
+        assert!(set(EntityTable::UserVariables, "{\"value\": 5}").is_ok());
         assert!(set(EntityTable::Workspaces, "{\"data\": {\"k\": 1}}").is_ok());
 
         // A variable's name is half its key and settable, its address is not.
         assert!(set(EntityTable::Variables, "{\"name\": \"x\"}").is_ok());
         assert!(set(EntityTable::Variables, "{\"address\": \"@a\"}").is_err());
-        assert!(set(EntityTable::Settings, "{\"name\": \"x\"}").is_ok());
+        assert!(set(EntityTable::UserVariables, "{\"name\": \"x\"}").is_ok());
         assert!(
             set(
-                EntityTable::Settings,
+                EntityTable::UserVariables,
                 "{\"user_id\": \"0198c0de-0000-7000-8000-000000000001\"}"
             )
             .is_err()

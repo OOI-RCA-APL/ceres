@@ -5,6 +5,7 @@ import pytest
 
 from ceres.address import Address
 from ceres.component import sieve as sieve_decorator
+from ceres.condition import Condition
 from ceres.connection.buffer import (
     Buffer,  # noqa: TC001 - used at runtime by inspect.get_annotations
 )
@@ -554,12 +555,11 @@ class TestSieveConnectionAttribution:
 
     def _config(self, connection: str | list[str] | None):
         from ceres.config import MethodSieveConfig
-        from ceres.message import MessageFilter
 
         return MethodSieveConfig(
             name="parse",
             method="parse",
-            filter=MessageFilter(connection=connection) if connection is not None else None,
+            where=None if connection is None else Condition({"connection": connection}),
         )
 
     def test_a_sieve_bound_to_one_connection_attributes_its_particles(self):

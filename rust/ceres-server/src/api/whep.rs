@@ -276,6 +276,7 @@ mod tests {
             webrtc: webrtc.then(|| {
                 Arc::new(WebrtcServer::bind(Ipv4Addr::LOCALHOST.into(), &config).unwrap())
             }),
+            setup_code: None,
         })
     }
 

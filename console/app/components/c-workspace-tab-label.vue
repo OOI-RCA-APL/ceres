@@ -49,14 +49,14 @@ whoever is using it lands somewhere. -->
         :text="isPrivate ? 'This workspace is private to you.' : 'This workspace is shared.'"
       >
         <c-icon
-          class="mr-[5px] shrink-0 text-[15px]"
+          class="mr-[5px] shrink-0 text-base"
           :name="isPrivate ? icons.privateWorkspace : icons.workspace"
         />
       </c-tooltip>
       <!-- The address is what tells two same-named tabs apart so it keeps its full width while the
       name truncates. It is dimmed so the eye lands on what the tab is with the context still
       available. -->
-      <span v-if="placement != null" class="flex-none whitespace-nowrap text-[13px] opacity-65">
+      <span v-if="placement != null" class="flex-none whitespace-nowrap text-sm opacity-65">
         {{ placement }}&nbsp;/&nbsp;
       </span>
       <!-- The name alone reports being hovered. Holding shift over a tab offers to rename it, and
@@ -64,7 +64,7 @@ whoever is using it lands somewhere. -->
       <!-- A name being edited is not truncated since the ellipsis that keeps a tab narrow would
       clip the text being typed and the caret with it. -->
       <span
-        class="text-[13px]"
+        class="text-sm"
         :class="
           editing
             ? 'max-w-none overflow-visible'

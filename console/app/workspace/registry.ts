@@ -1,15 +1,18 @@
-import { v7 } from 'uuid'
 import { defineAsyncComponent } from 'vue'
 
 import icons from '@/icons'
 import {
+  emptyPage,
   isPagesWidget,
+  type LayoutArrange,
   pagesOf,
   type PagesWidgetType,
+  type SectionWidget,
   UnknownWidgetModel,
   type Widget,
   widgetModels,
   type WidgetRow,
+  type WidgetRowHeight,
   WidgetRowModel,
   type WidgetType,
   withPages,
@@ -24,7 +27,11 @@ type WidgetOptionsInput = {
   initialHeight?: number
   paddingClass?: string | string[]
   fullHeight?: boolean
+  fitsContent?: boolean
+  fitsWidth?: boolean
+  bare?: boolean
   reloadOnThemeChange?: boolean
+  opensSettingsWhenAdded?: boolean
 }
 
 type WidgetOptions = {
@@ -35,7 +42,18 @@ type WidgetOptions = {
   initialHeight: number
   paddingClass: string | string[]
   fullHeight: boolean
+  /** Whether the widget's height follows what it shows, so a row sized to its contents can hold
+  it. A widget filling whatever height it is given, such as a chart, has no height of its own. */
+  fitsContent: boolean
+  /** Whether the widget's width follows what it shows too, which a flex layout needs. */
+  fitsWidth: boolean
+  /** Whether the widget is drawn as its content alone, with no card, header or frame handle. Its
+  content starts a drag and carries the widget's menu itself. */
+  bare: boolean
   reloadOnThemeChange: boolean
+  /** Whether adding the widget opens its settings, for a widget that shows nothing until it is
+  told what to show. */
+  opensSettingsWhenAdded: boolean
 }
 
 function widgetOptions(options: WidgetOptionsInput): WidgetOptions {
@@ -45,51 +63,62 @@ function widgetOptions(options: WidgetOptionsInput): WidgetOptions {
     initialHeight: options.initialHeight ?? options.minHeight ?? defaultMinHeight,
     paddingClass: options.paddingClass ?? defaultPaddingClass,
     fullHeight: options.fullHeight ?? true,
+    fitsContent: options.fitsContent ?? false,
+    fitsWidth: options.fitsWidth ?? false,
+    bare: options.bare ?? false,
     reloadOnThemeChange: options.reloadOnThemeChange ?? false,
+    opensSettingsWhenAdded: options.opensSettingsWhenAdded ?? false,
   }
 }
 
 export const widgetInfos = {
   messages: {
     type: 'messages',
-    name: 'Messages View',
+    name: 'Messages',
+    icon: icons.messages,
     model: widgetModels.messages,
     component: defineAsyncComponent(() => import('@/components/c-workspace-widget-messages.vue')),
     options: widgetOptions({}),
   },
   particles: {
     type: 'particles',
-    name: 'Particles View',
+    name: 'Particles',
+    icon: icons.particles,
     model: widgetModels.particles,
     component: defineAsyncComponent(() => import('@/components/c-workspace-widget-particles.vue')),
     options: widgetOptions({}),
   },
   alerts: {
     type: 'alerts',
-    name: 'Alerts View',
+    name: 'Alerts',
+    icon: icons.alerts,
     model: widgetModels.alerts,
     component: defineAsyncComponent(() => import('@/components/c-workspace-widget-alerts.vue')),
     options: widgetOptions({}),
   },
   logs: {
     type: 'logs',
-    name: 'Logs View',
+    name: 'Logs',
+    icon: icons.logs,
     model: widgetModels.logs,
     component: defineAsyncComponent(() => import('@/components/c-workspace-widget-logs.vue')),
     options: widgetOptions({}),
   },
   procedures: {
     type: 'procedures',
-    name: 'Procedures View',
+    name: 'Procedures',
+    icon: icons.procedures,
     model: widgetModels.procedures,
     component: defineAsyncComponent(() => import('@/components/c-workspace-widget-procedures.vue')),
     options: widgetOptions({
       fullHeight: false,
+      fitsContent: true,
     }),
   },
   chart: {
     type: 'chart',
     name: 'Chart',
+    icon: icons.chart,
     model: widgetModels.chart,
     component: defineAsyncComponent(() => import('@/components/c-workspace-widget-chart.vue')),
     settingsComponent: defineAsyncComponent(
@@ -99,11 +128,13 @@ export const widgetInfos = {
       minHeight: 200,
       paddingClass: ['py-2', 'pr-4'],
       reloadOnThemeChange: true,
+      opensSettingsWhenAdded: true,
     }),
   },
   meter: {
     type: 'meter',
     name: 'Meter',
+    icon: icons.meter,
     model: widgetModels.meter,
     component: defineAsyncComponent(() => import('@/components/c-workspace-widget-meter.vue')),
     settingsComponent: defineAsyncComponent(
@@ -113,11 +144,29 @@ export const widgetInfos = {
       minHeight: 50,
       initialHeight: 60,
       paddingClass: [],
+      opensSettingsWhenAdded: true,
+    }),
+  },
+  table: {
+    type: 'table',
+    name: 'Table',
+    icon: icons.table,
+    model: widgetModels.table,
+    component: defineAsyncComponent(() => import('@/components/c-workspace-widget-table.vue')),
+    settingsComponent: defineAsyncComponent(
+      () => import('@/components/c-workspace-widget-table-settings.vue'),
+    ),
+    options: widgetOptions({
+      minHeight: 100,
+      initialHeight: 200,
+      paddingClass: [],
+      opensSettingsWhenAdded: true,
     }),
   },
   video: {
     type: 'video',
     name: 'Video',
+    icon: icons.video,
     model: widgetModels.video,
     component: defineAsyncComponent(() => import('@/components/c-workspace-widget-video.vue')),
     settingsComponent: defineAsyncComponent(
@@ -129,7 +178,8 @@ export const widgetInfos = {
   },
   files: {
     type: 'files',
-    name: 'Files View',
+    name: 'Files',
+    icon: icons.files,
     model: widgetModels.files,
     component: defineAsyncComponent(() => import('@/components/c-workspace-widget-files.vue')),
     settingsComponent: defineAsyncComponent(
@@ -144,48 +194,64 @@ export const widgetInfos = {
   section: {
     type: 'section',
     name: 'Section',
+    icon: icons.section,
     model: widgetModels.section,
     component: defineAsyncComponent(() => import('@/components/c-workspace-widget-section.vue')),
     settingsComponent: defineAsyncComponent(
       () => import('@/components/c-workspace-widget-section-settings.vue'),
     ),
     options: widgetOptions({
+      // As short as a header over one line of buttons, which a section laying them out holds.
+      minHeight: 75,
+      framelessMinHeight: 45,
+      initialHeight: 150,
       paddingClass: [],
+      fitsContent: true,
     }),
   },
   tabs: {
     type: 'tabs',
     name: 'Tabs',
+    icon: icons.tab,
     model: widgetModels.tabs,
     component: defineAsyncComponent(() => import('@/components/c-workspace-widget-tabs.vue')),
     // No settings dialog. Its pages are arranged on the strip itself.
     options: widgetOptions({
       paddingClass: [],
+      fitsContent: true,
     }),
   },
   carousel: {
     type: 'carousel',
     name: 'Carousel',
+    icon: icons.carousel,
     model: widgetModels.carousel,
     component: defineAsyncComponent(() => import('@/components/c-workspace-widget-carousel.vue')),
     // No settings dialog. Its slides are arranged in place and its behavior is set from the
-    // control band under them.
+    // control band under them. Its slides are stacked out of flow to travel sideways, so it has
+    // no height of its own to fit to.
     options: widgetOptions({
       paddingClass: [],
     }),
   },
-  controls: {
-    type: 'controls',
-    name: 'Controls',
-    model: widgetModels.controls,
-    component: defineAsyncComponent(() => import('@/components/c-workspace-widget-controls.vue')),
-    // No settings dialog. Each control is configured from the control itself.
+  button: {
+    type: 'button',
+    name: 'Button',
+    icon: icons.controls,
+    model: widgetModels.button,
+    component: defineAsyncComponent(() => import('@/components/c-workspace-widget-button.vue')),
+    settingsComponent: defineAsyncComponent(
+      () => import('@/components/c-workspace-widget-button-settings.vue'),
+    ),
     options: widgetOptions({
-      minHeight: 75,
-      // One 34px row of buttons and the 10px of menu dots hanging under it, rounded to the 5px
-      // step the row's resize handle moves in.
-      framelessMinHeight: 45,
+      // One 32px button and the 10px of menu dots hanging under it, rounded to the 5px step the
+      // row's resize handle moves in.
+      minHeight: 45,
       fullHeight: false,
+      paddingClass: [],
+      fitsContent: true,
+      fitsWidth: true,
+      bare: true,
     }),
   },
 } as const
@@ -194,10 +260,12 @@ export const widgetInfos = {
 const unknownWidgetInfo = {
   type: 'unknown',
   name: 'Unknown Widget',
+  icon: icons.help,
   model: UnknownWidgetModel,
   component: defineAsyncComponent(() => import('@/components/c-workspace-widget-unknown.vue')),
   options: widgetOptions({
     fullHeight: false,
+    fitsContent: true,
   }),
 } as const
 
@@ -213,6 +281,40 @@ export function getWidgetInfo(type: WidgetType): WidgetInfo {
 export function widgetMinHeight(widget: Widget): number {
   const { options } = getWidgetInfo(widget.type)
   return widget.frameless ? options.framelessMinHeight : options.minHeight
+}
+
+/** Whether `widget` takes its height from what it shows, which a row sized to its contents
+needs. A widget that does not gets its opening height as a floor in such a row. */
+export function fitsContent(widget: Widget): boolean {
+  return getWidgetInfo(widget.type).options.fitsContent
+}
+
+/** Whether `widget` takes its width from what it shows, which a flex layout needs. */
+export function fitsWidth(widget: Widget): boolean {
+  return getWidgetInfo(widget.type).options.fitsWidth
+}
+
+/** Whether a layout arranged as `arrange` can hold every one of `widgets`. A flex layout holds
+only widgets sized by their contents, since it gives them no share of its width. */
+export function arrangeAccepts(arrange: LayoutArrange, widgets: Iterable<Widget>): boolean {
+  return arrange === 'rows' || [...widgets].every(fitsWidth)
+}
+
+/** The widget kinds a layout arranged as `arrange` offers to add, in menu order. */
+export function addableWidgetInfos(
+  arrange: LayoutArrange,
+): (typeof widgetInfos)[keyof typeof widgetInfos][] {
+  return Object.values(widgetInfos).filter((info) => arrange === 'rows' || info.options.fitsWidth)
+}
+
+/** The height a row opened for `widgets` starts at: sized to its contents when every widget
+fits them, else as tall as the tallest asks to open at. */
+export function openedRowHeight(widgets: Widget[]): WidgetRowHeight {
+  if (widgets.every(fitsContent)) {
+    return 'auto'
+  }
+
+  return Math.max(...widgets.map((widget) => getWidgetInfo(widget.type).options.initialHeight))
 }
 
 /** The default name for a widget of `type`.
@@ -233,21 +335,26 @@ export function createWidget(type: WidgetType): Widget {
   // A widget that holds pages begins with one since one with no pages has no layout to drag or
   // paste widgets into.
   if (isPagesWidget(widget) && pagesOf(widget).length === 0) {
-    return withPages(widget, [{ id: v7(), name: '', layout: [] }])
+    return withPages(widget, [emptyPage()])
   }
 
   return widget
 }
 
+/** A frameless section laying `buttons` out side by side, the way a set of related actions is
+usually wanted. */
+export function createButtonBar(buttons: Widget[]): Widget {
+  const section = createWidget('section') as SectionWidget
+  return {
+    ...section,
+    frameless: true,
+    expand: 'none',
+    pages: [{ ...emptyPage('flex'), layout: [openedRowFor(buttons)] }],
+  }
+}
+
 /** Every pages-widget kind, in the order menus offer them. */
 export const pagesWidgetTypes = ['section', 'tabs', 'carousel'] as const satisfies PagesWidgetType[]
-
-/** The icon a menu shows beside each pages-widget kind. */
-export const pagesWidgetIcons: Record<PagesWidgetType, string> = {
-  tabs: icons.tab,
-  carousel: icons.carousel,
-  section: icons.section,
-}
 
 /** The pages-widget kinds `widget` can be turned into, in menu order. None for a widget that
 holds no pages. */
@@ -264,7 +371,7 @@ widget to `replace`. Shared by the widget's own menu and the menus on its strip 
 export function pagesWidgetConversionItems(widget: Widget, replace: (converted: Widget) => void) {
   return pagesWidgetConversions(widget).map((kind) => ({
     label: `Convert To ${widgetInfos[kind].name}`,
-    icon: pagesWidgetIcons[kind],
+    icon: widgetInfos[kind].icon,
     onSelect: () => {
       const converted = convertedPagesWidget(widget, kind)
       if (converted != null) {
@@ -298,10 +405,7 @@ export function convertedPagesWidget(widget: Widget, to: PagesWidgetType): Widge
   return withPages(converted, pagesOf(widget))
 }
 
-/** A row opened for arriving widgets, as tall as the tallest of them asks to open at. */
+/** A row opened for arriving widgets, at the height `openedRowHeight` gives them. */
 export function openedRowFor(widgets: Widget[]): WidgetRow {
-  return WidgetRowModel.parse({
-    widgets,
-    height: Math.max(...widgets.map((widget) => getWidgetInfo(widget.type).options.initialHeight)),
-  })
+  return WidgetRowModel.parse({ widgets, height: openedRowHeight(widgets) })
 }

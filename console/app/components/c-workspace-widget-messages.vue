@@ -86,17 +86,16 @@ const columns = [
 
 const notify = useNotify()
 
-widget.commandHistoryIndex = null
+// Where Up and Down stand in the command history, null while typing a new command. Kept out of the
+// widget since it is a cursor, not something to save.
+let historyIndex = $ref<number | null>(null)
 
 watch(
   () => widget.commandText,
   () => {
     setTimeout(() => {
-      if (
-        widget.commandHistoryIndex != null &&
-        widget.commandText !== widget.commandHistory[widget.commandHistoryIndex]
-      ) {
-        widget.commandHistoryIndex = null
+      if (historyIndex != null && widget.commandText !== widget.commandHistory[historyIndex]) {
+        historyIndex = null
       }
     }, 0)
   },
@@ -104,34 +103,31 @@ watch(
 
 function onUpKeyPressed() {
   if (widget.commandHistory.length === 0) {
-    widget.commandHistoryIndex = null
+    historyIndex = null
     return
   }
 
-  if (widget.commandHistoryIndex == null) {
-    widget.commandHistoryIndex = widget.commandHistory.length - 1
+  if (historyIndex == null) {
+    historyIndex = widget.commandHistory.length - 1
   } else {
-    widget.commandHistoryIndex = Math.max(widget.commandHistoryIndex - 1, 0)
+    historyIndex = Math.max(historyIndex - 1, 0)
   }
 
-  widget.commandText = widget.commandHistory[widget.commandHistoryIndex] ?? ''
+  widget.commandText = widget.commandHistory[historyIndex] ?? ''
 }
 
 function onDownKeyPressed() {
-  if (widget.commandHistory.length === 0 || widget.commandHistoryIndex == null) {
-    widget.commandHistoryIndex = null
+  if (widget.commandHistory.length === 0 || historyIndex == null) {
+    historyIndex = null
     return
   }
 
-  if (widget.commandHistoryIndex >= widget.commandHistory.length - 1) {
-    widget.commandHistoryIndex = null
+  if (historyIndex >= widget.commandHistory.length - 1) {
+    historyIndex = null
     widget.commandText = ''
   } else {
-    widget.commandHistoryIndex = Math.min(
-      widget.commandHistoryIndex + 1,
-      widget.commandHistory.length - 1,
-    )
-    widget.commandText = widget.commandHistory[widget.commandHistoryIndex] ?? ''
+    historyIndex = Math.min(historyIndex + 1, widget.commandHistory.length - 1)
+    widget.commandText = widget.commandHistory[historyIndex] ?? ''
   }
 }
 
@@ -193,7 +189,7 @@ async function submit() {
     widget.commandHistory.push(widget.commandText.trim())
   }
 
-  widget.commandHistoryIndex = null
+  historyIndex = null
   widget.commandText = ''
 }
 </script>
@@ -223,7 +219,7 @@ async function submit() {
               :model-value="connectionModelValue ?? undefined"
               placeholder="To"
               size="xs"
-              :ui="{ base: 'font-mono text-[10px]' }"
+              :ui="{ base: 'font-mono text-3xs' }"
               variant="ghost"
               @update:model-value="(value: string) => onConnectionModelUpdate(value ?? null)"
             />

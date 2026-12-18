@@ -31,12 +31,32 @@ defineSlots<{
 
 const engine = useEngine()
 
+// The same filter bar a folder's listing has, so moving between the two shifts nothing.
+let filter = $ref('')
+
+/** Whether `name` answers the filter, the way a listing's entries do. */
+function matches(name: string): boolean {
+  return name.toLowerCase().includes(filter.trim().toLowerCase())
+}
+
 const mountsQuery = useQuery({
   queryKey: ['files', 'mounts'],
   queryFn: () => engine.files.getMounts(),
 })
 
-const folders = $computed(() => childComponentFolders(mountsQuery.data.value ?? [], root))
+const allFolders = $computed(() => childComponentFolders(mountsQuery.data.value ?? [], root))
+
+const allMounts = $computed(() =>
+  (mountsQuery.data.value ?? [])
+    .filter((current) => current.component === root)
+    .sort((left, right) => left.label.localeCompare(right.label)),
+)
+
+const folders = $computed(() =>
+  allFolders.filter((folder) => matches(fileComponentFolderName(folder))),
+)
+
+const mounts = $computed(() => allMounts.filter((current) => matches(current.label)))
 
 /** The folders holding no mount the caller may change. */
 const readOnlyFolders = $computed(
@@ -49,17 +69,19 @@ const readOnlyFolders = $computed(
       ),
     ),
 )
-
-const mounts = $computed(() =>
-  (mountsQuery.data.value ?? [])
-    .filter((current) => current.component === root)
-    .sort((left, right) => left.label.localeCompare(right.label)),
-)
 </script>
 
 <template>
+  <!-- Present even with nothing listed, so the bar holds its place moving into a folder. -->
+  <div class="flex shrink-0 items-center gap-2">
+    <c-file-filter
+      v-model="filter"
+      :count="folders.length + mounts.length"
+      :loading="mountsQuery.isFetching.value"
+    />
+  </div>
   <slot
-    v-if="mountsQuery.isSuccess.value && folders.length === 0 && mounts.length === 0"
+    v-if="mountsQuery.isSuccess.value && allFolders.length === 0 && allMounts.length === 0"
     name="empty"
   >
     <c-text class="text-muted" variant="body3">
@@ -105,4 +127,5 @@ const mounts = $computed(() =>
       </c-list>
     </section>
   </div>
+  <c-text v-else-if="filter.trim() !== ''" class="text-muted" variant="body3">No Matches</c-text>
 </template>

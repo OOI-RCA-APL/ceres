@@ -1,8 +1,22 @@
-from ceres import CancelledError, Component, action, query, sleep
+from typing import Literal
+
+from ceres import CancelledError, Component, Particle, ParticleData, action, query, sleep
+
+
+class ReadingData(ParticleData):
+    value: float
+
+
+class Reading(Particle[ReadingData]):
+    """A value the end-to-end tests store on demand, for the widgets that read particles."""
+
+    type: Literal["reading"] = "reading"
 
 
 class Device(Component):
     """A component whose procedures the end-to-end tests call from the console."""
+
+    __particles__ = (Reading,)
 
     @query
     async def echo(self, text: str = "abc") -> str:
@@ -21,3 +35,8 @@ class Device(Component):
 
         self.system.log.info("hold finished")
         return "held"
+
+    @action
+    async def record(self, value: float = 1008.25) -> None:
+        """Store a reading of `value`."""
+        self.system.store(Reading(address=self.system.address, data=ReadingData(value=value)))

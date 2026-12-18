@@ -200,12 +200,36 @@ and rebuilding the extension first when its Rust crates change.
 `CERES_NO_DEVELOPMENT_SOURCE` environment variable turns it off for a whole session,
 either flag beating both variables.
 
+### The Omnibus Testbed
+
+`examples/omnibus` is the project to develop Ceres against. It simulates a submarine whose
+instruments, simulated under `@simulator`, feed it over TCP and a UNIX socket in text and
+binary, and it grows to exercise every feature Ceres offers, so a change can be seen working in
+the console without a project of your own. One command migrates its SQLite database, loads its
+seed rows and runs it from this checkout with the dev console on port 8080, beside the test
+RTSP server below:
+
+```sh
+make omnibus
+```
+
+The seed, in `examples/omnibus/seed`, holds users with their passwords equal to their
+names (`admin`, an `operator` in the "Pilots" group, a `viewer` in the "Observers" group
+and a disabled `retired`), an invited `guest` whose link is
+`http://localhost:8080/login?invite=omnibus-guest`, a password reset for `viewer` at
+`http://localhost:8080/login?reset=omnibus-reset`, the groups' permissions, and workspaces
+using every widget kind. Loading it again resets those rows, the invite and reset included, and
+leaves everything else alone. Invite and reset mail goes to a mail server on port 25, and
+without one each mail fails with a warning while the console still shows its link. Its exporters write to
+`local/archive` as records arrive, and `ceres export` and `ceres playback` run against it like
+any deployment.
+
 ### A Video Source for Local Work
 
 `rust/ceres-rtsp-server` serves a looping test clip over RTSP, so video work needs no real
 live source. The omnibus example's `video` query streams it from
-`rtsp://127.0.0.1:8554/stream`, and its server enables WebRTC. Run the source beside the
-example:
+`rtsp://127.0.0.1:8554/stream`, and its server enables WebRTC. `make omnibus` runs the
+server beside the example. To pick a clip or inject faults, run it by hand instead:
 
 ```sh
 cd examples/omnibus

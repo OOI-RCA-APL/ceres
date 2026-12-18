@@ -19,8 +19,10 @@
     "singleQuote": true
   },
   "dependencies": {
+    "@floating-ui/dom": "^1.8.0",
     "@fontsource-variable/inter": "^5.3.0",
     "@fontsource/roboto-mono": "^5.3.0",
+    "@internationalized/date": "^3.12.4",
     "@nuxt/eslint": "^1.17.0",
     "@nuxt/ui": "^4.10.0",
     "@pinia/nuxt": "^1.0.2",

@@ -11,6 +11,7 @@ from ceres.__internal__.manager import BaseComponentTaskManager
 from ceres.channel import Channel
 from ceres.component import BoundField, BoundFieldArgs
 from ceres.concurrency import sleep
+from ceres.condition import Condition, ConditionInput
 from ceres.connection.buffer import Buffer as Buffer
 from ceres.connection.buffer import Chunk as Chunk
 from ceres.connection.source import ConnectFailed as ConnectFailed
@@ -26,7 +27,7 @@ from ceres.connection.splitter import Splitter as Splitter
 from ceres.connection.splitter import Unsplit as Unsplit
 from ceres.connectivity import Connectivity
 from ceres.constants import DEFAULT_BUFFER_DROP, DEFAULT_BUFFER_READ_SIZE, DEFAULT_BUFFER_SIZE
-from ceres.data import DataObject, Name, NonBlankStr, PositiveTimeDelta, ToBytes, validate
+from ceres.data import DataObject, JSONValue, Name, NonBlankStr, PositiveTimeDelta, ToBytes
 from ceres.event import (
     BufferOverflowEvent,
     ConnectedEvent,
@@ -52,9 +53,9 @@ from ceres.message import (
     MessageData,
     MessageDirection,
     MessageFilter,
-    MessageFilterArgs,
+    MessageWhere,
 )
-from ceres.schedule import IntervalSchedule, Schedule
+from ceres.schedule import IntervalSchedule, Schedule, ScheduleExpr
 from ceres.tasklet import Tasklet
 from ceres.timing import delta, utc
 
@@ -202,7 +203,7 @@ class Connection(DataObject, Tasklet, slots=True):
     """Maximum time to wait for the source to connect before giving up."""
     receive_timeout: PositiveTimeDelta | None = None
     """Maximum time to wait for incoming data before emitting a timeout event."""
-    reconnect_schedule: Schedule | None = field(
+    reconnect_schedule: ScheduleExpr | None = field(
         default_factory=lambda: IntervalSchedule(
             interval=timedelta(seconds=1),
             multiplier=2,
@@ -263,11 +264,12 @@ class Connection(DataObject, Tasklet, slots=True):
     def messages(self) -> BoundMessageManager:
         """Return a `BoundMessageManager` scoped to messages on this connection."""
 
-        def filtering():
+        def filtering() -> Condition:
+            on_system = Condition({"address": str(self.__system__.address)})
             if self.name is None:
-                return MessageFilter(address=self.__system__.address)
+                return on_system
 
-            return MessageFilter(address=self.__system__.address, connection=self.name)
+            return on_system & {"connection": self.name}
 
         return BoundMessageManager(self.__system__, filtering)
 
@@ -371,44 +373,40 @@ class Connection(DataObject, Tasklet, slots=True):
     @overload
     async def receive[T](
         self,
-        *,
-        where: Callable[[Message], bool] | None = None,
+        *conditions: ConditionInput[Message, MessageWhere],
+        keep: Callable[[Message], bool] | None = None,
         timeout: float | timedelta | None = None,
         default: T | Callable[[], T],
-        **kwargs: Unpack[MessageFilterArgs],
     ) -> Message | T: ...
 
     @overload
     async def receive(
         self,
-        *,
-        where: Callable[[Message], bool] | None = None,
+        *conditions: ConditionInput[Message, MessageWhere],
+        keep: Callable[[Message], bool] | None = None,
         timeout: float | timedelta | None = None,
         default: ... = ...,
-        **kwargs: Unpack[MessageFilterArgs],
     ) -> Message: ...
 
     async def receive[T](
         self,
-        *,
-        where: Callable[[Message], bool] | None = None,
+        *conditions: ConditionInput[Message, MessageWhere],
+        keep: Callable[[Message], bool] | None = None,
         timeout: float | timedelta | None = None,
         default: T | Callable[[], T] = ...,
-        **kwargs: Unpack[MessageFilterArgs],
     ) -> Message | T:
         """Wait for and return the next matching message on this connection.
 
-        Messages are matched against the optional `where` predicate and any `MessageFilter`
-        keyword arguments. If `timeout` expires before a match is found, return `default`
-        (calling it first if it is callable) or raise `TimeoutError` when no default was
-        provided.
+        A message matches when it meets every condition and `keep` returns `True` for it. If
+        `timeout` expires before a match arrives, return `default` (calling it first if it is
+        callable) or raise `TimeoutError` when no default was provided.
 
         Args:
-            where: Optional predicate that must return `True` for a message to match.
+            *conditions: Conditions in any form `.where(...)` takes, all of which hold.
+            keep: Optional predicate that must return `True` for a message to match.
             timeout: Maximum time to wait, as seconds or a `timedelta`.
             default: Value (or zero-argument callable returning a value) to return on
                 timeout. When omitted, `TimeoutError` is raised instead.
-            **kwargs: Additional `MessageFilterArgs` forwarded to `MessageFilter`.
 
         Returns:
             The first matching `Message`, or `default` if the timeout elapses.
@@ -419,16 +417,18 @@ class Connection(DataObject, Tasklet, slots=True):
         received = self._channel.read()
 
         timeout = delta(timeout).total_seconds() if timeout is not None else None
-        if kwargs:
-            query = validate(Message.Filter, kwargs)
-        else:
-            query = None
+        query = None
+        if conditions:
+            trees: list[JSONValue] = [
+                Condition.of(condition, Message).to_json() for condition in conditions
+            ]
+            query = MessageFilter(where=trees)
 
         try:
             async with asyncio.timeout(timeout):
                 async for message in received:
-                    if where is not None:
-                        if not where(message):
+                    if keep is not None:
+                        if not keep(message):
                             continue
                     if query is not None:
                         if not query.matches(message):
@@ -499,6 +499,8 @@ class Connection(DataObject, Tasklet, slots=True):
                             connection=self.name,
                             delay=delay,
                         )
+                        if self.name is not None:
+                            self.__system__.metrics.reconnecting(self.name)
 
                         await sleep(delay)
 
@@ -540,7 +542,7 @@ class Connection(DataObject, Tasklet, slots=True):
                     # connection is considered lost.
                     if not received:
                         if self.connected:
-                            self.__system__.events.emit(ConnectionLostEvent)
+                            self.__system__.events.emit(ConnectionLostEvent, connection=self.name)
 
                             await self.disconnect()
 
@@ -562,6 +564,7 @@ class Connection(DataObject, Tasklet, slots=True):
                         )
 
                     address = self.__system__.address
+                    messages = 0
                     for chunk in buffer.drain(self.splitter, linearize=True):
                         message = Message(
                             address=address,
@@ -574,6 +577,10 @@ class Connection(DataObject, Tasklet, slots=True):
                         self.__system__.store(message)
                         self._channel.put(message)
                         self.__system__.events.emit(MessageReceivedEvent, message=message)
+                        messages += 1
+
+                    if self.name is not None:
+                        self.__system__.metrics.received(self.name, len(received), messages)
         finally:
             await self.disconnect()
             self.__system__.events.emit(ConnectionStoppedEvent, connection=self.name)

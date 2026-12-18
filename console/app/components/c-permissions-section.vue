@@ -190,119 +190,131 @@ function promptRemovePermission(targetType: PermissionTargetType, target: string
 </script>
 
 <template>
-  <c-card-page-section :title="`Permissions (${permissions.length + inheritedPermissions.length})`">
-    <div class="p-4">
-      <c-list>
-        <c-list-item
-          v-for="permission in permissions"
-          :key="`${permission.target_type}-${permission.target}`"
-        >
-          <span class="grow truncate text-sm">{{ permissionTargetLabel(permission) }}</span>
-          <c-badge color="primary" :icon="icons[permission.level]" size="sm">
-            {{ upperFirst(permission.level) }}
-          </c-badge>
+  <c-panel divided :title="`Permissions (${permissions.length + inheritedPermissions.length})`">
+    <template #actions>
+      <c-popover
+        v-model:open="isAddingPermission"
+        :content="{ side: 'bottom', align: 'end' }"
+        :ui="{ content: 'w-[240px]' }"
+      >
+        <c-tooltip :content="{ side: 'left' }" text="Add Permission">
           <c-button
-            aria-label="Remove Permission"
-            color="error"
-            :icon="icons.delete"
+            aria-label="Add Permission"
+            color="neutral"
+            :icon="icons.add"
             size="xs"
             variant="ghost"
-            @click="promptRemovePermission(permission.target_type, permission.target)"
           />
-        </c-list-item>
-        <c-list-item
-          v-for="permission in inheritedPermissions"
-          :key="`${permission.group_id}-${permission.target_type}-${permission.target}`"
-          :to="`/groups/${permission.group_id}`"
-        >
-          <span class="min-w-0 grow">
-            <span class="block truncate text-sm">{{ permissionTargetLabel(permission) }}</span>
-            <c-text class="block truncate" variant="description">
-              From group "{{ permission.groupName }}".
-            </c-text>
-          </span>
-          <c-badge color="primary" :icon="icons[permission.level]" size="sm">
-            {{ upperFirst(permission.level) }}
-          </c-badge>
-        </c-list-item>
-        <c-list-item v-if="permissions.length === 0 && inheritedPermissions.length === 0">
-          <span class="block">
-            <c-text class="text-muted block" variant="body2">No permissions granted.</c-text>
-            <c-text class="block" variant="description">
-              Components may still be reachable through their default access level.
-            </c-text>
-          </span>
-        </c-list-item>
-      </c-list>
-      <div class="mt-2 flex justify-center">
-        <c-popover
-          v-model:open="isAddingPermission"
-          :content="{ side: 'top' }"
-          :ui="{ content: 'w-[240px]' }"
-        >
-          <c-tooltip text="Add Permission">
-            <c-button aria-label="Add Permission" :icon="icons.add" size="xs" />
-          </c-tooltip>
-          <template #content>
-            <div class="flex flex-col gap-2 p-2">
-              <c-form-field label="Can">
-                <c-select v-model="newPermissionLevel" class="w-full" :items="levelItems" />
-              </c-form-field>
-              <c-form-field label="Type">
-                <c-select
-                  class="w-full"
-                  :items="targetTypeItems"
-                  :model-value="newPermissionTargetType"
-                  @update:model-value="onTargetTypeChange"
-                />
-              </c-form-field>
-              <c-form-field
-                v-if="newPermissionTargetType !== 'all'"
-                :label="targetTypeLabel(newPermissionTargetType)"
-              >
-                <c-select-menu v-model="newPermissionTarget" class="w-full" :items="targetItems" />
-              </c-form-field>
-              <c-button
-                block
-                :disabled="newPermissionTargetType !== 'all' && newPermissionTarget == null"
-                label="Add"
-                @click="addPermission"
+        </c-tooltip>
+        <template #content>
+          <div class="flex flex-col gap-2 p-2">
+            <c-form-field label="Can">
+              <c-select v-model="newPermissionLevel" class="w-full" :items="levelItems" />
+            </c-form-field>
+            <c-form-field label="Type">
+              <c-select
+                class="w-full"
+                :items="targetTypeItems"
+                :model-value="newPermissionTargetType"
+                @update:model-value="onTargetTypeChange"
               />
-            </div>
-          </template>
-        </c-popover>
-      </div>
-    </div>
-  </c-card-page-section>
+            </c-form-field>
+            <c-form-field
+              v-if="newPermissionTargetType !== 'all'"
+              :label="targetTypeLabel(newPermissionTargetType)"
+            >
+              <c-select-menu v-model="newPermissionTarget" class="w-full" :items="targetItems" />
+            </c-form-field>
+            <c-button
+              block
+              :disabled="newPermissionTargetType !== 'all' && newPermissionTarget == null"
+              label="Add"
+              @click="addPermission"
+            />
+          </div>
+        </template>
+      </c-popover>
+    </template>
+    <c-list flush>
+      <c-list-item
+        v-for="permission in permissions"
+        :key="`${permission.target_type}-${permission.target}`"
+      >
+        <c-text class="grow truncate" variant="body2">{{
+          permissionTargetLabel(permission)
+        }}</c-text>
+        <c-badge color="neutral" :icon="icons[permission.level]" size="sm" variant="subtle">
+          {{ upperFirst(permission.level) }}
+        </c-badge>
+        <c-button
+          aria-label="Remove Permission"
+          color="error"
+          :icon="icons.delete"
+          size="xs"
+          variant="ghost"
+          @click="promptRemovePermission(permission.target_type, permission.target)"
+        />
+      </c-list-item>
+      <c-list-item
+        v-for="permission in inheritedPermissions"
+        :key="`${permission.group_id}-${permission.target_type}-${permission.target}`"
+        :to="`/groups/${permission.group_id}`"
+      >
+        <span class="min-w-0 grow">
+          <c-text class="block truncate" variant="body2">
+            {{ permissionTargetLabel(permission) }}
+          </c-text>
+          <c-text class="block truncate" variant="description">
+            From group "{{ permission.groupName }}".
+          </c-text>
+        </span>
+        <c-badge color="neutral" :icon="icons[permission.level]" size="sm" variant="subtle">
+          {{ upperFirst(permission.level) }}
+        </c-badge>
+      </c-list-item>
+      <c-list-item v-if="permissions.length === 0 && inheritedPermissions.length === 0">
+        <span class="block">
+          <c-text class="text-muted block" variant="body2">No permissions granted.</c-text>
+          <c-text class="block" variant="description">
+            Components may still be reachable through their default access level.
+          </c-text>
+        </span>
+      </c-list-item>
+    </c-list>
+  </c-panel>
 
-  <c-card-page-section v-if="subjectType === 'user'" :title="`Effective Access (${grantedCount})`">
-    <div class="p-4">
-      <c-text class="text-muted mb-2 block" variant="description">
-        What this user can actually do, after grants, group memberships, and each component's
-        default access level are resolved together.
-      </c-text>
-      <c-list>
-        <!-- A level a group conferred links to that group, which is where it can be changed. -->
-        <c-list-item
-          v-for="entry in effectiveAccess"
-          :key="entry.address"
-          :to="entry.groupId == null ? null : `/groups/${entry.groupId}`"
+  <c-panel v-if="subjectType === 'user'" divided :title="`Effective Access (${grantedCount})`">
+    <c-text class="block px-3 pt-2 pb-2" variant="description">
+      What this user can actually do, after grants, group memberships, and each component's default
+      access level are resolved together.
+    </c-text>
+    <c-list class="border-default border-t" flush>
+      <!-- A level a group conferred links to that group, which is where it can be changed. -->
+      <c-list-item
+        v-for="entry in effectiveAccess"
+        :key="entry.address"
+        :to="entry.groupId == null ? null : `/groups/${entry.groupId}`"
+      >
+        <span class="min-w-0 grow">
+          <c-text class="block truncate" variant="mono-md">{{ entry.address }}</c-text>
+          <c-text class="block truncate" variant="description">
+            {{ entry.source ?? 'No access.' }}
+          </c-text>
+        </span>
+        <c-badge
+          v-if="entry.level != null"
+          color="neutral"
+          :icon="icons[entry.level]"
+          size="sm"
+          variant="subtle"
         >
-          <span class="min-w-0 grow">
-            <c-text class="block truncate" variant="mono-sm">{{ entry.address }}</c-text>
-            <c-text class="block truncate" variant="description">
-              {{ entry.source ?? 'No access.' }}
-            </c-text>
-          </span>
-          <c-badge v-if="entry.level != null" color="primary" :icon="icons[entry.level]" size="sm">
-            {{ upperFirst(entry.level) }}
-          </c-badge>
-          <c-icon v-else class="text-muted size-4" :name="icons.locked" />
-        </c-list-item>
-        <c-list-item v-if="effectiveAccess.length === 0">
-          <c-text class="text-muted block" variant="body2">No components.</c-text>
-        </c-list-item>
-      </c-list>
-    </div>
-  </c-card-page-section>
+          {{ upperFirst(entry.level) }}
+        </c-badge>
+        <c-icon v-else class="text-muted size-4" :name="icons.locked" />
+      </c-list-item>
+      <c-list-item v-if="effectiveAccess.length === 0">
+        <c-text class="text-muted block" variant="body2">No components.</c-text>
+      </c-list-item>
+    </c-list>
+  </c-panel>
 </template>

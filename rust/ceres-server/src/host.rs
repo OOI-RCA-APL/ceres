@@ -9,10 +9,12 @@ use std::path::PathBuf;
 
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
+use ceres_entities::{RecordAggregateRequest, RecordCountBucket};
 use ceres_webrtc::LiveSource;
 use serde_json::Value;
 use uuid::Uuid;
 
+use crate::auth::PasswordFingerprint;
 use crate::error::ApiError;
 
 /// A user as the host reports it, enough for the actor gates plus its wire form.
@@ -20,6 +22,8 @@ pub struct UserRecord {
     pub id: Uuid,
     pub admin: bool,
     pub disabled: bool,
+    /// The fingerprint of the user's stored password, which a token must match.
+    pub password: PasswordFingerprint,
     /// The user's serialized wire form, password fields already excluded.
     pub payload: Value,
 }
@@ -111,6 +115,7 @@ pub struct GateUser {
     pub id: Uuid,
     pub admin: bool,
     pub disabled: bool,
+    pub password: PasswordFingerprint,
 }
 
 /// The engine-side operations the server calls across the language boundary.
@@ -145,6 +150,32 @@ pub trait Host: Send + Sync + 'static {
         None
     }
 
+    /// Count records natively per `bucket` from filter query pairs, as JSON text of
+    /// [`RecordCount`] rows. `None` when no native store serves it or the filter does
+    /// not parse, which the host's own count then reports.
+    async fn native_record_counts(
+        &self,
+        table: &str,
+        pairs: &[(String, String)],
+        bucket: RecordCountBucket,
+    ) -> Option<String> {
+        let _ = (table, pairs, bucket);
+        None
+    }
+
+    /// Aggregate records natively from filter query pairs, as JSON text of a
+    /// [`ceres_entities::RecordAggregate`]. `None` when no native store serves it or the
+    /// filter does not parse, which the host's own count then reports.
+    async fn native_record_aggregate(
+        &self,
+        table: &str,
+        pairs: &[(String, String)],
+        request: &RecordAggregateRequest,
+    ) -> Option<String> {
+        let _ = (table, pairs, request);
+        None
+    }
+
     /// Serve one record natively by ID, as its response body, `null` when absent.
     async fn native_record(&self, table: &str, id: Uuid) -> Option<String> {
         let _ = (table, id);
@@ -157,6 +188,83 @@ pub trait Host: Send + Sync + 'static {
         username: String,
         password: String,
     ) -> Result<Option<UserRecord>, HostError>;
+
+    /// Whether any user exists, which closes first-account setup.
+    ///
+    /// A host without users of its own reports `true` so setup never opens on it.
+    async fn has_users(&self) -> Result<bool, HostError> {
+        Ok(true)
+    }
+
+    /// Create the first user, an administrator when `admin` is set, `None` when a user
+    /// already exists.
+    ///
+    /// The host checks and creates in one step so two setups racing cannot both succeed.
+    async fn create_first_user(
+        &self,
+        username: String,
+        email: String,
+        password: String,
+        admin: bool,
+    ) -> Result<Option<UserRecord>, HostError> {
+        let _ = (username, email, password, admin);
+        Ok(None)
+    }
+
+    /// The user an unexpired invite token belongs to, `None` for any other token.
+    async fn invited_user(&self, token: String) -> Result<Option<UserRecord>, HostError> {
+        let _ = token;
+        Ok(None)
+    }
+
+    /// Set an invited user's password and use up the invite, `None` when the token is
+    /// unknown, used or expired.
+    ///
+    /// The host claims the invite before writing the password so two acceptances racing on
+    /// one token cannot both succeed.
+    async fn accept_invite(
+        &self,
+        token: String,
+        password: String,
+    ) -> Result<Option<UserRecord>, HostError> {
+        let _ = (token, password);
+        Ok(None)
+    }
+
+    /// Whether users can ask for a password reset by mail, which needs the engine to send
+    /// mail.
+    async fn password_resets(&self) -> Result<bool, HostError> {
+        Ok(false)
+    }
+
+    /// Mail a password reset to the user whose username or email address is `login`.
+    ///
+    /// Answers nothing about whether such a user exists, and the server answers the request
+    /// before this finishes so its timing reveals nothing either.
+    async fn request_password_reset(&self, login: String) -> Result<(), HostError> {
+        let _ = login;
+        Ok(())
+    }
+
+    /// The user an unexpired password reset token belongs to, `None` for any other token.
+    async fn reset_user(&self, token: String) -> Result<Option<UserRecord>, HostError> {
+        let _ = token;
+        Ok(None)
+    }
+
+    /// Set a user's new password and use up the reset, `None` when the token is unknown,
+    /// used or expired.
+    ///
+    /// The host claims the reset before writing the password so two uses racing on one
+    /// token cannot both succeed.
+    async fn accept_reset(
+        &self,
+        token: String,
+        password: String,
+    ) -> Result<Option<UserRecord>, HostError> {
+        let _ = (token, password);
+        Ok(None)
+    }
 
     /// Change a user's password, `None` when the old password does not match.
     ///

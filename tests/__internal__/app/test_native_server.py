@@ -46,6 +46,7 @@ class EngineHost:
                     "id": str(user.id),
                     "admin": user.admin,
                     "disabled": user.disabled,
+                    "password": str(user.password),
                     "payload": payload,
                 }
             }
@@ -55,7 +56,7 @@ class EngineHost:
         return self._record(await self._engine.users.get(id))
 
     async def verify_login(self, username: str, password: str) -> str:
-        user = await self._engine.users.where(username=username).first()
+        user = await self._engine.users.where(User.username == username).first()
         if user is None or not await self._engine.verify_password(password, user.password):
             return json.dumps({"ok": None})
 
@@ -195,12 +196,16 @@ async def test_tokens_verify_across_both_implementations(tmp_path: Path) -> None
     The reference implementation mints a token the server has to accept, and a token the
     server minted has to decode there, so the claim names and encoding stay compatible.
     """
+    from base64 import urlsafe_b64encode
     from datetime import UTC, datetime, timedelta
+    from hashlib import sha256
 
     import jwt as pyjwt
 
     engine, user = await _build_engine()
     console = _build_console(tmp_path)
+    # The `pwd` claim fingerprints the stored password hash so a password change ends the token.
+    fingerprint = urlsafe_b64encode(sha256(str(user.password).encode()).digest()[:16])
 
     server = NativeServer.web(
         EngineHost(engine),
@@ -217,7 +222,11 @@ async def test_tokens_verify_across_both_implementations(tmp_path: Path) -> None
     try:
         async with httpx.AsyncClient() as client:
             reference = pyjwt.encode(
-                {"sub": str(user.id), "exp": datetime.now(UTC) + timedelta(minutes=30)},
+                {
+                    "sub": str(user.id),
+                    "exp": datetime.now(UTC) + timedelta(minutes=30),
+                    "pwd": fingerprint.decode().rstrip("="),
+                },
                 SECRET,
                 "HS256",
             )

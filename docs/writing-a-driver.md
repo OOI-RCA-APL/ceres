@@ -211,8 +211,10 @@ ceres particles follow                    # Stream new particles in real-time.
 From within a component:
 
 ```python
-latest = await self.system.particles.where(order="timestamp:desc").limit(10)
+latest = await self.system.particles.order_by("timestamp:desc").limit(10)
 ```
+
+[Filtering Records](components.md#filtering-records) covers conditions on data fields.
 
 ## Binary Protocols
 

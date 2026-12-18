@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 
 /// A concrete component address.
 ///
-/// The engine's own address is `~`. Component addresses start with `@` and name a path of
+/// The engine's own address is `@`, the top of the tree. Component addresses add a path of
 /// component names separated by dots, `@system.sensor.parser`. Each name matches the same
 /// pattern component names do everywhere else.
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize)]
@@ -56,17 +56,13 @@ impl<'de> Deserialize<'de> for Address {
     }
 }
 
-/// Check an address against `~` or `@name(.name)*`.
+/// Check an address against `@` or `@name(.name)*`.
 fn is_valid(text: &str) -> bool {
-    if text == "~" {
-        return true;
-    }
-
     let Some(path) = text.strip_prefix('@') else {
         return false;
     };
 
-    path.split('.').all(is_valid_name)
+    path.is_empty() || path.split('.').all(is_valid_name)
 }
 
 /// Check one path segment against the component name pattern.
@@ -89,11 +85,12 @@ mod tests {
 
     #[test]
     fn addresses_validate_their_shape() {
-        assert!(Address::parse("~").is_ok());
+        assert!(Address::parse("@").is_ok());
         assert!(Address::parse("@sensor").is_ok());
         assert!(Address::parse("@system.sensor-1.parser_a").is_ok());
         assert!(Address::parse("sensor").is_err());
-        assert!(Address::parse("@").is_err());
+        assert!(Address::parse("~").is_err());
+        assert!(Address::parse("@.sensor").is_err());
         assert!(Address::parse("@a..b").is_err());
         assert!(Address::parse("@1abc").is_err());
     }

@@ -1,7 +1,7 @@
 <script lang="ts" setup>
 import type { DropdownMenuItem } from '@nuxt/ui'
 import { useDocumentVisibility, useEventListener } from '@vueuse/core'
-import { debounce } from 'lodash-es'
+import { debounce, uniqBy } from 'lodash-es'
 import { nextTick, onMounted, reactive, watch, watchEffect } from 'vue'
 
 import { useEngine } from '@/api/engine'
@@ -9,13 +9,14 @@ import type { Record } from '@/api/entity'
 import CFilterBar from '@/components/c-filter-bar.vue'
 import { recordRowHeight } from '@/components/c-record-view-record.vue'
 import { compileQuery, hasValue, seedQueryFromFilter } from '@/filters/compile'
-import { definitionsForColumn } from '@/filters/definitions'
+import { dataFieldDefinitions, definitionsForColumn } from '@/filters/definitions'
 import type { RecordKind } from '@/filters/definitions'
-import { flattenQuery, isBlock } from '@/filters/model'
+import { createCondition, flattenQuery, isBlock } from '@/filters/model'
 import icons from '@/icons'
 import { orderedHiddenColumns, provideRecordViewContext } from '@/record-view'
 import { createRecordFeed } from '@/records/feed'
 import { afterMenuCloses, debouncedComputed } from '@/utilities'
+import { useWidgetMenu } from '@/widget-menu'
 import { useWorkspace } from '@/workspace'
 import type { AlertsWidget, LogsWidget, MessagesWidget, ParticlesWidget } from '@/workspace'
 
@@ -36,26 +37,32 @@ const workspace = useWorkspace()
 const recordKind = $computed<RecordKind>(() => widget.type)
 
 // A workspace saved before the bar existed carries only the flat filter, which seeds the
-// bar once and is compiled back from it from then on.
+// bar once.
 if (widget.query.length === 0 && Object.values(widget.filter).some(hasValue)) {
   widget.query = seedQueryFromFilter(widget.filter, widget.type)
 }
 
-const compiledFilter = $computed(() => compileQuery(widget.query))
-
-// The flat part keeps the stored filter readable by the old console while both ship.
+// The flat filter would seed the bar again once its query is cleared, so the first edit drops
+// it.
 watch(
-  () => compiledFilter,
-  (compiled) => {
-    widget.filter = compiled as typeof widget.filter
+  () => widget.query,
+  () => {
+    if (Object.keys(widget.filter).length > 0) {
+      widget.filter = {}
+    }
   },
+  { deep: true },
 )
 
-/** The compiled filter with its address selector resolved through the workspace. */
-const resolvedFilter = $computed(() => ({
-  ...compiledFilter,
-  address: workspace.resolveFilterAddress(compiledFilter.address as never),
-}))
+/** The query compiled, every address selector resolved through the workspace and the root one
+defaulting to the workspace's placement. */
+const resolvedFilter = $computed(() => {
+  const compiled = compileQuery(
+    widget.query,
+    (selector) => workspace.resolveFilterAddress(selector)?.toString() ?? selector,
+  )
+  return { ...compiled, address: workspace.resolveFilterAddress(compiled.address as never) }
+})
 
 // The address filter offers each component and its subtree selector, narrowed to the
 // workspace's placement so it matches what the record APIs can actually return.
@@ -72,25 +79,40 @@ const addressFilterOptions = $computed(() =>
   ]),
 )
 
-/** Every connection name the address filter can reach, offered as a connection condition's
-value.
- *
- * Drawn from the filter rather than from the workspace's placement, since a workspace at the
- * engine root places every component in scope and a view narrowed to one of them would
- * otherwise complete connection names belonging to the others.
- */
-const connectionFilterOptions = $computed(() => {
+/** The components the address filter reaches, within the workspace's placement.
+
+Drawn from the filter rather than from the placement alone, since a workspace at the engine root
+places every component in scope and a view narrowed to one of them would otherwise complete
+connection names and data fields belonging to the others.
+*/
+const reachableComponents = $computed(() => {
   const selected = resolvedFilter.address
-  const reachable =
-    selected == null
-      ? scopedComponents
-      : scopedComponents.filter((component) => selected.selects(component.address))
-  return [
-    ...new Set(
-      reachable.flatMap((component) => component.connections.map((connection) => connection.name)),
-    ),
-  ]
+  return selected == null
+    ? scopedComponents
+    : scopedComponents.filter((component) => selected.selects(component.address))
 })
+
+/** Every connection name the address filter can reach, offered as a connection condition's
+value. */
+const connectionFilterOptions = $computed(() => [
+  ...new Set(
+    reachableComponents.flatMap((component) =>
+      component.connections.map((connection) => connection.name),
+    ),
+  ),
+])
+
+/** The data fields of every particle type the address filter can reach, each type once. */
+const dataFilterDefinitions = $computed(() =>
+  widget.type === 'particles'
+    ? dataFieldDefinitions(
+        uniqBy(
+          reachableComponents.flatMap((component) => component.particles),
+          (type) => type.type,
+        ),
+      )
+    : [],
+)
 
 const columns = $computed(() => [
   { label: 'Timestamp', name: 'timestamp', minWidth: 88 },
@@ -126,25 +148,84 @@ const hiddenColumnItems = $computed<DropdownMenuItem[]>(() =>
   })),
 )
 
-/** The bar's conditions, wherever they nest, for marking filtered columns. */
-const activeKinds = $computed(() => {
-  const kinds = new Set<string>()
+/** The data fields a particle view can show as columns of their own, each field once however
+many types declare it, the ones shown checked. */
+const dataColumnItems = $computed<DropdownMenuItem[]>(() => {
+  if (widget.type !== 'particles') {
+    return []
+  }
+
+  const particles = widget
+  return uniqBy(dataFilterDefinitions, (definition) => definition.field).map((definition) => ({
+    label: definition.label,
+    type: 'checkbox' as const,
+    checked: particles.dataColumns.includes(definition.field),
+    onUpdateChecked: (checked: boolean) => {
+      particles.dataColumns = checked
+        ? [...particles.dataColumns, definition.field]
+        : particles.dataColumns.filter((path) => path !== definition.field)
+    },
+  }))
+})
+
+/** The fields the bar's conditions name, wherever they nest, for marking filtered columns. */
+const activeFields = $computed(() => {
+  const fields = new Set<string>()
   for (const item of flattenQuery(widget.query)) {
     if (!isBlock(item) && hasValue(item.value)) {
-      kinds.add(item.kind)
+      fields.add(item.field)
     }
   }
 
-  return kinds
+  return fields
 })
 
 function columnIsFiltered(name: string): boolean {
   return definitionsForColumn(recordKind, name).some((definition) =>
-    activeKinds.has(definition.kind),
+    activeFields.has(definition.field),
   )
 }
 
 let filterBar = $ref<InstanceType<typeof CFilterBar> | null>(null)
+
+const widgetMenu = useWidgetMenu()
+
+/** Narrow the view to records whose `field` holds `value`, or leave those out with `ne`. Filtering
+to a value replaces any other the bar's top level requires of the field, which no record could hold
+at once. */
+function filterByValue(field: string, operator: 'eq' | 'ne', value: unknown) {
+  const kept =
+    operator === 'eq'
+      ? widget.query.filter(
+          (item) => isBlock(item) || item.field !== field || item.operator !== 'eq',
+        )
+      : widget.query
+  widget.query = [...kept, createCondition(field, operator, value)]
+}
+
+/** Offer the widget's context menu the value of the cell right-clicked, where it carries one. */
+function offerCellFilters(event: MouseEvent) {
+  const cell = event.target instanceof Element ? event.target.closest('[data-filter-field]') : null
+  const field = cell?.getAttribute('data-filter-field')
+  const encoded = cell?.getAttribute('data-filter-value')
+  if (widgetMenu == null || field == null || encoded == null) {
+    return
+  }
+
+  const value: unknown = JSON.parse(encoded)
+  widgetMenu.offer([
+    {
+      label: 'Filter To This Value',
+      icon: icons.filter,
+      onSelect: () => filterByValue(field, 'eq', value),
+    },
+    {
+      label: 'Exclude This Value',
+      icon: icons.disable,
+      onSelect: () => filterByValue(field, 'ne', value),
+    },
+  ])
+}
 
 /** How a message's data column can be spelled out, matching what the widget stores. */
 const messageDataDisplays = [
@@ -157,7 +238,7 @@ function columnMenuItems(name: string): DropdownMenuItem[][] {
   const filters = definitionsForColumn(recordKind, name).map((definition) => ({
     label: definition.label,
     icon: icons.filter,
-    onSelect: () => afterMenuCloses(() => filterBar?.appendKind(definition.kind)),
+    onSelect: () => afterMenuCloses(() => filterBar?.appendField(definition.field)),
   }))
 
   // How a message's bytes are spelled out belongs to the column that draws them, which is the
@@ -672,6 +753,7 @@ useStream(debouncedFilter as never, async (record: Record) => {
       v-model="widget.query"
       :address-options="addressFilterOptions"
       :connection-options="connectionFilterOptions"
+      :data-definitions="dataFilterDefinitions"
       :record-kind="recordKind"
     />
     <c-separator />
@@ -696,7 +778,7 @@ useStream(debouncedFilter as never, async (record: Record) => {
               <button
                 :class="[
                   'group border-default flex h-4.75 cursor-pointer items-center',
-                  'border-r px-2 text-left text-[10px] last:border-r-0',
+                  'border-r px-2 text-left text-3xs last:border-r-0',
                   // The last column is given no width, so it takes what the sized ones leave
                   // and the header reaches as far as the rows under it.
                   i === visibleColumns.length - 1 && 'grow',
@@ -721,11 +803,23 @@ useStream(debouncedFilter as never, async (record: Record) => {
       </div>
       <!-- Beside the header rather than over it, so the count stays put while the columns
       scroll under it and needs no background of its own to stay readable. -->
+      <c-dropdown-menu v-if="dataColumnItems.length > 0" :items="dataColumnItems" size="sm">
+        <button
+          :class="[
+            'border-default text-muted hover:text-default flex h-4.75 shrink-0 cursor-pointer',
+            'items-center gap-1 border-l pr-1.5 pl-2 text-3xs whitespace-nowrap',
+          ]"
+          type="button"
+        >
+          Data Columns
+          <c-icon :name="icons.chevronDown" size="9.5" />
+        </button>
+      </c-dropdown-menu>
       <c-dropdown-menu v-if="hiddenColumns.length > 0" :items="hiddenColumnItems" size="sm">
         <button
           :class="[
             'border-default text-muted hover:text-default flex h-4.75 shrink-0 cursor-pointer',
-            'items-center gap-1 border-l pr-1.5 pl-2 text-[10px] whitespace-nowrap',
+            'items-center gap-1 border-l pr-1.5 pl-2 text-3xs whitespace-nowrap',
           ]"
           type="button"
         >
@@ -746,7 +840,7 @@ useStream(debouncedFilter as never, async (record: Record) => {
         v-else-if="records.length === 0"
         class="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2"
       >
-        <span class="text-[13px] italic opacity-50">
+        <span class="text-sm italic opacity-50">
           No {{ filterIsEmpty ? '' : 'matching' }} {{ widget.type }} found.
         </span>
       </span>
@@ -764,6 +858,7 @@ useStream(debouncedFilter as never, async (record: Record) => {
         :items="records"
         :overscan="recordOverscan"
         style="overscroll-behavior: contain"
+        @contextmenu="offerCellFilters"
       >
         <template #default="{ item }">
           <c-record-view-message
@@ -775,6 +870,7 @@ useStream(debouncedFilter as never, async (record: Record) => {
           <c-record-view-particle
             v-else-if="widget.type === 'particles'"
             :key="(item as Record).id"
+            :data-columns="(widget as ParticlesWidget).dataColumns"
             :particle="item as never"
           />
           <c-record-view-alert

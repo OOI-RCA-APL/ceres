@@ -2,6 +2,8 @@
 import { onClickOutside } from '@vueuse/core'
 import { nextTick, watch } from 'vue'
 
+import { cssPixels } from '@/zoom'
+
 const {
   name,
   editing,
@@ -127,7 +129,7 @@ function caretAt(clientX: number): number {
   // if the name is long enough to have scrolled within.
   const box = input.getBoundingClientRect()
   const inset = parseFloat(style.paddingLeft || '0') + parseFloat(style.borderLeftWidth || '0')
-  const target = clientX - box.left - inset + input.scrollLeft
+  const target = cssPixels(clientX - box.left) - inset + input.scrollLeft
 
   let closest = 0
   let smallest = Infinity
@@ -270,7 +272,7 @@ filled backing carried out here where they do not stretch it. */
   reason, since aligning it any other way lifts the name as editing starts. */
   box-shadow: inset 0 -1px 0 currentColor;
   vertical-align: baseline;
-  background: #0000000d;
+  background: var(--console-hover);
 }
 
 .field::after {
@@ -278,10 +280,6 @@ filled backing carried out here where they do not stretch it. */
   visibility: hidden;
   white-space: pre;
   grid-area: 1 / 1;
-}
-
-:global(.dark) .field {
-  background: #ffffff12;
 }
 
 /* Inherits everything it can from where it sits, so the name reads the same being edited as it

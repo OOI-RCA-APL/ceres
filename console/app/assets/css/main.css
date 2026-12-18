@@ -2,38 +2,64 @@
 @import '@nuxt/ui';
 @import '@fontsource-variable/inter';
 @import '@fontsource/roboto-mono';
+@import './theme.css';
 
 @theme {
   --font-sans: 'Inter Variable', ui-sans-serif, system-ui, sans-serif;
   --font-mono: 'Roboto Mono', ui-monospace, monospace;
+
+  /* One compact scale for a dense tool, which Nuxt UI's controls read too. Steps stay one or two
+  pixels apart, and weight rather than size carries a heading's rank. */
+  --text-3xs: 10px;
+  --text-3xs--line-height: 14px;
+  --text-2xs: 11px;
+  --text-2xs--line-height: 16px;
+  --text-xs: 12px;
+  --text-xs--line-height: 16px;
+  --text-sm: 13px;
+  --text-sm--line-height: 20px;
+  --text-base: 14px;
+  --text-base--line-height: 20px;
+  --text-lg: 16px;
+  --text-lg--line-height: 24px;
+  --text-xl: 18px;
+  --text-xl--line-height: 28px;
+
+  /* A page header band and a drawer row share one height, so the first drawer row ends where the
+  rule under every page header starts. */
+  --spacing-row: 40px;
+  /* Every panel's header, and every row of a table, a list or the drawer's tree. */
+  --spacing-panel-header: 36px;
+  --spacing-item: 32px;
+  --spacing-table-header: 28px;
+  /* Denser than a panel's header since a dashboard repeats it on every widget. */
+  --spacing-widget-header: 28px;
+}
+
+/* The console's zoom, which the preferences set on the root together with its `zoom`. Viewport
+units are drawn zoomed like every other length, so a box sized to the window divides by it. */
+:root {
+  --console-zoom: 1;
+  --console-viewport-height: calc(100dvh / var(--console-zoom));
+  --console-footer-height: 20px;
 }
 
 /* The mode is a class the console sets, not the operating system's preference, so `dark:` is
 pointed at that class rather than at Tailwind's default media query. */
 @custom-variant dark (&:where(.dark, .dark *));
 
+/* Content rests on the canvas tone. Cards, widgets and chrome each paint their own layer. */
+@layer base {
+  body {
+    background-color: var(--console-page);
+  }
+}
+
 /* Set on the body for as long as something is being dragged. The pointer travels off the item it
 carries, so the cursor is held everywhere rather than on the item alone. */
 .reordering,
 .reordering * {
   cursor: grabbing !important;
-}
-
-/* Static, because the scale is reached only through Nuxt UI's --ui-color-* indirection
-   and Tailwind would otherwise tree-shake it as unused. */
-@theme static {
-  /* The brand blue, anchored at the 600 step. */
-  --color-brand-50: #f0f9fc;
-  --color-brand-100: #ddf1f8;
-  --color-brand-200: #bce3f1;
-  --color-brand-300: #8bcfe6;
-  --color-brand-400: #4fb3d6;
-  --color-brand-500: #1897c2;
-  --color-brand-600: #007dab;
-  --color-brand-700: #00648a;
-  --color-brand-800: #065371;
-  --color-brand-900: #0b455e;
-  --color-brand-950: #062c3e;
 }
 
 /* Tailwind 4 dropped the default pointer on interactive elements, every clickable
@@ -61,59 +87,6 @@ carries, so the cursor is held everywhere rather than on the item alone. */
   }
 }
 
-/* One shade in both modes. Nuxt UI lightens these on dark so they pair with the dark text its
-   solid variants switch to, and the app config pins that text to white instead, which leaves the
-   lighter steps washed out with nothing to gain by them. Neutral is left alone, being the one
-   color that is meant to follow the mode. */
-:root {
-  --ui-primary: var(--ui-color-primary-600);
-  --ui-success: var(--ui-color-success-600);
-  --ui-warning: var(--ui-color-warning-600);
-  --ui-error: var(--ui-color-error-600);
-  --ui-info: var(--ui-color-info-600);
-
-  /* A card lifts off the page it sits on, and which of the two surfaces is the lighter one
-     swaps with the mode, so the pair is named here rather than picked at each card. */
-  --console-page: var(--ui-bg-elevated);
-  --console-card: var(--ui-bg);
-
-  /* Every hairline in the console comes off the text rather than off the neutral scale, so a
-     border separates whatever it is drawn against. Nuxt UI's own lands on the same value as the
-     raised fill and disappears into it. The strength is the knob, and dark needs more of it to
-     read as the same line. */
-  --console-border-strength: 12%;
-  --ui-border: --alpha(var(--ui-text) / var(--console-border-strength));
-  /* A hairline that stands out from the ones around it, half again their strength. */
-  --console-border-strong: --alpha(var(--ui-text) / calc(var(--console-border-strength) * 1.5));
-
-  /* The colors a chart's series cycle through, led by the brand so a lone series is the app's
-     own and then ordered to put the widest hue gap between neighbours, which is the pair a
-     reader has to tell apart. A thin line needs to carry against the card behind it, so these
-     go darker here and lighter on dark. Hex, and not the semantic tokens, because a color input
-     takes nothing else. */
-  --console-series-1: var(--color-brand-600);
-  --console-series-2: #d97706;
-  --console-series-3: #16a34a;
-  --console-series-4: #dc2626;
-  --console-series-5: #7c3aed;
-  --console-series-6: #0d9488;
-  --console-series-7: #db2777;
-}
-
-.dark {
-  --console-page: var(--ui-bg);
-  --console-card: var(--ui-bg-elevated);
-  --console-border-strength: 28%;
-
-  --console-series-1: var(--color-brand-400);
-  --console-series-2: #fbbf24;
-  --console-series-3: #4ade80;
-  --console-series-4: #f87171;
-  --console-series-5: #c4b5fd;
-  --console-series-6: #5eead4;
-  --console-series-7: #f472b6;
-}
-
 /* Prism token colors, which the highlighter's markup carries no styling of its own for. */
 .token.comment,
 .token.prolog,
@@ -122,26 +95,16 @@ carries, so the cursor is held everywhere rather than on the item alone. */
 .token.operator,
 .token.entity,
 .token.url {
-  color: var(--ui-text-muted);
+  color: var(--console-code-muted);
 }
 
-/* Each kind takes a semantic hue, darker on light and lighter on dark so it reads on either. */
 .token.tag,
 .token.boolean,
 .token.number,
 .token.constant,
 .token.symbol,
 .token.deleted {
-  color: var(--ui-color-primary-700);
-}
-
-.dark .token.tag,
-.dark .token.boolean,
-.dark .token.number,
-.dark .token.constant,
-.dark .token.symbol,
-.dark .token.deleted {
-  color: var(--ui-color-primary-400);
+  color: var(--console-code-constant);
 }
 
 .token.selector,
@@ -151,41 +114,19 @@ carries, so the cursor is held everywhere rather than on the item alone. */
 .token.builtin,
 .token.inserted,
 .token.function {
-  color: var(--ui-color-success-700);
-}
-
-.dark .token.selector,
-.dark .token.attr-name,
-.dark .token.string,
-.dark .token.char,
-.dark .token.builtin,
-.dark .token.inserted,
-.dark .token.function {
-  color: var(--ui-color-success-400);
+  color: var(--console-code-string);
 }
 
 .token.atrule,
 .token.attr-value,
 .token.keyword {
-  color: var(--ui-color-info-700);
-}
-
-.dark .token.atrule,
-.dark .token.attr-value,
-.dark .token.keyword {
-  color: var(--ui-color-info-400);
+  color: var(--console-code-keyword);
 }
 
 .token.regex,
 .token.important,
 .token.variable {
-  color: var(--ui-color-warning-700);
-}
-
-.dark .token.regex,
-.dark .token.important,
-.dark .token.variable {
-  color: var(--ui-color-warning-400);
+  color: var(--console-code-variable);
 }
 
 .token.important,

@@ -185,7 +185,7 @@ In most deployments, components are declared directly at the top level of `ceres
 
 ### Addresses
 
-A component's address describes its position in the tree. `@` is the absolute-address anchor, similar to a leading `/` in a file path: it prefixes every address and is not itself the address of any component. Top-level components have addresses like `@a`, and nested addresses separate levels with `.`. For example, `@a.b.c` refers to component `c`, child of `@a.b`, child of `@a`. `@` is also the base of selectors that span every component (`@:all`). If you want a shared root that all your components live under, declare an ordinary component and nest everything else beneath it.
+A component's address describes its position in the tree. The engine is the top of the tree, with address `@`, and every component address starts from it, similar to `/` in a file path. Top-level components have addresses like `@a`, and nested addresses separate levels with `.`. For example, `@a.b.c` refers to component `c`, child of `@a.b`, child of `@a`. Selectors reach parts of the tree from an address: `@:all` is the engine and every component, `@:descendants` every component, and `@:children` the top-level components. If you want a shared root that all your components live under, declare an ordinary component and nest everything else beneath it.
 
 ### Lifecycle Rules
 
@@ -454,14 +454,71 @@ self.system.log.critical("System is in a bad state.")
 | `level`     | `Level`   | Severity level.                        |
 | `content`   | `str`     | The log message.                       |
 
-### Querying Records
+### Filtering Records
 
-Records can be queried programmatically from within a component.
+A component reads stored records through `self.system.messages`, `particles`, `alerts` and `logs`. `.where(...)` keeps the records meeting every condition it is given, and chains, so `.where(a).where(b)` holds both. A record class's fields compare into conditions, combined with `&` for and, `|` for or and `~` for not, each comparison in its own parentheses.
 
 ```python
-latest_messages = await self.system.messages.where(order="timestamp:desc").limit(10)
-alert_count = await self.system.alerts.where(level="error").count()
-recent_logs = await self.system.logs.where(order="timestamp:desc").limit(50)
+from datetime import timedelta
+
+from ceres import Alert, Level, LogEntry, Message, MessageDirection
+
+warnings = await self.system.logs.where(LogEntry.level >= Level.WARNING).count()
+received = self.system.messages.where(Message.direction == MessageDirection.RECEIVE)
+recent = await self.system.alerts.where(Alert.age < timedelta(hours=1)).count()
+noisy = self.system.logs.where(
+    (LogEntry.level >= Level.WARNING) | (LogEntry.address == "@sonde")
+)
+faults = self.system.logs.where(LogEntry.content.lower().startswith("fault"))
 ```
+
+`.where` also takes a function of the record class, which saves importing it, and the same condition tree a configuration holds, as a dict. `after` and `before` take a time or a duration counted back from now.
+
+```python
+self.system.logs.where(lambda entry: entry.level >= Level.WARNING)
+self.system.logs.where({"level": {"ge": "warning"}}, after=timedelta(hours=1))
+```
+
+`.of(...)` narrows particles to one particle class and converts each to it, so data fields read through `.data`, typed by the class. A data field in a dict is written by its path from the record, such as `data.depth`.
+
+```python
+deep = self.system.particles.of(NavigationParticle).where(
+    lambda particle: particle.data.depth > 10
+)
+self.system.particles.where({"data.depth": {"gt": 10}})
+```
+
+A filtered set counts with `.count()` and deletes with `.delete()`. Reading it as a list takes `.order_by(...)`, `.limit(...)` and `.offset(...)`.
+
+```python
+latest = await self.system.logs.where(LogEntry.address == "@sonde").order_by("timestamp:desc").limit(10)
+```
+
+### Conditions
+
+Configuration, the CLI and the HTTP API write the same conditions as a tree. A condition maps fields to criteria, and every entry must hold. A criterion is a value, a list of values meeting any of them, or a map of operators: `eq`, `ne`, `lt`, `le`, `gt`, `ge`, `contains`, `starts-with`, `ends-with` and `exists`. Each text operator has a case-insensitive twin with an `i` prefix, such as `icontains`. `and` and `or` take a list of conditions, and `not` takes one condition, or inside a field's criteria one criterion.
+
+```yaml
+where:
+  type: sub/navigation
+  address: ["@sonde", "@winch"]
+  data.depth: {gt: 10}
+  age: {lt: 1h}
+  or:
+    - data.alarm: {exists: true}
+    - connection: backup
+```
+
+Fields inside a particle's or an alert's `data` are written by their path, `data.depth`, `data.position.x` or `data.samples[0]`, and compare by JSON kind, so `"10"` never equals `10`. `age` is the time since `timestamp`, written as a duration such as `30s`, `5m`, `1h`, `90d` or `2w`. A text for `timestamp` reads as an ISO 8601 time, and for `address` as an address selector.
+
+On the CLI, `--where` is repeatable and takes one condition written `field operator value`, or a tree in YAML flow form when it starts with `{` or `[`.
+
+```sh
+ceres logs count --where 'level >= warning' --after 1h
+ceres particles select --where 'data.depth > 10' --where '{or: [{data.alarm: {exists: true}}]}'
+ceres particles select time:timestamp depth:data.depth --where 'type = reading'
+```
+
+A selected field takes the same paths, so `depth:data.depth` outputs each reading's depth as its own column.
 
 Records can also be queried from the CLI. See the [CLI reference](reference/cli.md).

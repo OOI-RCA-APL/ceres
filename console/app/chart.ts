@@ -9,7 +9,9 @@ export type ChartPalette = {
   textMuted: string
   border: string
   borderMuted: string
+  gridArea: string
   backgroundElevated: string
+  font: string
   series: string[]
 }
 
@@ -23,6 +25,23 @@ const seriesTokens = [
   '--console-series-6',
   '--console-series-7',
 ]
+
+/** One line point: an instant in epoch milliseconds and its value. */
+export type TimePoint = [time: number, value: number]
+
+/** `points` with one value per millisecond, the last given for each, in time order.
+
+An axis tooltip lists every point a series has at the hovered instant, so two points that parse
+to one millisecond read as two values of one series.
+*/
+export function oneValuePerInstant(points: Iterable<[time: string, value: number]>): TimePoint[] {
+  const values = new Map<number, number>()
+  for (const [time, value] of points) {
+    values.set(Date.parse(time), value)
+  }
+
+  return [...values].sort(([left], [right]) => left - right)
+}
 
 /** One end of a value axis, pulled out to include zero.
 
@@ -50,15 +69,56 @@ they follow the app's color mode exactly. Callers re-read on color mode changes.
 export function chartPalette(): ChartPalette {
   const styles = getComputedStyle(document.documentElement)
   const token = (name: string) => styles.getPropertyValue(name).trim()
+  const color = (name: string) => resolvedColor(token(name))
 
   return {
-    text: token('--ui-text'),
-    textMuted: token('--ui-text-muted'),
-    border: token('--ui-border-accented'),
-    borderMuted: token('--ui-border'),
-    backgroundElevated: token('--ui-bg-elevated'),
-    series: seriesTokens.map(token).filter((color) => color !== ''),
+    text: color('--ui-text'),
+    textMuted: color('--ui-text-muted'),
+    border: color('--ui-border-accented'),
+    borderMuted: color('--ui-border'),
+    gridArea: color('--console-hover'),
+    backgroundElevated: color('--ui-bg-elevated'),
+    font: token('--font-sans'),
+    // Hex already, and kept so because a series' default seeds a color input.
+    series: seriesTokens.map(token).filter((value) => value !== ''),
   }
+}
+
+let probe: { element: HTMLElement; context: CanvasRenderingContext2D } | null = null
+
+/** `value`, any CSS color, as `rgba()`.
+
+echarts parses colors itself and knows neither `oklch()` nor `color-mix()`, which the theme's
+derived roles resolve to. The browser resolves the color on an element, then one canvas pixel
+painted with it gives the channels.
+*/
+function resolvedColor(value: string): string {
+  probe ??= createProbe()
+
+  if (probe == null) {
+    return value
+  }
+
+  probe.element.style.color = value
+  const { context } = probe
+  context.clearRect(0, 0, 1, 1)
+  context.fillStyle = getComputedStyle(probe.element).color
+  context.fillRect(0, 0, 1, 1)
+  const [red, green, blue, alpha] = context.getImageData(0, 0, 1, 1).data
+  return `rgba(${red}, ${green}, ${blue}, ${((alpha ?? 255) / 255).toFixed(3)})`
+}
+
+function createProbe(): typeof probe {
+  const context = document.createElement('canvas').getContext('2d', { willReadFrequently: true })
+
+  if (context == null) {
+    return null
+  }
+
+  const element = document.createElement('span')
+  element.hidden = true
+  document.body.append(element)
+  return { element, context }
 }
 
 /** An echarts theme object built from `palette`.
@@ -72,12 +132,12 @@ export function chartTheme(palette: ChartPalette): object {
     axisLabel: { color: palette.textMuted },
     nameTextStyle: { color: palette.textMuted },
     splitLine: { lineStyle: { color: palette.borderMuted } },
-    splitArea: { areaStyle: { color: ['transparent', `${palette.borderMuted}40`] } },
+    splitArea: { areaStyle: { color: ['transparent', palette.gridArea] } },
   }
 
   return {
     color: palette.series,
-    textStyle: { color: palette.textMuted },
+    textStyle: { color: palette.textMuted, fontFamily: palette.font },
     title: { textStyle: { color: palette.text } },
     legend: { textStyle: { color: palette.textMuted } },
     categoryAxis: axis,

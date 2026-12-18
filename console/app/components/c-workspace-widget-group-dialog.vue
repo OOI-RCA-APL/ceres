@@ -3,7 +3,6 @@ import { usePersisted } from '@/persistence'
 import {
   type GroupSplit,
   type PagesWidgetType,
-  pagesWidgetIcons,
   pagesWidgetTypes,
   useWorkspace,
   widgetInfos,
@@ -66,7 +65,7 @@ const offersFrameless = $computed(() => split === 'widget' || widgetIds.length =
 const kindOptions = pagesWidgetTypes.map((type) => ({
   label: widgetInfos[type].name,
   value: type,
-  icon: pagesWidgetIcons[type],
+  icon: widgetInfos[type].icon,
 }))
 
 const pageWord = $computed(() => (kind === 'tabs' ? 'Tab' : 'Slide'))

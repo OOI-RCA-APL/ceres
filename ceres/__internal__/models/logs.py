@@ -2,16 +2,19 @@
 
 """Generated models for the `logs` table."""
 
-from typing import TYPE_CHECKING, ClassVar, Literal
+from collections.abc import Sequence
+from datetime import datetime, timedelta
+from typing import TYPE_CHECKING, ClassVar, Literal, TypedDict
+from uuid import UUID
 
 from ceres.__internal__.record import (
     BaseRecordCreate,
     BaseRecordField,
     BaseRecordFilter,
-    BaseRecordFilterArgs,
     BaseRecordOrder,
     BaseRecordUpdate,
 )
+from ceres.condition import Condition, ConditionField, FieldCriteria
 from ceres.data import (
     MaybeSequence,
 )
@@ -25,9 +28,9 @@ __all__ = [
     "LogEntryCreate",
     "LogEntryField",
     "LogEntryFilter",
-    "LogEntryFilterArgs",
     "LogEntryOrder",
     "LogEntryUpdate",
+    "LogEntryWhere",
 ]
 
 
@@ -54,16 +57,24 @@ type LogEntryOrder = (
 """Ordering keys accepted by `LogEntry` queries."""
 
 
-class LogEntryFilterArgs(BaseRecordFilterArgs[LogEntryField, LogEntryOrder], total=False):
-    """Keyword-argument form of `LogEntryFilter` for ergonomic call sites."""
-
-    level: MaybeSequence[Level] | None
-    min_level: Level | None
-    max_level: Level | None
-    content: MaybeSequence[str] | None
-    contains: MaybeSequence[str] | None
-    prefix: MaybeSequence[str] | None
-    suffix: MaybeSequence[str] | None
+LogEntryWhere = TypedDict(
+    "LogEntryWhere",
+    {
+        "id": FieldCriteria[UUID],
+        "address": FieldCriteria[str],
+        "timestamp": FieldCriteria[datetime],
+        "level": FieldCriteria[Level],
+        "content": FieldCriteria[str],
+        "after": datetime | timedelta,
+        "before": datetime | timedelta,
+        "age": FieldCriteria[timedelta],
+        "and": Sequence["LogEntryWhere | Condition | ConditionField"],
+        "or": Sequence["LogEntryWhere | Condition | ConditionField"],
+        "not": "LogEntryWhere | Condition | ConditionField",
+    },
+    total=False,
+)
+"""Conditions on `LogEntry` fields, all of which must hold."""
 
 
 class LogEntryFilter(BaseRecordFilter["LogEntry", LogEntryField, LogEntryOrder]):
@@ -73,18 +84,8 @@ class LogEntryFilter(BaseRecordFilter["LogEntry", LogEntryField, LogEntryOrder])
 
     level: MaybeSequence[Level] | None = None
     """Filter by `level` being equal to one or more given levels."""
-    min_level: Level | None = None
-    """Filter by `level` being greater than or equal to the given level value."""
-    max_level: Level | None = None
-    """Filter by `level` being less than or equal to the given level value."""
     content: MaybeSequence[str] | None = None
     """Filter by `content` being equal to one or more given strings."""
-    contains: MaybeSequence[str] | None = None
-    """Filter by `content` containing one or more given substrings."""
-    prefix: MaybeSequence[str] | None = None
-    """Filter by `content` starting with one or more given prefixes."""
-    suffix: MaybeSequence[str] | None = None
-    """Filter by `content` ending with one or more given suffixes."""
 
 
 class LogEntryCreate(BaseRecordCreate, slots=True):
@@ -104,5 +105,5 @@ class LogEntryUpdate(BaseRecordUpdate, total=False):
 
 
 # Present the models as part of the public module that re-exports them.
-for _model in (LogEntryCreate, LogEntryFilter, LogEntryFilterArgs, LogEntryUpdate):
+for _model in (LogEntryCreate, LogEntryFilter, LogEntryUpdate, LogEntryWhere):
     _model.__module__ = "ceres.logs"

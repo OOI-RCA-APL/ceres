@@ -5,11 +5,14 @@ from collections.abc import Iterable, Sequence
 from dataclasses import field
 from typing import TYPE_CHECKING, Any, final, override
 
+from pydantic import PositiveInt
+
 from ceres.__internal__.templates import templates
 from ceres.__internal__.utilities.collections import group_by
 from ceres.address import Address
-from ceres.alert import Alert, AlertFilter, Level
+from ceres.alert import Alert, Level
 from ceres.component import Component, action, routine
+from ceres.condition import Condition
 from ceres.config import JobConfig
 from ceres.data import DataObject, NonBlankStr, to_json
 from ceres.loaded import Loaded
@@ -45,8 +48,11 @@ class Dispatch(DataObject):
     signature: NonBlankStr | None = None
     """Optional signature appended to the notification body."""
 
-    alerts: AlertFilter
-    """Filter selecting which alerts contribute to this dispatch."""
+    where: Condition | None = None
+    """Alerts this dispatch summarizes, every alert of the engine when omitted."""
+
+    limit: PositiveInt = 1000
+    """Most alerts one notification summarizes, the newest first."""
 
     recipients: list[str]
     """Recipient identifiers passed through to the configured `Notifier`."""
@@ -110,18 +116,17 @@ class Dispatcher(Component):
         Args:
             dispatch: The dispatch to execute.
         """
-        # Apply sensible defaults on top of the configured filter, an unbounded query is
-        # capped at the most recent 1000 alerts across the whole engine.
-        query = dispatch.alerts.with_defaults(
-            AlertFilter(
-                address=Address.ENGINE.all(),
-                order="timestamp:desc",
-                limit=1000,
+        query = (
+            self.system.alerts.where(
+                Alert.address == Address.ENGINE.all(),
+                *(() if dispatch.where is None else (dispatch.where,)),
             )
+            .order_by("timestamp:desc")
+            .limit(dispatch.limit)
         )
 
         try:
-            alerts = await self.system.alerts.where(query)
+            alerts = await query
         except Exception:
             self.system.log.error(
                 f"An exception occurred while reading alerts for dispatch '{dispatch.subject}': "
@@ -169,7 +174,7 @@ class Dispatcher(Component):
                 JobConfig(
                     name=f"dispatch-{dispatch.subject.lower().replace(' ', '-')}",
                     schedule=dispatch.schedule,
-                    action=self.dispatch.__name__,
+                    call=self.dispatch.__name__,
                     arguments={"dispatch": dispatch},
                 )
             )

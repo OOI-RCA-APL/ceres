@@ -1,15 +1,16 @@
 import * as z from 'zod'
 
-/** The address of the engine root, the placement of anything not bound to a component. */
-export const engineRoot = '~'
+/** The engine's address, the top of the address tree and the placement of anything not bound to a
+component. */
+export const engineRoot = '@'
 
 const name = '[a-zA-Z_-][a-zA-Z0-9_-]*'
 const modifier = ':(all|children|descendants)'
 const base = `@?${name}(\\.${name})*`
-const segment = `\\~(:(all|descendants))?|${base}(${modifier})?|@${modifier}|${modifier}`
+const segment = `${base}(${modifier})?|@(${modifier})?|${modifier}`
 
 const addressSelectorRegex = new RegExp(`^(?:${segment})(?:\\|(?:${segment}))*$`)
-const addressRegex = new RegExp(`^(?:~|@?${name}(\\.${name})*)$`)
+const addressRegex = new RegExp(`^(?:@|@?${name}(\\.${name})*)$`)
 
 export class AddressSelector {
   public readonly value: string
@@ -48,18 +49,18 @@ export class AddressSelector {
   }
 
   public get isAbsolute(): boolean {
-    return this.value === '~' || this.value.startsWith('@') || this.value.startsWith(':')
+    return this.value.startsWith('@') || this.value.startsWith(':')
   }
 
   // Resolve relative segments against a root address, mirroring the backend `as_absolute`.
   public asAbsolute(root: Address | null): AddressSelector {
-    const base = root == null || root.value === '~' ? '@' : root.value
+    const base = root?.value ?? engineRoot
     const segments = this.value.split('|').map((segment) => {
       if (segment.startsWith(':')) {
         return base + segment
-      } else if (segment.startsWith('~') || segment.startsWith('@')) {
+      } else if (segment.startsWith('@')) {
         return segment
-      } else if (base === '@') {
+      } else if (base === engineRoot) {
         return base + segment
       } else if (segment === '') {
         return base
@@ -91,16 +92,14 @@ function segmentSelects(segment: string, address: string): boolean {
   const base = segment.slice(0, marker)
   const modifier = segment.slice(marker + 1)
   if (base === engineRoot) {
-    // The engine has no children form, so only these two arise.
-    return modifier === 'all' || address !== engineRoot
-  }
-
-  if (base === '@') {
-    // With no component named, `all` and `descendants` both reach every component, and
-    // `children` the top-level ones.
-    return modifier === 'children'
-      ? address.startsWith('@') && !address.includes('.')
-      : address !== engineRoot
+    switch (modifier) {
+      case 'all':
+        return true
+      case 'descendants':
+        return address !== engineRoot
+      default:
+        return address !== engineRoot && !address.includes('.')
+    }
   }
 
   const descendant = address.startsWith(`${base}.`) ? address.slice(base.length + 1) : null
@@ -133,20 +132,19 @@ export class Address extends AddressSelector {
   }
 
   public get names(): string[] {
-    const path = this.value.slice(1)
-    return path.split('.')
+    return this.isEngine ? [] : this.value.slice(1).split('.')
   }
 
   public get depth(): number {
-    return [...this.value].filter((current) => current === '.').length + 1
+    return this.names.length
   }
 
   public append(name: string): Address {
-    return new Address(this.value + '.' + name)
+    return new Address(this.isEngine ? `@${name}` : `${this.value}.${name}`)
   }
 
   public override get isAbsolute(): boolean {
-    return this.isEngine || this.value.startsWith('@')
+    return this.value.startsWith('@')
   }
 
   /** Whether this addresses the engine root rather than a component. */
@@ -157,7 +155,7 @@ export class Address extends AddressSelector {
   public override asAbsolute(root: Address | null): Address {
     if (this.isAbsolute) {
       return this
-    } else if (root == null || root.value === '~') {
+    } else if (root == null || root.isEngine) {
       return new Address('@' + this.value)
     } else {
       return new Address(`${root.value}.${this.value}`)
@@ -173,6 +171,13 @@ export class Address extends AddressSelector {
   }
 }
 
-export const AddressInputModel = z.union([z.string(), z.instanceof(AddressSelector)])
+/** Reads a stored selector written before the engine's address became `@`, where `~` named it. */
+function currentSelectorText(value: string | AddressSelector): string | AddressSelector {
+  return typeof value === 'string' ? value.replace(/(^|\|)~(?=$|:|\|)/g, '$1@') : value
+}
+
+export const AddressInputModel = z
+  .union([z.string(), z.instanceof(AddressSelector)])
+  .transform(currentSelectorText)
 export const AddressModel = AddressInputModel.transform(Address.parse)
 export const AddressSelectorModel = AddressInputModel.transform(AddressSelector.parse)

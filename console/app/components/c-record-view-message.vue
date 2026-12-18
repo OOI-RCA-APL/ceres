@@ -20,12 +20,17 @@ const directionColor = $computed(() => {
 <template>
   <c-record-view-record :record="message">
     <c-record-view-connection :address="message.address" :name="message.connection" />
-    <c-record-view-cell class="w-0 min-w-17" name="direction">
+    <c-record-view-cell
+      class="w-0 min-w-17"
+      :filter="{ field: 'direction', value: message.direction }"
+      name="direction"
+    >
       <div class="justify-center">
+        <!-- A quiet tint, since a filled pill on every row of a dense table outshouts the data. -->
         <c-badge
           :color="directionColor"
           :ui="{ base: 'font-mono text-[8px] px-1.5 py-0 min-w-9.5 justify-center rounded-full' }"
-          variant="solid"
+          variant="soft"
         >
           {{ message.direction }}
         </c-badge>
@@ -33,7 +38,7 @@ const directionColor = $computed(() => {
     </c-record-view-cell>
     <c-record-view-cell name="data">
       <c-data-content
-        class="font-mono text-[9px] whitespace-nowrap"
+        class="font-mono text-3xs whitespace-nowrap"
         :data="message.data"
         :display="dataDisplay"
       />

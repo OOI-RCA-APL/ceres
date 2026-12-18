@@ -2,15 +2,16 @@
 
 """Generated models for the `variables` table."""
 
+from collections.abc import Sequence
 from typing import TYPE_CHECKING, ClassVar, Literal, TypedDict
 
 from ceres.__internal__.entity import (
     BaseAddressEntityCreate,
     BaseAddressEntityField,
     BaseAddressEntityFilter,
-    BaseAddressEntityFilterArgs,
     BaseAddressEntityOrder,
 )
+from ceres.condition import Condition, ConditionField, FieldCriteria
 from ceres.data import (
     JSONSerializable,
     MaybeSequence,
@@ -24,9 +25,9 @@ __all__ = [
     "VariableCreate",
     "VariableField",
     "VariableFilter",
-    "VariableFilterArgs",
     "VariableOrder",
     "VariableUpdate",
+    "VariableWhere",
 ]
 
 
@@ -53,15 +54,20 @@ type VariableOrder = (
 """Ordering keys accepted by `Variable` queries."""
 
 
-class VariableFilterArgs(BaseAddressEntityFilterArgs[VariableField, VariableOrder], total=False):
-    """Keyword-argument form of `VariableFilter` for ergonomic call sites."""
-
-    name: MaybeSequence[str] | None
-    name_contains: MaybeSequence[str] | None
-    name_prefix: MaybeSequence[str] | None
-    name_suffix: MaybeSequence[str] | None
-    internal: bool | None
-    value: JSONSerializable | None
+VariableWhere = TypedDict(
+    "VariableWhere",
+    {
+        "address": FieldCriteria[str],
+        "name": FieldCriteria[str],
+        "value": FieldCriteria[JSONSerializable],
+        "internal": bool,
+        "and": Sequence["VariableWhere | Condition | ConditionField"],
+        "or": Sequence["VariableWhere | Condition | ConditionField"],
+        "not": "VariableWhere | Condition | ConditionField",
+    },
+    total=False,
+)
+"""Conditions on `Variable` fields, all of which must hold."""
 
 
 class VariableFilter(BaseAddressEntityFilter["Variable", VariableField, VariableOrder]):
@@ -71,12 +77,6 @@ class VariableFilter(BaseAddressEntityFilter["Variable", VariableField, Variable
 
     name: MaybeSequence[str] | None = None
     """Filter by `name` being equal to one or more given names."""
-    name_contains: MaybeSequence[str] | None = None
-    """Filter by `name` containing one or more given substrings."""
-    name_prefix: MaybeSequence[str] | None = None
-    """Filter by `name` starting with one or more given prefixes."""
-    name_suffix: MaybeSequence[str] | None = None
-    """Filter by `name` ending with one or more given suffixes."""
     internal: bool | None = None
     """Filter variables based on whether they are internal or not. Internal variables are those that
     start with and end with two underscores, for example `__enabled__`. If `None`, both internal and
@@ -106,5 +106,5 @@ class VariableUpdate(TypedDict, total=False):
 
 
 # Present the models as part of the public module that re-exports them.
-for _model in (VariableCreate, VariableFilter, VariableFilterArgs, VariableUpdate):
+for _model in (VariableCreate, VariableFilter, VariableUpdate, VariableWhere):
     _model.__module__ = "ceres.variable"

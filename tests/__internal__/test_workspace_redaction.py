@@ -1,3 +1,6 @@
+from copy import deepcopy
+from typing import Any
+
 import pytest
 
 from ceres.__internal__.workspace_redaction import (
@@ -332,7 +335,7 @@ def test_pin_widget_addresses_resolves_relative_values_at_the_engine_root() -> N
         ]
     }
 
-    pinned = pin_widget_addresses(data, Address("~"))
+    pinned = pin_widget_addresses(data, Address("@"))
 
     a, b, c = pinned["layout"][0]["widgets"]
     assert a["procedureAddress"] == "@rig"
@@ -376,3 +379,122 @@ def test_pin_widget_addresses_leaves_a_default_address_following_the_workspace()
     a, b = pinned["layout"][0]["widgets"]
     assert a["buttons"][0]["address"] == ""
     assert b["procedureAddress"] is None
+
+
+def in_section(layout: object) -> dict[str, object]:
+    """A workspace whose one widget is a section with one page holding `layout`."""
+    page = {"id": "p1", "name": "", "layout": layout}
+    return {"layout": [{"widgets": [{"id": "s1", "type": "section", "pages": [page]}]}]}
+
+
+def page_widgets(data: Any) -> Any:
+    layout = data["layout"][0]["widgets"][0]["pages"][0]["layout"]
+    return layout["widgets"] if layout["type"] == "flex" else layout["rows"][0]["widgets"]
+
+
+STOP = {"id": "b1", "type": "button", "name": "Stop", "address": "@secret.pump", "action": "stop"}
+LEVEL = {"id": "m1", "type": "meter", "name": "Level", "particleAddress": "@secret.tank"}
+OPEN = {"id": "b2", "type": "button", "name": "Go", "address": "@open.pump", "action": "go"}
+
+
+def hides_secrets(address: Address) -> bool:
+    return not str(address).startswith("@secret")
+
+
+@pytest.mark.parametrize(
+    "layout",
+    [
+        {"type": "flex", "widgets": [STOP, LEVEL, OPEN]},
+        {"type": "rows", "rows": [{"widgets": [STOP, LEVEL, OPEN]}]},
+    ],
+)
+def test_redact_reaches_widgets_in_a_layout_object(layout: dict[str, object]) -> None:
+    redacted = redact_workspace_data(in_section(layout), scope=None, can_view=hides_secrets)
+
+    assert page_widgets(redacted) == [
+        {"id": "b1", "type": "button", "name": "", "width": None, "restricted": True},
+        {"id": "m1", "type": "meter", "name": "", "width": None, "restricted": True},
+        OPEN,
+    ]
+
+
+def test_merge_restores_a_stub_held_in_a_flex_layout() -> None:
+    stored = in_section({"type": "flex", "widgets": [STOP]})
+    incoming = redact_workspace_data(stored, scope=None, can_view=hides_secrets)
+
+    assert page_widgets(incoming)[0]["restricted"] is True
+    assert page_widgets(merge_redacted_widgets(stored, incoming)) == [STOP]
+
+
+def test_pin_widget_addresses_reaches_a_widget_in_a_flex_layout() -> None:
+    data = in_section(
+        {"type": "flex", "widgets": [{"id": "b1", "type": "button", "address": "arm"}]}
+    )
+
+    assert page_widgets(pin_widget_addresses(data, Address("@rig")))[0]["address"] == "@rig.arm"
+
+
+def nested_query(address: str) -> list[dict[str, object]]:
+    """A query whose one address condition sits two blocks deep."""
+    condition = {"id": "c1", "field": "address", "operator": "eq", "value": address}
+    level = {"id": "c2", "field": "level", "operator": "ge", "value": "info"}
+    inner = {"id": "q2", "op": "or", "children": [level]}
+    return [{"id": "q1", "op": "and", "children": [inner, condition]}]
+
+
+EARLIER_QUERY = [{"id": "c1", "kind": "address", "value": "pump"}, {"kind": "level", "value": "x"}]
+"""A query saved before conditions took an operator, naming its field as `kind`."""
+
+
+RECORDS = {
+    "kind": "records",
+    "family": "messages",
+    "measure": "count",
+    "filter": {"address": "pump"},
+    "query": nested_query("valve"),
+}
+
+
+@pytest.mark.parametrize(
+    ("widget", "targets"),
+    [
+        ({"type": "files", "component": "pump"}, ["@rig.pump"]),
+        ({"type": "logs", "query": nested_query("pump")}, ["@rig.pump"]),
+        ({"type": "logs", "query": EARLIER_QUERY}, ["@rig.pump"]),
+        (
+            {
+                "type": "chart",
+                "entries": [
+                    {"id": "e1", "source": {"kind": "particle", "address": "pump"}},
+                    {"id": "e2", "source": {"kind": "component", "address": "@rig.valve"}},
+                ],
+            },
+            ["@rig.pump", "@rig.valve"],
+        ),
+        ({"type": "meter", "source": RECORDS}, ["@rig.pump", "@rig.valve"]),
+    ],
+)
+def test_iter_widget_targets_reads_sources_and_nested_queries(
+    widget: dict[str, Any], targets: list[str]
+) -> None:
+    assert list(iter_widget_targets(widget, Address("@rig"))) == [
+        Address(target) for target in targets
+    ]
+
+
+def test_pin_widget_addresses_reaches_sources_and_nested_queries() -> None:
+    meter = {"id": "m1", "type": "meter", "source": deepcopy(RECORDS)}
+    chart = {"id": "c1", "type": "chart", "entries": [{"source": {"address": "pump"}}]}
+    files = {"id": "f1", "type": "files", "component": "pump"}
+
+    pinned = page_widgets(
+        pin_widget_addresses(
+            in_section({"type": "flex", "widgets": [meter, chart, files]}), Address("@rig")
+        )
+    )
+
+    source = pinned[0]["source"]
+    assert source["filter"]["address"] == "@rig.pump"
+    assert source["query"][0]["children"][1]["value"] == "@rig.valve"
+    assert pinned[1]["entries"][0]["source"]["address"] == "@rig.pump"
+    assert pinned[2]["component"] == "@rig.pump"

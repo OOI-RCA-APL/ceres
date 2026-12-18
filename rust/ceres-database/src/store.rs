@@ -5,20 +5,27 @@
 //! backend are separate concerns so this file holds the first and knows nothing of the
 //! second beyond which dialect it renders for.
 
+use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use ceres_entities::{Entities, Records};
+use ceres_entities::{Entities, RecordCount, RecordCountBucket, Records};
+use chrono::{DateTime, Utc};
 use sea_query::{Alias, OnConflict, SelectStatement};
+use serde::Serialize;
+use serde::de::DeserializeOwned;
 use sqlx::postgres::{PgConnectOptions, PgPoolOptions};
 use sqlx::sqlite::{SqliteConnectOptions, SqlitePoolOptions};
 
+use crate::aggregate::AggregateCache;
 use crate::backend::{DatabaseBackend, PostgresBackend, Sink, SqliteBackend, Write, Writing};
 use crate::credentials::Credentials;
-use crate::dynamic::Cell;
+use crate::dynamic::{Cell, Row};
 use crate::entities::EntityTable;
 use crate::filter::{EntityFilter, Filter, RecordFilter, SqlDialect, Tabled};
 use crate::load::Conflict;
-use crate::records::RecordTable;
+use crate::records::{
+    CountedTime, HourSpan, RecordTable, RolledRange, bucket_start_sql, hour_literal,
+};
 use crate::selector::Scope;
 use crate::turso::TursoBackend;
 
@@ -85,6 +92,15 @@ pub enum Error {
     /// rolls it back.
     #[error("{0}")]
     Refused(String),
+}
+
+/// One table's size and estimated row count.
+#[derive(Clone, Debug, PartialEq, Eq, serde::Deserialize, Serialize)]
+pub struct TableSize {
+    pub name: String,
+    pub bytes: u64,
+    /// The planner's estimate, `None` before the table was first analyzed.
+    pub rows: Option<u64>,
 }
 
 /// Create the directories leading to a local database file.
@@ -255,11 +271,13 @@ pub(crate) fn postgres_options(
 }
 
 /// The standing an authentication gate reads for one user.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct GateUser {
     pub id: uuid::Uuid,
     pub admin: bool,
     pub disabled: bool,
+    /// The stored password hash, which tokens are checked against.
+    pub password: String,
 }
 
 /// A natively-connected view of a Ceres database, serving entity reads.
@@ -273,6 +291,7 @@ pub struct GateUser {
 /// so every operation below is written once.
 pub struct RecordStore {
     backend: Arc<dyn DatabaseBackend>,
+    pub(crate) aggregates: AggregateCache,
 }
 
 impl RecordStore {
@@ -291,6 +310,7 @@ impl RecordStore {
             .connect_lazy_with(options);
         Ok(Self {
             backend: Arc::new(SqliteBackend(pool)),
+            aggregates: AggregateCache::default(),
         })
     }
 
@@ -332,6 +352,7 @@ impl RecordStore {
         .connect_lazy_with(options);
         Ok(Self {
             backend: Arc::new(SqliteBackend(pool)),
+            aggregates: AggregateCache::default(),
         })
     }
 
@@ -358,6 +379,7 @@ impl RecordStore {
             .connect_lazy_with(options);
         Ok(Self {
             backend: Arc::new(PostgresBackend(pool)),
+            aggregates: AggregateCache::default(),
         })
     }
 
@@ -380,6 +402,7 @@ impl RecordStore {
     ) -> Self {
         Self {
             backend: Arc::new(TursoBackend::new(path, mvcc, on_init, on_connect, on_close)),
+            aggregates: AggregateCache::default(),
         }
     }
 
@@ -982,12 +1005,426 @@ impl RecordStore {
     /// Run a script of `;`-separated statements.
     ///
     /// `raw_sql` sends the whole script so the driver separates the statements rather
-    /// than this guessing where one ends. Migrations rely on that because a `PRAGMA`
-    /// the SQLite family needs before rebuilding a table does nothing inside a
-    /// transaction.
+    /// than this guessing where one ends.
     pub async fn execute_script(&self, sql: &str) -> Result<(), Error> {
         self.backend.execute_script(sql).await
     }
+
+    /// Run a migration's script in one transaction, so a failure leaves nothing of it
+    /// applied. On the SQLite family foreign keys are off across it, as a table rebuild
+    /// needs, and checked before it commits.
+    pub(crate) async fn execute_migration(&self, sql: &str) -> Result<(), Error> {
+        self.backend.execute_migration(sql).await
+    }
+
+    /// The database's size in bytes.
+    ///
+    /// A SQLite or Turso size counts the database file's pages and leaves out a write-ahead
+    /// log not yet checkpointed into it.
+    pub async fn size(&self) -> Result<u64, Error> {
+        let sql = match self.dialect() {
+            SqlDialect::SqliteText => {
+                "SELECT page_count * page_size FROM pragma_page_count(), pragma_page_size()"
+            }
+            SqlDialect::Postgres => "SELECT pg_database_size(current_database())",
+        };
+        let rows = self.fetch_dynamic(None, sql, Vec::new()).await?;
+        Ok(first_integer(&rows).map_or(0, |size| size.max(0) as u64))
+    }
+
+    /// The process ID of the PostgreSQL server process serving one of this store's
+    /// connections, `None` for a database without a server.
+    ///
+    /// A caller on the server's host finds the whole server through this process's parent.
+    pub async fn server_process(&self) -> Result<Option<u32>, Error> {
+        if self.dialect() != SqlDialect::Postgres {
+            return Ok(None);
+        }
+
+        let rows = self
+            .fetch_dynamic(None, "SELECT pg_backend_pid()", Vec::new())
+            .await?;
+        Ok(first_integer(&rows).and_then(|pid| u32::try_from(pid).ok()))
+    }
+
+    /// Count what a parsed native filter matches per `bucket`, oldest bucket first, and
+    /// per level as well for log entries. A limit or offset on the filter is ignored.
+    pub async fn count_filter_by(
+        &self,
+        filter: &RecordFilter,
+        bucket: RecordCountBucket,
+    ) -> Result<Vec<RecordCount>, Error> {
+        let dialect = self.dialect();
+        let table = filter.table();
+        let level = table == RecordTable::Logs;
+        let split = if level { ", level" } else { "" };
+        let conditions = filter
+            .where_sql(dialect, None)
+            .map_or_else(String::new, |sql| format!(" WHERE {sql}"));
+        let sql = format!(
+            "SELECT {start} AS start{split}, COUNT(*) AS count FROM {name}{conditions} \
+             GROUP BY 1{grouped} ORDER BY 1{grouped}",
+            start = bucket_start_sql(bucket, dialect, CountedTime::Timestamp),
+            name = table.name(),
+            grouped = if level { ", 2" } else { "" },
+        );
+        let rows = self.fetch_dynamic(None, &sql, Vec::new()).await?;
+        decode_counts(&rows)
+    }
+
+    /// Count records per `bucket` like [`Self::count_filter_by`], from the hourly
+    /// `record_counts` rollup when `pairs`, the query `filter` was parsed from, hold nothing
+    /// but `after`, `before` and `address`. The rollup answers every whole hour, and the records
+    /// themselves the partial hour at either end, so a count costs a few rows per hour however
+    /// many records the range holds.
+    pub async fn count_by(
+        &self,
+        filter: &RecordFilter,
+        pairs: &[(String, String)],
+        bucket: RecordCountBucket,
+    ) -> Result<Vec<RecordCount>, Error> {
+        let table = filter.table();
+        let Some(range) = RolledRange::parse(filter, pairs) else {
+            return self.count_filter_by(filter, bucket).await;
+        };
+
+        let Some(hours) = range.whole_hours() else {
+            return self.count_filter_by(filter, bucket).await;
+        };
+
+        let mut counts = BTreeMap::<(String, Option<String>), u64>::new();
+        let mut add = |found: Vec<RecordCount>| {
+            for count in found {
+                *counts.entry((count.start, count.level)).or_default() += count.count;
+            }
+        };
+        if let (Some(after), Some(first)) = (range.after, hours.first) {
+            add(self
+                .count_filter_by(&range.edge(table, after, first)?, bucket)
+                .await?);
+        }
+
+        if let (Some(before), Some(last)) = (range.before, hours.last)
+            && last < before
+        {
+            add(self
+                .count_filter_by(&range.edge(table, last, before)?, bucket)
+                .await?);
+        }
+
+        add(self.count_rolled(table, &range, hours, bucket).await?);
+        Ok(counts
+            .into_iter()
+            .map(|((start, level), count)| RecordCount {
+                start,
+                level,
+                count,
+            })
+            .collect())
+    }
+
+    /// The rollup's counts per `bucket` for the whole `hours` of `range`.
+    async fn count_rolled(
+        &self,
+        table: RecordTable,
+        range: &RolledRange,
+        hours: HourSpan,
+        bucket: RecordCountBucket,
+    ) -> Result<Vec<RecordCount>, Error> {
+        let dialect = self.dialect();
+        let mut conditions = vec![format!("table_name = '{}'", table.name())];
+        conditions.extend(
+            hours
+                .first
+                .map(|first| format!("hour >= {}", hour_literal(first, dialect))),
+        );
+        conditions.extend(
+            hours
+                .last
+                .map(|last| format!("hour < {}", hour_literal(last, dialect))),
+        );
+        if let Some(address) = &range.address {
+            let pairs = [("address".to_string(), address.clone())];
+            let filter = RecordFilter::parse(table, &pairs).map_err(|_| Error::Unsupported)?;
+            conditions.extend(filter.where_sql(dialect, None));
+        }
+
+        let level = table == RecordTable::Logs;
+        let sql = format!(
+            "SELECT {start} AS start{split}, CAST(SUM(count) AS BIGINT) AS count \
+             FROM record_counts WHERE {conditions} GROUP BY 1{grouped} ORDER BY 1{grouped}",
+            start = bucket_start_sql(bucket, dialect, CountedTime::Hour),
+            split = if level { ", level" } else { "" },
+            conditions = conditions.join(" AND "),
+            grouped = if level { ", 2" } else { "" },
+        );
+        let rows = self.fetch_dynamic(None, &sql, Vec::new()).await?;
+        decode_counts(&rows)
+    }
+
+    /// Each table's size in bytes, indexes and TOAST included, with the planner's row estimate,
+    /// largest first. The catalog answers this on PostgreSQL. The SQLite family reports none,
+    /// since its only source, `dbstat`, reads every page of the file.
+    pub async fn table_sizes(&self) -> Result<Vec<TableSize>, Error> {
+        if self.dialect() != SqlDialect::Postgres {
+            return Ok(Vec::new());
+        }
+
+        let rows = self
+            .fetch_dynamic(
+                None,
+                "SELECT c.relname::text AS name, pg_total_relation_size(c.oid) AS bytes, \
+                 c.reltuples::bigint AS rows FROM pg_class c \
+                 JOIN pg_namespace n ON n.oid = c.relnamespace \
+                 WHERE c.relkind = 'r' AND n.nspname = current_schema() ORDER BY 2 DESC",
+                Vec::new(),
+            )
+            .await?;
+        Ok(rows
+            .iter()
+            .filter_map(|row| {
+                let cell = |name: &str| {
+                    row.iter()
+                        .find(|(column, _)| column == name)
+                        .map(|(_, cell)| cell)
+                };
+                let Some(Cell::Text(name)) = cell("name") else {
+                    return None;
+                };
+                let Some(Cell::Integer(bytes)) = cell("bytes") else {
+                    return None;
+                };
+
+                // A table never analyzed estimates -1 rows, which means unknown.
+                let rows = match cell("rows") {
+                    Some(Cell::Integer(rows)) => u64::try_from(*rows).ok(),
+                    _ => None,
+                };
+                Some(TableSize {
+                    name: name.clone(),
+                    bytes: u64::try_from(*bytes).unwrap_or(0),
+                    rows,
+                })
+            })
+            .collect())
+    }
+
+    /// Store the engine's metrics for the period starting at `timestamp`, replacing a row
+    /// an earlier run of the engine stored for the same period.
+    pub async fn put_engine_metrics(
+        &self,
+        timestamp: DateTime<Utc>,
+        metrics: &impl Serialize,
+    ) -> Result<(), Error> {
+        let sql = format!(
+            "INSERT INTO engine_metrics (timestamp, metrics) VALUES ({}, {}) \
+             ON CONFLICT (timestamp) DO UPDATE SET metrics = excluded.metrics",
+            self.placeholder(1),
+            self.placeholder(2),
+        );
+        let metrics =
+            serde_json::to_value(metrics).map_err(|error| Error::Decode(error.to_string()))?;
+        self.execute_dynamic(
+            &sql,
+            vec![
+                Parameter::Timestamp(timestamp.naive_utc()),
+                Parameter::Json(metrics),
+            ],
+        )
+        .await?;
+        Ok(())
+    }
+
+    /// The engine's stored metrics from `after` on, oldest first.
+    pub async fn engine_metrics<Metrics: DeserializeOwned>(
+        &self,
+        after: DateTime<Utc>,
+    ) -> Result<Vec<Metrics>, Error> {
+        let sql = format!(
+            "SELECT metrics FROM engine_metrics WHERE timestamp >= {} ORDER BY timestamp",
+            self.placeholder(1),
+        );
+        let rows = self
+            .fetch_dynamic(None, &sql, vec![Parameter::Timestamp(after.naive_utc())])
+            .await?;
+        rows.iter()
+            .filter_map(|row| row.first())
+            .map(|(_, cell)| match cell {
+                Cell::Json(value) => serde_json::from_value(value.clone())
+                    .map_err(|error| Error::Decode(error.to_string())),
+                Cell::Text(text) => {
+                    serde_json::from_str(text).map_err(|error| Error::Decode(error.to_string()))
+                }
+                other => Err(Error::Decode(format!("metrics stored as {other:?}"))),
+            })
+            .collect()
+    }
+
+    /// Delete the engine's stored metrics older than `before`, answering how many rows went.
+    pub async fn delete_engine_metrics(&self, before: DateTime<Utc>) -> Result<u64, Error> {
+        let sql = format!(
+            "DELETE FROM engine_metrics WHERE timestamp < {}",
+            self.placeholder(1),
+        );
+        self.execute_dynamic(&sql, vec![Parameter::Timestamp(before.naive_utc())])
+            .await
+    }
+
+    /// Write a user variable only if it is still at `expected`, its revision when the writer
+    /// read it, or still absent when `expected` is `None`.
+    ///
+    /// One conditional statement does the check and the write, so two writers racing on the
+    /// same variable cannot both succeed. The loser learns the revision that beat it.
+    pub async fn assign_user_variable(
+        &self,
+        user_id: uuid::Uuid,
+        name: &str,
+        value: serde_json::Value,
+        expected: Option<i64>,
+    ) -> Result<UserVariableWrite, Error> {
+        let (sql, parameters) = match expected {
+            None => (
+                format!(
+                    "INSERT INTO user_variables (user_id, name, value, revision) \
+                     VALUES ({}, {}, {}, 1) ON CONFLICT (user_id, name) DO NOTHING \
+                     RETURNING revision",
+                    self.placeholder(1),
+                    self.placeholder(2),
+                    self.placeholder(3),
+                ),
+                vec![
+                    Parameter::Uuid(user_id),
+                    Parameter::Text(name.to_string()),
+                    Parameter::Json(value),
+                ],
+            ),
+            // The statement counts the revision itself, SQLite's `RETURNING` reporting the row
+            // as it stood before the update trigger, which then sets the same value.
+            Some(expected) => (
+                format!(
+                    "UPDATE user_variables SET value = {}, revision = revision + 1 \
+                     WHERE user_id = {} AND name = {} AND revision = {} RETURNING revision",
+                    self.placeholder(1),
+                    self.placeholder(2),
+                    self.placeholder(3),
+                    self.placeholder(4),
+                ),
+                vec![
+                    Parameter::Json(value),
+                    Parameter::Uuid(user_id),
+                    Parameter::Text(name.to_string()),
+                    Parameter::Integer(expected),
+                ],
+            ),
+        };
+        if let Some(revision) = first_integer(&self.fetch_dynamic(None, &sql, parameters).await?) {
+            return Ok(UserVariableWrite::Written { revision });
+        }
+
+        let current = format!(
+            "SELECT revision FROM user_variables WHERE user_id = {} AND name = {}",
+            self.placeholder(1),
+            self.placeholder(2),
+        );
+        let rows = self
+            .fetch_dynamic(
+                None,
+                &current,
+                vec![Parameter::Uuid(user_id), Parameter::Text(name.to_string())],
+            )
+            .await?;
+        Ok(UserVariableWrite::Conflict {
+            revision: first_integer(&rows),
+        })
+    }
+
+    /// A user's variables named `name`, or under it when `prefix` holds, with their revisions,
+    /// in name order.
+    ///
+    /// A prefix compares whole leading text rather than a `LIKE` pattern, so a `%` or `_` in a
+    /// name matches only itself.
+    pub async fn user_variables(
+        &self,
+        user_id: uuid::Uuid,
+        name: &str,
+        prefix: bool,
+    ) -> Result<Vec<StoredUserVariable>, Error> {
+        let condition = if prefix {
+            format!(
+                "substr(name, 1, length({})) = {}",
+                self.placeholder(2),
+                self.placeholder(3),
+            )
+        } else {
+            format!("name = {}", self.placeholder(2))
+        };
+        let sql = format!(
+            "SELECT name, value, revision FROM user_variables WHERE user_id = {} AND {condition} \
+             ORDER BY name",
+            self.placeholder(1),
+        );
+        let mut parameters = vec![Parameter::Uuid(user_id), Parameter::Text(name.to_string())];
+        if prefix {
+            parameters.push(Parameter::Text(name.to_string()));
+        }
+
+        let rows = self
+            .fetch_dynamic(
+                Some(crate::dynamic::Table::Entity(EntityTable::UserVariables)),
+                &sql,
+                parameters,
+            )
+            .await?;
+        rows.into_iter().map(StoredUserVariable::from_row).collect()
+    }
+}
+
+/// One user variable as stored, with the revision a later write compares against.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct StoredUserVariable {
+    pub name: String,
+    pub value: serde_json::Value,
+    pub revision: i64,
+}
+
+impl StoredUserVariable {
+    fn from_row(row: Row) -> Result<Self, Error> {
+        let mut name = None;
+        let mut value = None;
+        let mut revision = None;
+        for (column, cell) in row {
+            match (column.as_str(), cell) {
+                ("name", Cell::Text(held)) => name = Some(held),
+                ("value", Cell::Json(held)) => value = Some(held),
+                ("revision", Cell::Integer(held)) => revision = Some(held),
+                (column, cell) => {
+                    return Err(Error::Decode(format!(
+                        "unexpected user variable column {column}: {cell:?}"
+                    )));
+                }
+            }
+        }
+
+        match (name, value, revision) {
+            (Some(name), Some(value), Some(revision)) => Ok(Self {
+                name,
+                value,
+                revision,
+            }),
+            _ => Err(Error::Decode("a user variable row lacks a column".into())),
+        }
+    }
+}
+
+/// What a compare-and-swap write of a user variable did.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(tag = "outcome", rename_all = "snake_case")]
+pub enum UserVariableWrite {
+    /// The write landed, the variable now at `revision`.
+    Written { revision: i64 },
+    /// Another write came first. `revision` is where the variable stands, `None` when the
+    /// expected variable no longer exists.
+    Conflict { revision: Option<i64> },
 }
 
 /// The storage dispatch a filter's table kind carries.
@@ -1093,6 +1530,45 @@ impl Stored for EntityTable {
     }
 }
 
+/// Decode the `start`, `level` and `count` columns of a count query.
+fn decode_counts(rows: &[Row]) -> Result<Vec<RecordCount>, Error> {
+    rows.iter()
+        .map(|row| {
+            let text = |name: &str| {
+                row.iter()
+                    .find(|(column, _)| column == name)
+                    .and_then(|(_, cell)| match cell {
+                        Cell::Text(text) => Some(text.clone()),
+                        _ => None,
+                    })
+            };
+            let count = row
+                .iter()
+                .find(|(column, _)| column == "count")
+                .and_then(|(_, cell)| match cell {
+                    Cell::Integer(count) => u64::try_from(*count).ok(),
+                    _ => None,
+                });
+            match (text("start"), count) {
+                (Some(start), Some(count)) => Ok(RecordCount {
+                    start,
+                    level: text("level"),
+                    count,
+                }),
+                _ => Err(Error::Decode(format!("a count row reads {row:?}"))),
+            }
+        })
+        .collect()
+}
+
+/// The integer in the first column of the first row, for a query that answers one number.
+fn first_integer(rows: &[Row]) -> Option<i64> {
+    match rows.first()?.first()? {
+        (_, Cell::Integer(value)) => Some(*value),
+        _ => None,
+    }
+}
+
 /// Refuse anything but a read, for the paths that only ever run one.
 fn assert_readonly(sql: &str) -> Result<(), Error> {
     let head = sql.trim_start();
@@ -1119,16 +1595,31 @@ fn on_conflict(
             statement.on_conflict(OnConflict::columns(target()).do_nothing().to_owned());
         }
         Conflict::Update => {
-            let mut clause = OnConflict::columns(target());
-            clause.update_columns(
-                columns
-                    .iter()
-                    .filter(|column| !key.contains(column))
-                    .map(|&column| Alias::new(column)),
-            );
-            statement.on_conflict(clause);
+            statement.on_conflict(upsert_conflict(key, columns.iter().copied()));
         }
     }
+}
+
+/// The conflict clause of an upsert over `key`, setting every other column from the new row.
+/// A row of key columns alone has nothing left to set and already equals the stored row, so its
+/// collision keeps that row. An empty `DO UPDATE SET` is a syntax error.
+pub(crate) fn upsert_conflict(
+    key: &[&'static str],
+    columns: impl IntoIterator<Item = &'static str>,
+) -> OnConflict {
+    let mut clause = OnConflict::columns(key.iter().map(|&column| Alias::new(column)));
+    let updated: Vec<_> = columns
+        .into_iter()
+        .filter(|column| !key.contains(column))
+        .map(Alias::new)
+        .collect();
+    if updated.is_empty() {
+        clause.do_nothing();
+    } else {
+        clause.update_columns(updated);
+    }
+
+    clause
 }
 
 pub use crate::backend::CHUNK;
@@ -1145,6 +1636,286 @@ mod tests {
 
     use super::*;
     use crate::load::LoadFormat;
+    use crate::migrations::{SilentReporter, all, migrate};
+
+    #[tokio::test]
+    async fn the_hourly_rollup_counts_what_a_scan_counts_on_sqlite() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("records.sqlite");
+        let path = path.to_str().unwrap();
+        let store = RecordStore::sqlite_writable(path, Vec::new(), Vec::new(), Vec::new()).unwrap();
+        rollup_counts_what_a_scan_counts(store).await;
+    }
+
+    #[tokio::test]
+    async fn the_hourly_rollup_counts_what_a_scan_counts_on_turso() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("records.turso");
+        let path = path.to_str().unwrap();
+        let store = RecordStore::turso(path, false, Vec::new(), Vec::new(), Vec::new());
+        rollup_counts_what_a_scan_counts(store).await;
+    }
+
+    /// Migrate `store`, write, delete and move some log entries, and check the rollup's
+    /// counts against a scan's over ranges with and without partial hours.
+    async fn rollup_counts_what_a_scan_counts(store: RecordStore) {
+        migrate(&store, all(), &mut SilentReporter).await.unwrap();
+        let rows = [
+            ("@a", "2026-11-30 21:59:59.999999", "info"),
+            ("@a", "2026-11-30 22:00:00.000000", "info"),
+            ("@a", "2026-11-30 22:10:00.000000", "error"),
+            ("@a.b", "2026-11-30 23:30:00.000000", "info"),
+            ("@c", "2026-12-01 00:10:00.000000", "info"),
+            ("@c", "2026-12-01 00:59:59.999999", "info"),
+            ("@a", "2026-12-01 01:45:00.000000", "info"),
+        ];
+        for (index, (address, timestamp, level)) in rows.into_iter().enumerate() {
+            store
+                .execute_script(&format!(
+                    "INSERT INTO logs (id, address, timestamp, level, content) \
+                     VALUES ('{index}', '{address}', '{timestamp}', '{level}', 'x')"
+                ))
+                .await
+                .unwrap();
+        }
+        store
+            .execute_script(
+                "DELETE FROM logs WHERE id = '2';\n\
+                 UPDATE logs SET timestamp = '2026-12-01 00:20:00.000000' WHERE id = '3'",
+            )
+            .await
+            .unwrap();
+
+        let ranges: [(&[(&str, &str)], bool); 9] = [
+            (&[], true),
+            (&[("address", "@a:all")], true),
+            (
+                &[
+                    ("after", "2026-11-30T21:30:00Z"),
+                    ("before", "2026-12-01T01:50:00Z"),
+                ],
+                true,
+            ),
+            (
+                &[
+                    ("after", "2026-11-30T22:00:00Z"),
+                    ("before", "2026-12-01T01:00:00Z"),
+                ],
+                true,
+            ),
+            (
+                &[("after", "2026-11-30T22:05:00Z"), ("address", "@a")],
+                true,
+            ),
+            (
+                &[(
+                    "where",
+                    "[{address: '@a:all'}, {timestamp: {ge: 2026-11-30T21:30:00Z}}, \
+                     {timestamp: {lt: 2026-12-01T01:50:00Z}}]",
+                )],
+                true,
+            ),
+            (
+                &[
+                    ("where", "{address: ['@a', '@c']}"),
+                    ("after", "2026-11-30T22:05:00Z"),
+                ],
+                true,
+            ),
+            // The rollup holds no content, so a condition on it reads the records.
+            (&[("where", "{content: x}")], false),
+            (&[("where", "{address: '@a'}"), ("address", "@c")], false),
+        ];
+        for (range, rolled) in ranges {
+            let pairs: Vec<(String, String)> = range
+                .iter()
+                .map(|(key, value)| (key.to_string(), value.to_string()))
+                .collect();
+            let filter = RecordFilter::parse(RecordTable::Logs, &pairs).unwrap();
+            assert_eq!(
+                RolledRange::parse(&filter, &pairs).is_some(),
+                rolled,
+                "{pairs:?} rolled"
+            );
+            for bucket in [RecordCountBucket::Hour, RecordCountBucket::Day] {
+                assert_eq!(
+                    store.count_by(&filter, &pairs, bucket).await.unwrap(),
+                    store.count_filter_by(&filter, bucket).await.unwrap(),
+                    "{pairs:?} by {bucket:?}",
+                );
+            }
+        }
+
+        store.execute_script("DELETE FROM logs").await.unwrap();
+        let left = store
+            .fetch_dynamic(None, "SELECT COUNT(*) FROM record_counts", Vec::new())
+            .await
+            .unwrap();
+        assert_eq!(first_integer(&left), Some(0));
+    }
+
+    #[tokio::test]
+    async fn a_user_variable_write_lands_only_on_the_revision_it_read_on_sqlite() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("records.sqlite");
+        let path = path.to_str().unwrap();
+        let store = RecordStore::sqlite_writable(path, Vec::new(), Vec::new(), Vec::new()).unwrap();
+        user_variable_writes_compare_revisions(store).await;
+    }
+
+    #[tokio::test]
+    async fn a_user_variable_write_lands_only_on_the_revision_it_read_on_turso() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("records.turso");
+        let path = path.to_str().unwrap();
+        let store = RecordStore::turso(path, false, Vec::new(), Vec::new(), Vec::new());
+        user_variable_writes_compare_revisions(store).await;
+    }
+
+    /// Run with `CERES_TEST_POSTGRES=<scratch database> cargo test -- --ignored`.
+    #[tokio::test]
+    #[ignore = "needs a scratch PostgreSQL database named by CERES_TEST_POSTGRES"]
+    async fn a_user_variable_write_lands_only_on_the_revision_it_read_on_postgres() {
+        let _turn = crate::aggregate::tests::postgres_turn().await;
+        user_variable_writes_compare_revisions(crate::aggregate::tests::postgres()).await;
+    }
+
+    /// Race two writers from the same revision, and check that any other update moves the
+    /// revision too.
+    async fn user_variable_writes_compare_revisions(store: RecordStore) {
+        migrate(&store, all(), &mut SilentReporter).await.unwrap();
+        let user = uuid::Uuid::from_u128(1);
+        store
+            .execute_script(&format!(
+                "DELETE FROM users WHERE id = '{user}';\n\
+                 INSERT INTO users (id, username, email, password) VALUES ('{user}', 'a', 'a@b.c', 'x')"
+            ))
+            .await
+            .unwrap();
+        let assign = async |value: i64, expected: Option<i64>| {
+            store
+                .assign_user_variable(user, "a/b", value.into(), expected)
+                .await
+                .unwrap()
+        };
+
+        assert_eq!(
+            assign(1, None).await,
+            UserVariableWrite::Written { revision: 1 }
+        );
+        assert_eq!(
+            assign(2, None).await,
+            UserVariableWrite::Conflict { revision: Some(1) },
+        );
+        assert_eq!(
+            assign(3, Some(1)).await,
+            UserVariableWrite::Written { revision: 2 }
+        );
+        assert_eq!(
+            assign(4, Some(1)).await,
+            UserVariableWrite::Conflict { revision: Some(2) },
+        );
+
+        store
+            .execute_script("UPDATE user_variables SET value = '5'")
+            .await
+            .unwrap();
+        let rows = store
+            .fetch_dynamic(None, "SELECT revision FROM user_variables", Vec::new())
+            .await
+            .unwrap();
+        assert_eq!(first_integer(&rows), Some(3));
+        assert_eq!(
+            assign(6, Some(9)).await,
+            UserVariableWrite::Conflict { revision: Some(3) },
+        );
+
+        store
+            .assign_user_variable(user, "a/c", "x".into(), None)
+            .await
+            .unwrap();
+        store
+            .assign_user_variable(user, "ab", "y".into(), None)
+            .await
+            .unwrap();
+        let under = store.user_variables(user, "a/", true).await.unwrap();
+        assert_eq!(
+            under
+                .iter()
+                .map(|variable| (variable.name.as_str(), variable.revision))
+                .collect::<Vec<_>>(),
+            [("a/b", 3), ("a/c", 1)],
+        );
+        let named = store.user_variables(user, "a/c", false).await.unwrap();
+        assert_eq!(named[0].value, serde_json::json!("x"));
+    }
+
+    #[tokio::test]
+    async fn every_change_to_an_hour_moves_its_generation_on_sqlite() {
+        let directory = tempfile::tempdir().unwrap();
+        let store = logs_store(directory.path()).await;
+        changes_move_generations(store).await;
+    }
+
+    #[tokio::test]
+    async fn every_change_to_an_hour_moves_its_generation_on_turso() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("records.turso");
+        let path = path.to_str().unwrap();
+        let store = RecordStore::turso(path, false, Vec::new(), Vec::new(), Vec::new());
+        changes_move_generations(store).await;
+    }
+
+    /// Check that inserts, content-only updates and deletes each move the hour's generation, and
+    /// that the rollup sums message payload bytes per direction.
+    async fn changes_move_generations(store: RecordStore) {
+        migrate(&store, all(), &mut SilentReporter).await.unwrap();
+        let generation = async || {
+            let rows = store
+                .fetch_dynamic(
+                    None,
+                    "SELECT generation FROM record_hours WHERE table_name = 'logs'",
+                    Vec::new(),
+                )
+                .await
+                .unwrap();
+            first_integer(&rows)
+        };
+        let statements = [
+            "INSERT INTO logs (id, address, timestamp, level, content) \
+             VALUES ('1', '@a', '2026-12-01 10:15:00.000000', 'info', 'x')",
+            "UPDATE logs SET content = 'y' WHERE id = '1'",
+            "DELETE FROM logs WHERE id = '1'",
+        ];
+        let mut seen = vec![generation().await];
+        for statement in statements {
+            store.execute_script(statement).await.unwrap();
+            seen.push(generation().await);
+        }
+        assert_eq!(seen[0], None);
+        assert!(seen[1..].iter().all(Option::is_some), "{seen:?}");
+        assert!(seen[1] != seen[2] && seen[2] != seen[3], "{seen:?}");
+
+        store
+            .execute_script(
+                "INSERT INTO messages (id, address, timestamp, direction, data) VALUES \
+                 ('1', '@a', '2026-12-01 10:15:00.000000', 'receive', X'616263'), \
+                 ('2', '@a', '2026-12-01 10:20:00.000000', 'receive', X'6465'), \
+                 ('3', '@a', '2026-12-01 10:25:00.000000', 'send', X'66')",
+            )
+            .await
+            .unwrap();
+        let bytes = store
+            .fetch_dynamic(
+                None,
+                "SELECT bytes FROM record_counts \
+                 WHERE table_name = 'messages' AND direction = 'receive'",
+                Vec::new(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(first_integer(&bytes), Some(5));
+    }
 
     /// Open a store over a fresh database holding the log table.
     async fn logs_store(directory: &std::path::Path) -> RecordStore {
@@ -1216,6 +1987,45 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn an_update_load_keeps_a_row_made_of_its_key() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("entities.sqlite");
+        let store = RecordStore::sqlite_writable(
+            path.to_str().unwrap(),
+            Vec::new(),
+            Vec::new(),
+            Vec::new(),
+        )
+        .unwrap();
+        migrate(&store, all(), &mut SilentReporter).await.unwrap();
+        async fn load(store: &RecordStore, table: EntityTable, text: &str) {
+            let batches =
+                crate::load::entity_batches(table, text.as_bytes(), LoadFormat::Json, None)
+                    .expect("the reader opens");
+            store
+                .load_entities(batches, Conflict::Update)
+                .await
+                .expect("the load lands");
+        }
+
+        let user = "0198c0de-0000-7000-8000-000000000001";
+        let group = "0198c0de-0000-7000-8000-000000000002";
+        store
+            .execute_script(&format!(
+                "INSERT INTO users (id, username, email, password) \
+                 VALUES ('{user}', 'a', 'a@example.com', ''); \
+                 INSERT INTO groups (id, name) VALUES ('{group}', 'b');"
+            ))
+            .await
+            .unwrap();
+
+        // Every group membership column is in its key, so a second load has nothing to set.
+        let membership = format!("{{\"user_id\": \"{user}\", \"group_id\": \"{group}\"}}\n");
+        load(&store, EntityTable::GroupMemberships, &membership).await;
+        load(&store, EntityTable::GroupMemberships, &membership).await;
+    }
+
+    #[tokio::test]
     async fn a_failed_batch_rolls_every_earlier_one_back() {
         let directory = tempfile::tempdir().unwrap();
         let store = logs_store(directory.path()).await;
@@ -1228,6 +2038,89 @@ mod tests {
 
         assert!(store.load_records(batches, Conflict::Error).await.is_err());
         assert!(contents(&store).await.is_empty());
+    }
+
+    #[tokio::test]
+    async fn a_sqlite_store_measures_its_file_and_has_no_server() {
+        let directory = tempfile::tempdir().unwrap();
+        let store = logs_store(directory.path()).await;
+
+        let file = std::fs::metadata(directory.path().join("records.sqlite")).unwrap();
+        assert_eq!(store.size().await.unwrap(), file.len());
+        assert_eq!(store.server_process().await.unwrap(), None);
+        assert_eq!(store.table_sizes().await.unwrap(), []);
+    }
+
+    #[tokio::test]
+    async fn counts_group_by_calendar_bucket_and_level() {
+        let directory = tempfile::tempdir().unwrap();
+        let store = logs_store(directory.path()).await;
+        let rows = [
+            ("2026-11-30 22:10:00.000000", "info"),
+            ("2026-11-30 22:50:00.000000", "info"),
+            ("2026-11-30 23:05:00.000000", "error"),
+            ("2026-12-01 00:01:00.000000", "info"),
+        ];
+        for (index, (timestamp, level)) in rows.into_iter().enumerate() {
+            store
+                .execute_script(&format!(
+                    "INSERT INTO logs VALUES ('{index}', '@a', '{timestamp}', '{level}', 'x')"
+                ))
+                .await
+                .unwrap();
+        }
+
+        let filter = RecordFilter::parse(RecordTable::Logs, &[]).unwrap();
+        let count = |start: &str, level: &str, count: u64| RecordCount {
+            start: start.to_string(),
+            level: Some(level.to_string()),
+            count,
+        };
+        assert_eq!(
+            store
+                .count_filter_by(&filter, RecordCountBucket::Hour)
+                .await
+                .unwrap(),
+            [
+                count("2026-11-30T22:00:00Z", "info", 2),
+                count("2026-11-30T23:00:00Z", "error", 1),
+                count("2026-12-01T00:00:00Z", "info", 1),
+            ]
+        );
+        assert_eq!(
+            store
+                .count_filter_by(&filter, RecordCountBucket::Month)
+                .await
+                .unwrap(),
+            [
+                count("2026-11-01T00:00:00Z", "error", 1),
+                count("2026-11-01T00:00:00Z", "info", 2),
+                count("2026-12-01T00:00:00Z", "info", 1),
+            ]
+        );
+    }
+
+    #[tokio::test]
+    async fn engine_metrics_replace_their_period_and_expire() {
+        let directory = tempfile::tempdir().unwrap();
+        let store = logs_store(directory.path()).await;
+        store
+            .execute_script(include_str!("../migrations/0011-engine-metrics.sqlite.sql"))
+            .await
+            .unwrap();
+        let minute = |minutes: i64| DateTime::UNIX_EPOCH + chrono::TimeDelta::minutes(minutes);
+        for (minutes, value) in [(1, "a"), (2, "b"), (2, "c"), (3, "d")] {
+            store
+                .put_engine_metrics(minute(minutes), &value)
+                .await
+                .unwrap();
+        }
+
+        let stored: Vec<String> = store.engine_metrics(minute(2)).await.unwrap();
+        assert_eq!(stored, ["c", "d"]);
+        assert_eq!(store.delete_engine_metrics(minute(3)).await.unwrap(), 2);
+        let stored: Vec<String> = store.engine_metrics(minute(0)).await.unwrap();
+        assert_eq!(stored, ["d"]);
     }
 
     #[tokio::test]

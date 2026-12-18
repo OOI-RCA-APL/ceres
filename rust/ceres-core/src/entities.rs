@@ -118,7 +118,9 @@ impl From<RecordTable> for ceres_database::RecordTable {
 pub enum EntityTable {
     Users,
     Variables,
-    Settings,
+    UserVariables,
+    UserInvites,
+    UserPasswordResets,
     Workspaces,
     WorkspaceEdits,
     Groups,
@@ -132,7 +134,9 @@ impl From<EntityTable> for ceres_database::EntityTable {
         match table {
             EntityTable::Users => Self::Users,
             EntityTable::Variables => Self::Variables,
-            EntityTable::Settings => Self::Settings,
+            EntityTable::UserVariables => Self::UserVariables,
+            EntityTable::UserInvites => Self::UserInvites,
+            EntityTable::UserPasswordResets => Self::UserPasswordResets,
             EntityTable::Workspaces => Self::Workspaces,
             EntityTable::WorkspaceEdits => Self::WorkspaceEdits,
             EntityTable::Groups => Self::Groups,

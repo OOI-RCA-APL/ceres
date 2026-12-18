@@ -98,7 +98,8 @@ impl BoundServer {
 
     /// Serve the router until stopped, renewing a managed certificate meanwhile.
     pub async fn serve(self, router: Router) -> Result<(), Error> {
-        let service = router.into_make_service();
+        // The peer address tells first-account setup whether a request is local.
+        let service = router.into_make_service_with_connect_info::<SocketAddr>();
         match self.tls {
             Some(tls) => {
                 let config = RustlsConfig::from_config(tls.config.clone());
@@ -154,6 +155,7 @@ mod tests {
         build_router(AppConfig {
             authority: None,
             webrtc: None,
+            setup_code: None,
             console: None,
             cli_token: None,
             auth: None,

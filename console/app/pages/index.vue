@@ -1,189 +1,163 @@
 <script lang="ts" setup>
-import { watch } from 'vue'
+import { computed, watch } from 'vue'
 
 import { useAccess } from '@/api/access'
-import { Address, engineRoot } from '@/api/address'
+import { engineRoot } from '@/api/address'
 import { useAuth } from '@/api/auth'
-import CWorkspaceHost from '@/components/c-workspace-host.vue'
-import { useDialogs } from '@/dialogs'
+import { useDashboards } from '@/dashboards'
 import icons from '@/icons'
-import { usePersisted } from '@/persistence'
-import { resolveTabs, useTabs } from '@/tabs'
-import { inStandardOrder, useWorkspaces, type Workspace } from '@/workspace'
+import { workspacesPage } from '@/tabs'
+import { useWorkspaces, type Workspace } from '@/workspace'
+import { useWorkspaceShortcuts } from '@/workspace-shortcuts'
 
 const access = useAccess()
 const auth = useAuth()
-const dialogs = useDialogs()
-const tabs = useTabs()
+const dashboards = useDashboards()
+const shortcuts = useWorkspaceShortcuts()
 const workspaces = useWorkspaces()
 
-const placement = engineRoot
-const placementAddress = Address.parse(engineRoot)
+// Signed out the store holds nothing, so the workspaces shown to everyone are asked for once here.
+let signedOutVisible = $ref<Workspace[]>([])
 
-const canManage = $computed(() => access.canManage(placement))
-
-// Adding a workspace here needs only view because a user without manage gets a private one, which
-// nobody else sees.
-const canCreate = $computed(() => access.canView(placement))
-
-const persisted = usePersisted({
-  schema: ({ object, boolean, number }) =>
-    object({
-      overviewCollapsed: boolean().default(false),
-      overviewSize: number().nullable().default(null),
-      workspaces: boolean().default(true),
-      workspaceCollapsed: boolean().default(false),
-    }),
-  methods: [{ type: 'local-storage', key: 'home-overview' }],
-})
-
-// Every workspace placed on the engine root that the caller can see, which the overview lists.
-// These are the deployment's own workspaces rather than any one component's.
-let placedWorkspaces = $ref<Workspace[]>([])
-
-// What a new user's tab strip starts from. Only the workspaces flagged `show_when_logged_out`.
-const defaults = $computed(() =>
-  placedWorkspaces.filter((workspace) => workspace.show_when_logged_out),
+const visible = $computed(() =>
+  auth.user == null ? signedOutVisible : (workspaces.all as Workspace[]),
 )
 
-async function refreshPlaced() {
-  placedWorkspaces = inStandardOrder(await workspaces.listScoped(placementAddress))
-}
-
-// Home may hold a workspace placed on any component so its tabs resolve against everything the
-// user can see rather than against the engine root's own list.
-const homeWorkspaces = $computed(() =>
-  resolveTabs(
-    defaults,
-    tabs.setFor(placement),
-    (workspace) => workspace.id,
-    workspaces.all as Workspace[],
-  ),
+const listed = $computed(() =>
+  auth.user == null
+    ? dashboards
+        .listed(signedOutVisible)
+        .filter((workspace) => workspace.global_dashboard && workspace.show_when_logged_out)
+        .slice(0, 1)
+    : dashboards.listed(visible),
 )
 
-// A tab strip that holds workspaces from more than one placement needs each tab to say where it
-// came from. One that does not would only be repeating itself.
-const showPlacement = $computed(() => homeWorkspaces.some((workspace) => !workspace.scope.isEngine))
-
-// Anything the user can see that is not already on the strip, which the add button offers.
-// Home is not limited to one placement so this spans every workspace they have access to.
-const openableWorkspaces = $computed(() => {
-  const shown = new Set(homeWorkspaces.map((workspace) => workspace.id))
-  return (workspaces.all as Workspace[]).filter((workspace) => !shown.has(workspace.id))
-})
-
-let hostRef = $ref<InstanceType<typeof CWorkspaceHost> | null>(null)
-
-function shareHome(ids: string[]) {
-  void workspaces.copyLink(placement, ids)
-}
-
-function createHome() {
-  dialogs.createWorkspace(placement).onOk(async (created) => {
-    await tabs.open(placement, created.id)
-    await refreshPlaced()
-    hostRef?.reveal(created.id)
-  })
-}
-
-async function importHome(files: File[]) {
-  const imported = await workspaces.importWorkspaces(files, {
-    scope: placementAddress,
-    owner_id: canManage ? null : auth.user?.id,
-  })
-
-  await Promise.all(imported.map((workspace) => tabs.open(placement, workspace.id)))
-  await refreshPlaced()
-  if (imported.length > 0) {
-    hostRef?.reveal((imported[0] as Workspace).id)
-  }
-}
-
-// Logged out, there is nothing to fetch and nothing to seed. The template shows a sign-in
-// state instead.
-if (auth.user != null) {
-  await tabs.load()
-  await refreshPlaced()
-
-  // A first login seeds this strip from the workspaces flagged `show_when_logged_out`. Seeding
-  // stops once the user has arranged the strip, so it never overwrites their own choices.
-  if (!tabs.isTouched(placement)) {
-    await tabs.seed(
-      placement,
-      defaults.map((workspace) => workspace.id),
-    )
-  }
-}
-
-watch(
-  () => workspaces.all,
-  () => {
-    void refreshPlaced()
+// Reopens on the dashboard viewed last, and on the first when that one is gone.
+const shownId = $computed({
+  get: () =>
+    listed.find((workspace) => workspace.id === dashboards.last.id)?.id ?? listed[0]?.id ?? null,
+  set: (id) => {
+    dashboards.last.id = id
   },
+})
+
+const switcherItems = computed(() =>
+  listed.map((workspace) => ({ label: workspace.name, value: workspace.id })),
+)
+
+const byId = $computed(() => new Map(visible.map((workspace) => [workspace.id, workspace])))
+
+function resolve(ids: readonly string[]): Workspace[] {
+  return ids
+    .map((id) => byId.get(id))
+    .filter((workspace): workspace is Workspace => workspace != null)
+}
+
+const pinned = $computed(() => resolve(shortcuts.pinned))
+const recent = $computed(() =>
+  resolve(shortcuts.recent).filter((workspace) => !shortcuts.isPinned(workspace.id)),
+)
+
+// What an administrator may make the first global dashboard, the deployment's own workspaces.
+const choosable = $computed(() =>
+  visible
+    .filter((workspace) => workspace.scope.isEngine && workspace.owner_id == null)
+    .map((workspace) => ({ label: workspace.name, value: workspace.id })),
+)
+
+const canChoose = $computed(() => access.canManage(engineRoot))
+
+async function choose(id: string) {
+  await workspaces.update(id, { global_dashboard: true })
+  await workspaces.refresh()
+  dashboards.last.id = id
+}
+
+if (auth.user == null) {
+  signedOutVisible = await workspaces.getAll().catch(() => [])
+} else {
+  await Promise.all([workspaces.load(), dashboards.load(), shortcuts.load(auth.user.id)])
+}
+
+// A shown dashboard counts as shown in the drawer's recent workspaces, as it does in the browser.
+watch(
+  () => shownId,
+  (id) => {
+    if (id != null && auth.user != null) {
+      void shortcuts.touch(id)
+    }
+  },
+  { immediate: true },
 )
 </script>
 
 <template>
-  <c-full-page fill title="Home">
-    <template v-if="auth.user != null" #header-append>
-      <div class="flex-1" />
-      <!-- Flush with the right edge of the widgets below, whose cards sit half a gutter in. -->
-      <c-tooltip :text="`${persisted.overviewCollapsed ? 'Show' : 'Hide'} Details`">
-        <c-button
-          class="mr-2"
-          :color="persisted.overviewCollapsed ? 'neutral' : 'primary'"
-          :icon="persisted.overviewCollapsed ? icons.menuDown : icons.menuUp"
+  <c-full-page fill root>
+    <div v-if="shownId != null" class="flex min-h-0 flex-1 flex-col">
+      <!-- One dashboard needs no switcher, so the row only appears once there is a choice. -->
+      <nav
+        v-if="listed.length > 1"
+        aria-label="Dashboards"
+        class="flex shrink-0 items-center border-b border-default px-3 py-1"
+      >
+        <c-tabs
+          v-model="shownId"
+          color="neutral"
+          :content="false"
+          :items="switcherItems"
           size="xs"
-          :trailing-icon="icons.overview"
-          variant="ghost"
-          @click="persisted.overviewCollapsed = !persisted.overviewCollapsed"
+          variant="pill"
         />
-      </c-tooltip>
-    </template>
+      </nav>
+      <div class="min-h-0 flex-1 overflow-auto">
+        <c-workspace :id="shownId" :key="shownId" />
+      </div>
+    </div>
 
     <div
-      v-if="auth.user == null"
+      v-else-if="auth.user == null"
       class="flex flex-1 flex-col items-center justify-center gap-4 text-muted"
     >
       <c-icon :name="icons.locked" size="32" />
       <c-button color="primary" label="Log In" to="/login" />
     </div>
-    <c-workspace-host
-      v-else
-      ref="hostRef"
-      v-model:overview-collapsed="persisted.overviewCollapsed"
-      v-model:overview-size="persisted.overviewSize"
-      v-model:workspace-collapsed="persisted.workspaceCollapsed"
-      :adoptable="workspaces.all as Workspace[]"
-      :can-create="canCreate"
-      :can-manage="canManage"
-      :openable="openableWorkspaces"
-      :placement="placement"
-      :show-placement="showPlacement"
-      :workspaces="homeWorkspaces"
-      @create="createHome"
-      @import="importHome"
-      @share="shareHome"
-    >
-      <template #overview="{ openListed }">
-        <!-- The engine root's own workspaces, which are the deployment's rather than any one
-        component's. A workspace placed on a component is reached from that component, and
-        appears here only once it has been opened as a tab below. -->
-        <c-component-workspaces-section
-          v-model:expanded="persisted.workspaces"
-          :can-manage="canManage"
-          class="p-4"
-          collapsible
-          :open-ids="homeWorkspaces.map((workspace) => workspace.id)"
-          :placement="placement"
-          title="Global Workspaces"
-          :workspaces="placedWorkspaces"
-          @close="(id: string) => hostRef?.close(id)"
-          @open="openListed"
-          @open-beside="(afterId: string, id: string) => hostRef?.openBeside(afterId, id)"
-          @share="shareHome"
+
+    <!-- With no dashboard Home offers the user's own ways into their workspaces. -->
+    <div v-else class="mx-auto flex w-full max-w-2xl flex-col gap-4 p-4">
+      <c-panel v-if="pinned.length > 0" title="Pinned">
+        <c-list flush>
+          <c-list-item
+            v-for="workspace in pinned"
+            :key="workspace.id"
+            :to="shortcuts.link(workspace)"
+          >
+            <c-text class="truncate" variant="body2">{{ workspace.name }}</c-text>
+          </c-list-item>
+        </c-list>
+      </c-panel>
+      <c-panel v-if="recent.length > 0" title="Recent">
+        <c-list flush>
+          <c-list-item
+            v-for="workspace in recent"
+            :key="workspace.id"
+            :to="shortcuts.link(workspace)"
+          >
+            <c-text class="truncate" variant="body2">{{ workspace.name }}</c-text>
+          </c-list-item>
+        </c-list>
+      </c-panel>
+      <div class="flex items-center justify-end gap-2">
+        <c-select-menu
+          v-if="canChoose && choosable.length > 0"
+          aria-label="Choose Dashboard"
+          :items="choosable"
+          placeholder="Choose Dashboard"
+          size="sm"
+          value-key="value"
+          @update:model-value="(id: string) => choose(id)"
         />
-      </template>
-    </c-workspace-host>
+        <c-button color="primary" label="Open Workspaces" size="sm" :to="workspacesPage" />
+      </div>
+    </div>
   </c-full-page>
 </template>

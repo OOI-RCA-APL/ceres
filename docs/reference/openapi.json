@@ -57,6 +57,27 @@
         ]
       }
     },
+    "/api/alerts/aggregate": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "The request succeeded."
+          },
+          "default": {
+            "description": "The request failed, carrying an error."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Total alerts per calendar bucket and dimension.",
+        "tags": [
+          "alerts"
+        ]
+      }
+    },
     "/api/alerts/count": {
       "get": {
         "responses": {
@@ -193,6 +214,50 @@
         ]
       }
     },
+    "/api/auth/invite": {
+      "post": {
+        "responses": {
+          "200": {
+            "description": "The request succeeded."
+          },
+          "default": {
+            "description": "The request failed, carrying an error."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {}
+        ],
+        "summary": "Accept an invite by setting a password.",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/api/auth/invite/check": {
+      "post": {
+        "responses": {
+          "200": {
+            "description": "The request succeeded."
+          },
+          "default": {
+            "description": "The request failed, carrying an error."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {}
+        ],
+        "summary": "Name the user an invite token belongs to.",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
     "/api/auth/login": {
       "post": {
         "responses": {
@@ -276,6 +341,94 @@
           {}
         ],
         "summary": "Reissue the caller's identity.",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/api/auth/reset": {
+      "post": {
+        "responses": {
+          "200": {
+            "description": "The request succeeded."
+          },
+          "default": {
+            "description": "The request failed, carrying an error."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {}
+        ],
+        "summary": "Set a new password with a password reset token.",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/api/auth/reset/check": {
+      "post": {
+        "responses": {
+          "200": {
+            "description": "The request succeeded."
+          },
+          "default": {
+            "description": "The request failed, carrying an error."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {}
+        ],
+        "summary": "Name the user a password reset token belongs to.",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/api/auth/reset/request": {
+      "post": {
+        "responses": {
+          "200": {
+            "description": "The request succeeded."
+          },
+          "default": {
+            "description": "The request failed, carrying an error."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {}
+        ],
+        "summary": "Mail a password reset link to the user a username or email address names.",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/api/auth/setup": {
+      "post": {
+        "responses": {
+          "200": {
+            "description": "The request succeeded."
+          },
+          "default": {
+            "description": "The request failed, carrying an error."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {}
+        ],
+        "summary": "Create the first account while no user exists.",
         "tags": [
           "auth"
         ]
@@ -698,6 +851,34 @@
           }
         ],
         "summary": "List one component's scheduled jobs.",
+        "tags": [
+          "components"
+        ]
+      }
+    },
+    "/api/components/{id}/metrics": {
+      "get": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The request succeeded."
+          },
+          "default": {
+            "description": "The request failed, carrying an error."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Answer what one component's connections received and what it ran between `after` and `before`, per measurement for the last hour and per stored period before it.",
         "tags": [
           "components"
         ]
@@ -1254,6 +1435,48 @@
         ]
       }
     },
+    "/api/engine": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "The request succeeded."
+          },
+          "default": {
+            "description": "The request failed, carrying an error."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Answer the engine's current state, such as its write backlog.",
+        "tags": [
+          "engine"
+        ]
+      }
+    },
+    "/api/engine/metrics": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "The request succeeded."
+          },
+          "default": {
+            "description": "The request failed, carrying an error."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Answer the engine's metrics between `after` and `before`, each measurement of the last hour and one stored summary per period before it.",
+        "tags": [
+          "engine"
+        ]
+      }
+    },
     "/api/exports/pending": {
       "post": {
         "responses": {
@@ -1699,6 +1922,27 @@
         ]
       }
     },
+    "/api/logs/aggregate": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "The request succeeded."
+          },
+          "default": {
+            "description": "The request failed, carrying an error."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Total logs per calendar bucket and dimension.",
+        "tags": [
+          "logs"
+        ]
+      }
+    },
     "/api/logs/count": {
       "get": {
         "responses": {
@@ -1764,6 +2008,27 @@
           }
         ],
         "summary": "List messages, or stream them.",
+        "tags": [
+          "messages"
+        ]
+      }
+    },
+    "/api/messages/aggregate": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "The request succeeded."
+          },
+          "default": {
+            "description": "The request failed, carrying an error."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Total messages per calendar bucket and dimension.",
         "tags": [
           "messages"
         ]
@@ -1856,6 +2121,27 @@
           }
         ],
         "summary": "List particles, or stream them.",
+        "tags": [
+          "particles"
+        ]
+      }
+    },
+    "/api/particles/aggregate": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "The request succeeded."
+          },
+          "default": {
+            "description": "The request failed, carrying an error."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Total particles per calendar bucket and dimension.",
         "tags": [
           "particles"
         ]
@@ -2146,65 +2432,9 @@
             "bearer": []
           }
         ],
-        "summary": "Reload the engine's configuration, which returns it and so scrubs it.",
+        "summary": "Reload the engine's configuration and answer the changes, or with `dry_run` only plan them.",
         "tags": [
           "engine"
-        ]
-      }
-    },
-    "/api/settings": {
-      "put": {
-        "responses": {
-          "200": {
-            "description": "The request succeeded."
-          },
-          "default": {
-            "description": "The request failed, carrying an error."
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          },
-          {}
-        ],
-        "summary": "Assign a setting, the operation applying its own actor rules.",
-        "tags": [
-          "settings"
-        ]
-      }
-    },
-    "/api/settings/{id}/{second}": {
-      "get": {
-        "parameters": [
-          {
-            "in": "path",
-            "name": "id",
-            "required": true
-          },
-          {
-            "in": "path",
-            "name": "second",
-            "required": true
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "The request succeeded."
-          },
-          "default": {
-            "description": "The request failed, carrying an error."
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          },
-          {}
-        ],
-        "summary": "Fetch one setting, the operation applying its own actor rules.",
-        "tags": [
-          "settings"
         ]
       }
     },
@@ -2341,6 +2571,27 @@
         ]
       }
     },
+    "/api/user-invites": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "The request succeeded."
+          },
+          "default": {
+            "description": "The request failed, carrying an error."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List the invites not yet accepted, without their tokens.",
+        "tags": [
+          "user_invites"
+        ]
+      }
+    },
     "/api/users": {
       "get": {
         "responses": {
@@ -2397,6 +2648,27 @@
           }
         ],
         "summary": "Count users.",
+        "tags": [
+          "users"
+        ]
+      }
+    },
+    "/api/users/invite": {
+      "post": {
+        "responses": {
+          "200": {
+            "description": "The request succeeded."
+          },
+          "default": {
+            "description": "The request failed, carrying an error."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Create a user without a password and issue the invite that lets them set one.",
         "tags": [
           "users"
         ]
@@ -2571,6 +2843,185 @@
         "summary": "Add a user to a group.",
         "tags": [
           "memberships"
+        ]
+      }
+    },
+    "/api/users/{id}/invite": {
+      "post": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The request succeeded."
+          },
+          "default": {
+            "description": "The request failed, carrying an error."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Replace a user's invite with a new one, its token shown once.",
+        "tags": [
+          "users"
+        ]
+      }
+    },
+    "/api/users/{id}/reset": {
+      "post": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The request succeeded."
+          },
+          "default": {
+            "description": "The request failed, carrying an error."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Issue a password reset for a user, mailing its link when the engine sends mail, its token shown once.",
+        "tags": [
+          "users"
+        ]
+      }
+    },
+    "/api/users/{id}/variables": {
+      "get": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The request succeeded."
+          },
+          "default": {
+            "description": "The request failed, carrying an error."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List a user's variables, those whose names start with `prefix` when it is given.",
+        "tags": [
+          "user_variables"
+        ]
+      }
+    },
+    "/api/users/{id}/variables/{second}": {
+      "delete": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true
+          },
+          {
+            "in": "path",
+            "name": "second",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The request succeeded."
+          },
+          "default": {
+            "description": "The request failed, carrying an error."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Delete a user variable.",
+        "tags": [
+          "user_variables"
+        ]
+      },
+      "get": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true
+          },
+          {
+            "in": "path",
+            "name": "second",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The request succeeded."
+          },
+          "default": {
+            "description": "The request failed, carrying an error."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Fetch one user variable with its revision. A name holding `/` is percent-encoded.",
+        "tags": [
+          "user_variables"
+        ]
+      },
+      "put": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true
+          },
+          {
+            "in": "path",
+            "name": "second",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The request succeeded."
+          },
+          "default": {
+            "description": "The request failed, carrying an error."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Write a user variable if it is still at the revision the writer read, answering 409 with the current revision when another write came first.",
+        "tags": [
+          "user_variables"
         ]
       }
     },
@@ -2887,6 +3338,9 @@
       "name": "users"
     },
     {
+      "name": "user_invites"
+    },
+    {
       "name": "groups"
     },
     {
@@ -2902,7 +3356,7 @@
       "name": "edits"
     },
     {
-      "name": "settings"
+      "name": "user_variables"
     },
     {
       "name": "statistics"

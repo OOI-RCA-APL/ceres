@@ -1,43 +1,44 @@
-from collections.abc import Callable
 from typing import TYPE_CHECKING, Any, ClassVar, Unpack, override
 
 from ceres.__internal__.entity import (
     BaseEntityManager,
-    BaseEntityQuery,
     ConcreteEntity,
     EntityNaming,
     EntityOutputChannel,
     EntityQuery,
+    WhereRecordKeys,
 )
 from ceres.__internal__.manager import BaseNodeManager
 from ceres.__internal__.models.alerts import (
     AlertCreate,
     AlertField,
     AlertFilter,
-    AlertFilterArgs,
     AlertOrder,
     AlertUpdate,
+    AlertWhere,
 )
-from ceres.__internal__.record import BaseRecord
+from ceres.__internal__.record import BaseRecord, RecordQuery
 from ceres.level import Level
 
 if TYPE_CHECKING:
     from uuid import UUID
 
     from ceres.__internal__.protocols import DatabaseSource, NodeSource
+    from ceres.condition import ConditionInput
 
 __all__ = [
     "Alert",
+    "AlertWhere",
 ]
 
 
 class _BaseAlertQuery(
-    BaseEntityQuery[
+    RecordQuery[
         "Alert",
         AlertFilter,
         AlertUpdate,
         "AlertQuery",
-    ]
+    ],
 ):
     __slots__ = ()
 
@@ -48,10 +49,10 @@ class _BaseAlertQuery(
     @override
     def where(  # type: ignore
         self,
-        filter: AlertFilter | None = None,
-        **kwargs: Unpack[AlertFilterArgs],
+        *conditions: ConditionInput[Alert, AlertWhere] | AlertFilter,
+        **keys: Unpack[WhereRecordKeys],
     ) -> AlertQuery:
-        return super().where(filter, **kwargs)
+        return super().where(*conditions, **keys)
 
 
 class AlertQuery(
@@ -73,7 +74,6 @@ class AlertManager(
         AlertCreate,
         AlertUpdate,
         AlertFilter,
-        AlertFilterArgs,
     ],
     _BaseAlertQuery,
 ):
@@ -93,7 +93,7 @@ class AlertManager(
         Returns:
             The matching alert, or `None` if no alert with that id exists.
         """
-        return await self.where(id=id).first()
+        return await self.where(Alert.id == id).first()
 
 
 class BoundAlertManager(AlertManager, BaseNodeManager):
@@ -116,7 +116,7 @@ class BoundAlertManager(AlertManager, BaseNodeManager):
         return AlertOutputChannel(
             self.__node__.events.stream.every(AlertEvent)
             .map(lambda event: event.alert)
-            .where(lambda alert: self._get_resolved_filter().matches(alert))
+            .keep(lambda alert: self._get_resolved_filter().matches(alert))
         )
 
     def emit(
@@ -176,7 +176,6 @@ class AlertOutputChannel(
     EntityOutputChannel[
         "Alert",
         AlertFilter,
-        AlertFilterArgs,
     ]
 ):
     """Output channel for streaming `Alert` instances with filtering helpers."""
@@ -188,23 +187,26 @@ class AlertOutputChannel(
         return AlertFilter
 
     @override
+    def _get_entity_class(self) -> type[Alert]:
+        return Alert
+
+    @override
     def where(  # type: ignore
         self,
-        filter: AlertFilter | Callable[[Alert], bool] | None = None,
-        /,
-        **kwargs: Unpack[AlertFilterArgs],
+        *conditions: ConditionInput[Alert, AlertWhere] | AlertFilter,
+        **keys: Unpack[WhereRecordKeys],
     ) -> AlertOutputChannel:
         """Return a new channel that only yields alerts matching the given filter.
 
         Args:
             filter: An `AlertFilter`, a callable predicate, or `None` to filter by keyword
                 arguments only.
-            **kwargs: Additional filter fields forwarded to `AlertFilter`.
+            **keys: The `after` and `before` window and the `root` of relative selectors.
 
         Returns:
             A filtered `AlertOutputChannel`.
         """
-        return super().where(filter, **kwargs)
+        return super().where(*conditions, **keys)
 
 
 class Alert(
@@ -225,7 +227,7 @@ class Alert(
     Create = AlertCreate
     Update = AlertUpdate
     Filter = AlertFilter
-    FilterArgs = AlertFilterArgs
+    Where = AlertWhere
     Field = AlertField
     Order = AlertOrder
     Level = Level

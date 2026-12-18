@@ -21,6 +21,7 @@ from ceres.component import (
     ActionBinding,
     Component,
     ComponentAccessLevel,
+    ComponentSystem,
     ProcedureBinding,
     ProcedureType,
     QueryBinding,
@@ -44,9 +45,10 @@ from ceres.particle import Particle, _get_cls_particle_type
 if TYPE_CHECKING:
     from collections.abc import AsyncIterator
 
+    from ceres.__internal__.app.handlers.engine import MetricsRequest
     from ceres.__internal__.app.shared import Actor
     from ceres.config import ComponentConfig
-    from ceres.engine import Engine
+    from ceres.engine import ComponentMetricsHistory, Engine
 
 
 class ConnectionInfo(DataObject):
@@ -108,8 +110,8 @@ class ExporterInfo(DataObject):
     """The exporter's most recent run, `None` before its first."""
 
 
-def _describe_exporters(component: Component) -> list[ExporterInfo]:
-    exporters = component.system.exporters
+def _describe_exporters(owner: Engine | ComponentSystem) -> list[ExporterInfo]:
+    exporters = owner.exporters
     infos: list[ExporterInfo] = []
     for exporter in exporters.get_all():
         particle = exporter.particle_class()
@@ -184,7 +186,7 @@ def _describe_component(
         tags = system.tags
         particles = _described_particle_classes(component)
         mounts = component_mounts(engine, component, level)
-        exporters = _describe_exporters(component)
+        exporters = _describe_exporters(system)
     else:
         procedures = []
         connections = []
@@ -360,11 +362,34 @@ async def get_component_connections(
     ]
 
 
+async def get_component_metrics(
+    engine: Engine,
+    actor: Actor,
+    address: Address,
+    request: MetricsRequest,
+) -> ComponentMetricsHistory:
+    """Return what the component's connections received and what it ran over a range.
+
+    Available to anyone who can access the component at all.
+
+    Raises:
+        NotFoundError: If no component matches the given address.
+        NotPermittedError: If the caller has no access to the component.
+    """
+    component = await _resolve_component(engine, actor, address)
+    return await engine.component_metrics(component.system.address, request.after, request.before)
+
+
 class JobInfo(DataObject):
     """Description of a scheduled job on a component."""
 
     name: Name
-    action: Name
+    component: Address
+    """Address of the component the job calls."""
+
+    call: Name
+    """Name of the procedure the job calls."""
+
     schedule: str
     """Human-readable form of the job's schedule."""
     next_run: DateTime | None
@@ -389,20 +414,31 @@ async def get_component_jobs(
     actor: Actor,
     address: Address,
 ) -> list[JobInfo]:
-    """Return the scheduled jobs for the component at the given address.
+    """Return the scheduled jobs for the component at the given address, or the engine's at `@`.
 
-    Available to anyone who can access the component at all.
+    Available to anyone who can access the component at all, and the engine's to anyone signed
+    in.
 
     Raises:
         NotFoundError: If no component matches the given address.
         NotPermittedError: If the caller has no access to the component.
     """
-    component = await _resolve_component(engine, actor, address)
-    jobs = component.system.jobs
+    if address.is_engine:
+        if not actor.authenticated:
+            raise NotPermittedError()
+
+        owner: Engine | ComponentSystem = engine
+    else:
+        owner = (await _resolve_component(engine, actor, address)).system
+
+    jobs = owner.jobs
     return [
         JobInfo(
             name=job.name,
-            action=job.action,
+            component=(
+                owner.address if job.component is None else job.component.as_absolute(owner.address)
+            ),
+            call=job.call,
             schedule=_describe_schedule(job.schedule),
             next_run=jobs.get_next_fire_time(job.name),
         )

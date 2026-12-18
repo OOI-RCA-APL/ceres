@@ -9,7 +9,7 @@
 /// Raw-identifier method names leak into the generated stubs verbatim, so the `r#` prefix
 /// keyword methods carry in Rust is stripped here. `typing.` prefixes are handled
 /// generically rather than listed, every `typing.Name` becomes a direct import.
-const REWRITES: [(&str, &str); 8] = [
+const REWRITES: [(&str, &str); 9] = [
     ("builtins.", ""),
     ("enum.Enum", "Enum"),
     ("os.PathLike", "PathLike[str]"),
@@ -17,6 +17,7 @@ const REWRITES: [(&str, &str); 8] = [
     ("datetime.timedelta", "timedelta"),
     ("datetime.datetime", "datetime"),
     ("pydantic.SecretStr", "SecretStr"),
+    ("uuid.UUID", "UUID"),
     ("def r#", "def "),
 ];
 
@@ -25,7 +26,7 @@ const REWRITES: [(&str, &str); 8] = [
 /// These names can appear bare in the polished body, `Self` through the `__new__` rewrite
 /// and the rest through `REWRITES`, so they are detected by use rather than collected while
 /// stripping `typing.` prefixes.
-const IMPORTS: [(&str, &str); 8] = [
+const IMPORTS: [(&str, &str); 9] = [
     ("timedelta", "from datetime import timedelta"),
     ("datetime", "from datetime import datetime"),
     ("Enum", "from enum import Enum"),
@@ -34,6 +35,7 @@ const IMPORTS: [(&str, &str); 8] = [
     ("SecretStr", "from pydantic import SecretStr"),
     ("Any", "from typing import Any"),
     ("Self", "from typing import Self"),
+    ("UUID", "from uuid import UUID"),
 ];
 
 /// Names `typing` re-exports whose home is `collections.abc`, imported from there instead.
@@ -275,5 +277,22 @@ class Example:
         assert!(polished.contains("from collections.abc import Sequence"));
         assert!(polished.contains("from typing import Any, Literal"));
         assert!(polished.contains("def f(self, x: Sequence[str], y: Literal[1]) -> Any: ..."));
+    }
+
+    #[test]
+    fn module_qualified_types_import_directly() {
+        let raw = "\
+import datetime
+import uuid
+
+class Example:
+    def f(self) -> tuple[datetime.datetime, uuid.UUID]: ...
+";
+
+        let polished = polish(raw);
+        assert!(polished.contains("from datetime import datetime"));
+        assert!(polished.contains("from uuid import UUID"));
+        assert!(polished.contains("def f(self) -> tuple[datetime, UUID]: ..."));
+        assert!(!polished.contains("import uuid\n"));
     }
 }

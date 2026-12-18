@@ -1,20 +1,31 @@
 <script lang="ts" setup>
 import type { DropdownMenuItem } from '@nuxt/ui'
-import { useTemplateRef, watch } from 'vue'
+import { onMounted, useTemplateRef, watch } from 'vue'
 
+import type { TableChartView } from '@/components/c-table-chart-slide.vue'
+import {
+  type DataView,
+  dataViewNames,
+  dataViewRefusal,
+  dataViews,
+  isDataViewWidget,
+  shownAs,
+} from '@/data-views'
 import icons from '@/icons'
 import { useNavigation } from '@/navigation'
+import { useNotify } from '@/notify'
 import { usePreferences } from '@/preferences'
 import { keepFocusWhile } from '@/utilities'
 import { isOnWidgetFrame } from '@/widget-drop'
+import { provideWidgetMenu } from '@/widget-menu'
 import type { WidgetStatus } from '@/widget-status'
 import {
   createWidget,
+  fitsContent,
   getWidgetInfo,
   pagesWidgetConversionItems,
   useWorkspace,
   type Widget,
-  widgetInfos,
   type WidgetRow,
   widgetTargetSelector,
   widgetTargetSignature,
@@ -31,6 +42,7 @@ const { widget, container, row, column, layoutId } = defineProps<{
 }>()
 
 const navigation = useNavigation()
+const notify = useNotify()
 const workspace = useWorkspace()
 const preferences = usePreferences()
 
@@ -46,6 +58,93 @@ const isNameOffered = $computed(() => isEditingName || isNameHovered)
 const menuContent = keepFocusWhile(() => isEditingName)
 
 const info = $computed(() => getWidgetInfo(widget.type))
+
+/** The view a chart or a table shows here for now, switched from its header. It changes nothing
+stored, and unset shows the stored kind. */
+let previewView = $ref<TableChartView | null>(null)
+watch(
+  () => widget.type,
+  () => (previewView = null),
+)
+
+const isPreviewable = $computed(
+  () => (widget.type === 'chart' || widget.type === 'table') && !widget.restricted,
+)
+
+const shownView = $computed<TableChartView>({
+  get: () => previewView ?? (widget.type === 'table' ? 'table' : 'chart'),
+  set: (view) => (previewView = view === widget.type ? null : view),
+})
+
+/** The widget as the header's switch shows it, a copy no edit reaches. */
+const previewed = $computed(() =>
+  previewView == null || !isDataViewWidget(widget) ? null : shownAs(widget, previewView),
+)
+
+/** The kind drawn, the switched-to one while the header shows another. */
+const shownInfo = $computed(() => (previewed == null ? info : getWidgetInfo(previewed.type)))
+
+const viewRefusals = $computed(() =>
+  isDataViewWidget(widget) ? { chart: dataViewRefusal(widget, 'chart') } : {},
+)
+
+const dataViewIcons: Record<DataView, string> = {
+  chart: icons.chart,
+  table: icons.table,
+  meter: icons.meter,
+}
+
+/** Show the widget as `view` from now on, one step to undo. */
+function showAs(view: DataView) {
+  if (!isDataViewWidget(widget)) {
+    return
+  }
+
+  const refusal = dataViewRefusal(widget, view)
+  if (refusal != null) {
+    notify.error(refusal)
+    return
+  }
+
+  workspace.replaceWidget(widget.id, shownAs(widget, view))
+}
+
+/** How the card takes its height. A fixed row gives it the row's. A row sized to its contents
+takes its height from a widget that fits them, and holds one that does not, such as a chart, at
+its opening height, drawn out of flow so the chart still has a definite box to fill. */
+const sizing = $computed<'row' | 'content' | 'floor'>(() => {
+  if (container.height !== 'auto') {
+    return 'row'
+  }
+
+  return fitsContent(widget) ? 'content' : 'floor'
+})
+/** Whether the widget is drawn as its content alone. A restricted one keeps its card, since the
+card's menu is the way back to an editable widget. */
+const isBare = $computed(() => info.options.bare && !widget.restricted)
+
+/** Take hold of a bare widget from a press on its content, which drags it once the pointer
+travels and stays the content's own press otherwise. A held modifier picks it out instead, as a
+press on a header does. */
+function onContentPress(event: MouseEvent) {
+  if (event.button !== 0) {
+    return
+  }
+
+  // Shift asks a button for its rename, so only the other modifiers pick a bare widget out.
+  if (event.shiftKey) {
+    return
+  }
+
+  if (event.metaKey || event.ctrlKey) {
+    pickOut(event)
+    return
+  }
+
+  const widgets = workspace.isSelected(widget.id) ? [...workspace.selectedWidgets] : [widget]
+  workspace.drag = { widget, widgets, layout: layoutId, quiet: true }
+}
+
 const settingsComponent = $computed(() => {
   if ('settingsComponent' in info) {
     return info.settingsComponent
@@ -55,6 +154,13 @@ const settingsComponent = $computed(() => {
 })
 
 let isShowingSettingsDialog = $ref(false)
+
+// Settings open on everything picked out with this widget when all of it is this kind, so one
+// dialog edits them together. A mix of kinds shares no settings dialog.
+const settingsTargets = $computed((): Widget[] | null => {
+  const targets = menuTargets.map((id) => workspace.getWidget(id)).filter((found) => found != null)
+  return targets.every((target) => target.type === widget.type) ? targets : null
+})
 /** A short note the widget sends up for the header, such as the video's transport. */
 let status = $ref<WidgetStatus | null>(null)
 let isShowingGroupDialog = $ref(false)
@@ -70,6 +176,13 @@ function onSettingsRequested() {
   isShowingSettingsDialog = true
 }
 
+// A widget added to be told what to show opens on its settings, once.
+onMounted(() => {
+  if (settingsComponent != null && workspace.takeSettingsRequest(widget.id)) {
+    isShowingSettingsDialog = true
+  }
+})
+
 /** The widget's pages under each other pages-widget kind, none for a widget without pages.
 Offered from the header as well as from a strip itself because it changes the widget rather
 than any one of its pages. */
@@ -81,9 +194,7 @@ const conversions = $computed(() =>
 // dragging does, and on this widget alone otherwise. Actions that only make sense for one
 // widget hide behind `actsOnMany` instead.
 const menuTargets = $computed(() =>
-  workspace.isSelected(widget.id) && workspace.selectionLayout === layoutId
-    ? [...workspace.selection]
-    : [widget.id],
+  workspace.isSelected(widget.id) ? [...workspace.selection] : [widget.id],
 )
 
 const actsOnMany = $computed(() => menuTargets.length > 1)
@@ -108,7 +219,7 @@ function onResetRequested() {
 
 const key = $computed(() => {
   if (info.options.reloadOnThemeChange) {
-    return String(preferences.isDarkModeEnabled) + '/' + String(reloads)
+    return String(preferences.isDark) + '/' + String(reloads)
   }
 
   return String(reloads)
@@ -179,13 +290,9 @@ watch(
 
 type MenuItem = DropdownMenuItem
 
-function addWidgetItems(atColumn: number): MenuItem[] {
-  return Object.values(widgetInfos).map((kind) => ({
-    label: kind.name,
-    onSelect: () => {
-      workspace.addWidget(kind.type, row, atColumn, layoutId)
-    },
-  }))
+/** Open the widget composer beside this widget, at `atColumn` of its row. */
+function composeAt(atColumn: number) {
+  workspace.compose({ layout: layoutId, row, column: atColumn })
 }
 
 /** The widget's menu, one definition serving the dots dropdown and the right-click context
@@ -209,7 +316,7 @@ const menuItems = $computed<MenuItem[][]>(() => {
   if (widget.restricted) {
     single.push({ label: 'Reset Widget', icon: icons.discard, onSelect: onResetRequested })
   }
-  if (settingsComponent != null) {
+  if (settingsComponent != null && settingsTargets != null) {
     single.push({
       label: 'Settings',
       icon: icons.settings,
@@ -225,19 +332,30 @@ const menuItems = $computed<MenuItem[][]>(() => {
   const arranging: MenuItem[] = []
   if (!actsOnMany) {
     arranging.push(
-      { label: 'Add Widget Before', icon: icons.add, children: addWidgetItems(column) },
-      { label: 'Add Widget After', icon: icons.add, children: addWidgetItems(column + 1) },
+      { label: 'Add Widget Before', icon: icons.add, onSelect: () => composeAt(column) },
+      { label: 'Add Widget After', icon: icons.add, onSelect: () => composeAt(column + 1) },
     )
   }
   arranging.push(...conversions)
+  if (isDataViewWidget(widget) && !actsOnMany) {
+    for (const view of dataViews.filter((view) => view !== widget.type)) {
+      arranging.push({
+        label: `Show As ${dataViewNames[view]}`,
+        icon: dataViewIcons[view],
+        onSelect: () => showAs(view),
+      })
+    }
+  }
 
   // Grouping puts the widget, or everything picked out with it, onto the pages of a fresh tabs,
   // carousel, or section widget standing in its place. Which kind and how the pages are dealt are
-  // ironed out in the dialog. Ungrouping is the inverse, for a widget that holds pages.
+  // ironed out in the dialog. Ungrouping is the inverse, for a widget that holds pages. Widgets
+  // picked out across several layouts have no one place to stand a holder in.
   arranging.push({
     label: 'Group',
     icon: icons.groupWidgets,
     kbds: ['meta', 'G'],
+    disabled: !workspace.canGroup(menuTargets),
     onSelect: () => (isShowingGroupDialog = true),
   })
   if (conversions.length > 0) {
@@ -260,6 +378,15 @@ const menuItems = $computed<MenuItem[][]>(() => {
     { label: 'Reload', icon: icons.refresh, onSelect: onReloadRequested },
   ]
 
+  // Dragging a row's edge fixes its height, and this is the way back besides double-clicking it.
+  if (container.height !== 'auto') {
+    framing.splice(1, 0, {
+      label: 'Fit Row To Content',
+      icon: icons.fitContent,
+      onSelect: () => (container.height = 'auto'),
+    })
+  }
+
   return [
     [...single, ...arranging],
     framing,
@@ -274,12 +401,22 @@ const menuItems = $computed<MenuItem[][]>(() => {
   ]
 })
 
+const widgetMenu = provideWidgetMenu()
+
+/** The right-click menu: what the content offered for the spot clicked, then the widget's own. */
+const contextItems = $computed<MenuItem[][]>(() => {
+  const offered = widgetMenu.offered.value
+  return offered.length === 0 ? menuItems : [offered, ...menuItems]
+})
+
 const card = useTemplateRef<HTMLElement>('card')
 
 /** Keep the widget's menu to its header and frame, since a right click on what the widget shows
-means that thing, which may open its own menu. */
+means that thing, which may open its own menu. Content offering entries for the spot opens it there
+too, with those entries first. */
 function keepMenuToFrame(event: MouseEvent) {
-  if (card.value == null || !isOnWidgetFrame(event, card.value)) {
+  const isOffered = widgetMenu.offered.value.length > 0
+  if (!isOffered && (card.value == null || !isOnWidgetFrame(event, card.value))) {
     event.stopPropagation()
   }
 }
@@ -303,26 +440,55 @@ function onFrameHover(event: PointerEvent) {
 </script>
 
 <template>
-  <c-context-menu :content="menuContent" :items="menuItems">
+  <!-- A bare widget carries its own menu, so only the outline marking it picked out is drawn
+  around it. -->
+  <div
+    v-if="isBare"
+    class="relative mx-auto w-fit rounded-md outline-offset-2"
+    :class="workspace.isSelected(widget.id) && 'outline-primary outline-2'"
+    data-widget-bare
+    :data-widget-id="widget.id"
+    :data-widget-selected="workspace.isSelected(widget.id) || undefined"
+  >
+    <component
+      :is="info.component as any"
+      :container="container"
+      :widget="widget"
+      @press="onContentPress"
+      @settings-requested="onSettingsRequested"
+    />
+    <c-workspace-widget-settings-dialog
+      v-if="settingsComponent != null"
+      v-model:open="isShowingSettingsDialog"
+      :component="settingsComponent"
+      :targets="settingsTargets"
+      :widget
+    />
+  </div>
+  <c-context-menu
+    v-else
+    :content="menuContent"
+    :items="contextItems"
+    @update:open="(open: boolean) => !open && widgetMenu.clear()"
+  >
     <div
       ref="card"
-      class="relative flex h-full flex-col overflow-hidden rounded-lg"
+      class="relative flex h-full flex-col overflow-hidden rounded-md"
       :class="[
         !widget.frameless && 'border border-default bg-elevated',
         widget.frameless && 'group/frameless',
         // Outside the card's own border rather than in place of it, so picking a widget out does
         // not nudge everything inside it by a pixel.
         'outline-offset-[-1px]',
-        // Only the hover outline fades, since a selection should show the moment it lands.
+        // Hover and selection both show at once, a fade reading as lag under the pointer.
         workspace.isSelected(widget.id)
           ? 'outline-primary outline-2'
-          : [
-              'outline-1 transition-[outline-color] duration-150',
-              isFrameHovered ? 'outline-(--console-border-strong)' : 'outline-transparent',
-            ],
+          : ['outline-1', isFrameHovered ? 'outline-primary/35' : 'outline-transparent'],
       ]"
       data-widget-frame
       :data-widget-id="widget.id"
+      :data-widget-selected="workspace.isSelected(widget.id) || undefined"
+      :style="sizing === 'floor' ? { minHeight: `${info.options.initialHeight}px` } : undefined"
       @mousedown="onFramePress"
       @pointerleave="isFrameHovered = false"
       @pointermove="onFrameHover"
@@ -361,7 +527,7 @@ function onFrameHover(event: PointerEvent) {
       </div>
       <div
         v-else
-        class="touch-none bg-elevated px-2 py-1"
+        class="h-widget-header bg-elevated flex touch-none items-center px-2"
         data-widget-header
         :style="{ cursor: workspace.drag != null ? 'grabbing' : 'grab' }"
         @mousedown.prevent="onPress"
@@ -369,14 +535,14 @@ function onFrameHover(event: PointerEvent) {
         @touchmove.prevent
         @touchstart.prevent="onPress"
       >
-        <div class="flex flex-nowrap items-center">
+        <div class="flex min-w-0 grow flex-nowrap items-center">
           <c-text
             :class="
               isNameOffered
                 ? 'max-w-none overflow-visible'
                 : 'max-w-60 overflow-hidden text-ellipsis whitespace-nowrap'
             "
-            variant="th"
+            variant="title3"
             @pointerenter="isNameHovered = true"
             @pointerleave="isNameHovered = false"
           >
@@ -413,6 +579,10 @@ function onFrameHover(event: PointerEvent) {
             </button>
           </c-dropdown-menu>
           <div class="flex-1" />
+          <!-- A look at the other view, which "Show As" in the menu makes stored. -->
+          <span v-if="isPreviewable" class="mr-1" @click.stop @mousedown.stop @touchstart.stop>
+            <c-table-chart-toggle v-model="shownView" compact :refusals="viewRefusals" />
+          </span>
           <c-widget-status v-if="status != null && !container.collapsed" class="mr-1" :status />
           <button
             class="flex items-center rounded-full p-0.5 opacity-60 hover:opacity-100"
@@ -444,22 +614,32 @@ function onFrameHover(event: PointerEvent) {
           :class="[
             // The box takes the card's size rather than its own contents', in both directions.
             // Left to itself it grows to whatever it holds, and something wide inside, a long
-            // strip of tabs most of all, drags the whole row wider instead of scrolling.
-            'h-0! w-full',
-            'grow overflow-auto',
+            // strip of tabs most of all, drags the whole row wider instead of scrolling. A widget
+            // setting its row's height is the exception, growing to what it holds.
+            sizing === 'content' ? 'w-full' : 'h-0! w-full',
+            'grow',
+            sizing === 'floor' ? 'relative' : 'overflow-auto',
             !widget.frameless && 'bg-default',
-            !widget.frameless && info.options.paddingClass,
+            !widget.frameless && sizing !== 'floor' && shownInfo.options.paddingClass,
           ]"
           data-widget-frame
           @contextmenu="keepMenuToFrame"
+          @contextmenu.capture="widgetMenu.clear()"
         >
           <c-workspace-widget-restricted v-if="widget.restricted" :widget />
           <component
-            :is="info.component as any"
+            :is="shownInfo.component as any"
             v-else
-            :class="(info.options.fullHeight || widget.frameless) && 'h-full'"
+            :class="[
+              (shownInfo.options.fullHeight || widget.frameless) && 'h-full',
+              sizing === 'floor' && [
+                'absolute! inset-0 h-auto! overflow-auto',
+                !widget.frameless && shownInfo.options.paddingClass,
+              ],
+            ]"
             :container="container"
-            :widget="widget"
+            v-bind="previewed == null ? {} : { preview: true }"
+            :widget="previewed ?? widget"
             @reload-requested="onReloadRequested"
             @settings-requested="onSettingsRequested"
             @status="(next: WidgetStatus | null) => (status = next)"
@@ -474,25 +654,13 @@ function onFrameHover(event: PointerEvent) {
       />
       <!-- Hung off the card rather than off the button that opens it so the menu can open it too
       on a widget that is wearing no header. -->
-      <c-modal v-if="settingsComponent != null" v-model:open="isShowingSettingsDialog">
-        <template #content>
-          <!-- Held to the viewport with the body scrolling inside it, so a long settings form
-          stays reachable and "Done" stays on screen rather than below the fold. -->
-          <div class="flex max-h-[85vh] flex-col">
-            <div class="min-h-0 flex-1 overflow-y-auto">
-              <component :is="settingsComponent as any" :widget="widget" />
-            </div>
-            <c-separator />
-            <c-button
-              block
-              color="primary"
-              label="Done"
-              variant="ghost"
-              @click="isShowingSettingsDialog = false"
-            />
-          </div>
-        </template>
-      </c-modal>
+      <c-workspace-widget-settings-dialog
+        v-if="settingsComponent != null"
+        v-model:open="isShowingSettingsDialog"
+        :component="settingsComponent"
+        :targets="settingsTargets"
+        :widget
+      />
     </div>
   </c-context-menu>
 </template>

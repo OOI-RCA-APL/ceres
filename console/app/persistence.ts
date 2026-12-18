@@ -126,18 +126,16 @@ export function usePersisted<TData extends BaseData<TSchema>, TSchema extends Ba
   read()
   write()
 
-  watch(
-    data,
-    debounce(() => {
-      write()
-    }, 50),
-  )
+  const writeSoon = debounce(write, 50)
+  watch(data, writeSoon)
 
   // A consumer that confirms a choice and unmounts in the same breath would lose the debounced
   // write, since the timer outlives the watcher that would have run it. Storage is flushed on the
-  // way out. The URL is not, because by then the location may already belong to another page.
+  // way out and the timer cancelled. The URL is not written, because by then the location may
+  // already belong to another page.
   if (getCurrentScope() != null) {
     onScopeDispose(() => {
+      writeSoon.cancel()
       for (const method of lastMethods) {
         if (method.type === 'local-storage') {
           writeToStorage(method, data)
@@ -240,6 +238,7 @@ function writeToUrl<TData extends BaseData<TSchema>, TSchema extends BaseSchema>
   const fields = new Set(getFields(data, method))
   const url = new URL(window.location.href)
   const search = url.searchParams
+  const shown = search.toString()
 
   const defaults = schema.parse({})
   for (const [field, value] of Object.entries(data)) {
@@ -281,6 +280,12 @@ function writeToUrl<TData extends BaseData<TSchema>, TSchema extends BaseSchema>
   }
 
   const params = url.searchParams.toString()
+
+  // A replace cancels any navigation still pending, so one that changes nothing must not run, or a
+  // link followed while this page empties its own query would land back here.
+  if (params === shown) {
+    return
+  }
 
   void method.router.replace(`${url.pathname}${params ? '?' + params : ''}`)
 }

@@ -137,6 +137,48 @@ pub struct RangeArgs {
 }
 
 #[derive(Debug, Args)]
+pub struct ReloadArgs {
+    /// List the changes a reload would make, changing nothing.
+    #[arg(long)]
+    pub dry_run: bool,
+}
+
+#[derive(Debug, Args)]
+pub struct EngineArgs {
+    #[command(subcommand)]
+    pub command: Option<EngineCommand>,
+
+    /// Print as a table or as the API's JSON.
+    #[arg(long, short = 'f', value_enum, default_value_t = EngineFormat::Table, global = true)]
+    pub format: EngineFormat,
+}
+
+#[derive(Debug, Subcommand)]
+pub enum EngineCommand {
+    /// Show the engine's metrics: one row per stored period, then one per minute of the
+    /// last hour.
+    Metrics(EngineMetricsArgs),
+}
+
+#[derive(Debug, Args)]
+pub struct EngineMetricsArgs {
+    /// Show metrics from this time on, ISO 8601.
+    #[arg(long, value_name = "TIME")]
+    pub after: Option<String>,
+
+    /// Show metrics before this time, ISO 8601.
+    #[arg(long, value_name = "TIME")]
+    pub before: Option<String>,
+}
+
+/// How `ceres engine` prints what it reads.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, clap::ValueEnum)]
+pub enum EngineFormat {
+    Table,
+    Json,
+}
+
+#[derive(Debug, Args)]
 pub struct ExportArgs {
     /// Address of the component whose exporters run.
     #[arg(value_name = "ADDRESS")]
@@ -257,11 +299,14 @@ pub enum Command {
     /// Validate project configuration (ceres.yaml) for errors.
     Check,
 
-    /// Apply configuration changes.
-    Reload,
+    /// Apply configuration changes to the running engine and list each one.
+    Reload(ReloadArgs),
 
     /// Show engine and component statuses.
     Status(StatusArgs),
+
+    /// Show the running engine's version, resources, disks and write backlog.
+    Engine(EngineArgs),
 
     /// Start components at the provided addresses.
     Start(StartArgs),

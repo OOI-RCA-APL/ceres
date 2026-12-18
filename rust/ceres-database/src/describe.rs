@@ -23,7 +23,9 @@ fn all() -> Vec<Table> {
     let entities = [
         EntityTable::Users,
         EntityTable::Variables,
-        EntityTable::Settings,
+        EntityTable::UserVariables,
+        EntityTable::UserInvites,
+        EntityTable::UserPasswordResets,
         EntityTable::Workspaces,
         EntityTable::WorkspaceEdits,
         EntityTable::Groups,
@@ -154,7 +156,7 @@ mod tests {
     fn the_dump_carries_the_model_essentials() {
         let dump = tables();
         let tables = dump["tables"].as_array().expect("a table list");
-        assert_eq!(tables.len(), 13);
+        assert_eq!(tables.len(), 15);
 
         let users = tables
             .iter()

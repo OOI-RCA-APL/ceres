@@ -1,5 +1,5 @@
 import logging
-from collections.abc import Callable, Iterator
+from collections.abc import Iterator
 from contextlib import contextmanager
 from contextvars import ContextVar
 from typing import (
@@ -12,22 +12,22 @@ from typing import (
 
 from ceres.__internal__.entity import (
     BaseEntityManager,
-    BaseEntityQuery,
     ConcreteEntity,
     EntityNaming,
     EntityOutputChannel,
     EntityQuery,
+    WhereRecordKeys,
 )
 from ceres.__internal__.manager import BaseNodeManager
 from ceres.__internal__.models.logs import (
     LogEntryCreate,
     LogEntryField,
     LogEntryFilter,
-    LogEntryFilterArgs,
     LogEntryOrder,
     LogEntryUpdate,
+    LogEntryWhere,
 )
-from ceres.__internal__.record import BaseRecord
+from ceres.__internal__.record import BaseRecord, RecordQuery
 from ceres.data import to_json
 from ceres.level import Level
 
@@ -36,12 +36,13 @@ if TYPE_CHECKING:
 
     from ceres.__internal__.protocols import DatabaseSource, NodeSource
     from ceres.address import Address
+    from ceres.condition import ConditionInput
 
 __all__ = [
     "LogEntry",
     "LogEntryField",
     "LogEntryOrder",
-    "LogEntryFilterArgs",
+    "LogEntryWhere",
     "LogEntryFilter",
     "LogEntryCreate",
     "LogEntryUpdate",
@@ -119,12 +120,12 @@ if TYPE_CHECKING:
 
 
 class _BaseLogEntryQuery(
-    BaseEntityQuery[
+    RecordQuery[
         "LogEntry",
         LogEntryFilter,
         LogEntryUpdate,
         "LogEntryQuery",
-    ]
+    ],
 ):
     __slots__ = ()
 
@@ -135,10 +136,10 @@ class _BaseLogEntryQuery(
     @override
     def where(  # type: ignore
         self,
-        filter: LogEntryFilter | None = None,
-        **kwargs: Unpack[LogEntryFilterArgs],
+        *conditions: ConditionInput[LogEntry, LogEntryWhere] | LogEntryFilter,
+        **keys: Unpack[WhereRecordKeys],
     ) -> LogEntryQuery:
-        return super().where(filter, **kwargs)
+        return super().where(*conditions, **keys)
 
 
 class LogEntryQuery(
@@ -160,7 +161,6 @@ class LogManager(
         LogEntryCreate,
         LogEntryUpdate,
         LogEntryFilter,
-        LogEntryFilterArgs,
     ],
     _BaseLogEntryQuery,
 ):
@@ -180,7 +180,7 @@ class LogManager(
         Returns:
             The matching log entry, or `None` if no entry with that id exists.
         """
-        return await self.where(id=id).first()
+        return await self.where(LogEntry.id == id).first()
 
 
 class LogCapture:
@@ -245,7 +245,7 @@ class BoundLogManager(LogManager, BaseNodeManager):
         return LogEntryOutputChannel(
             self.__node__.events.stream.every(LogEvent)
             .map(lambda event: event.entry)
-            .where(lambda entry: self._get_resolved_filter().matches(entry))
+            .keep(lambda entry: self._get_resolved_filter().matches(entry))
         )
 
     def write(self, entry: LogEntry, /) -> None:
@@ -403,7 +403,6 @@ class LogEntryOutputChannel(
     EntityOutputChannel[
         "LogEntry",
         LogEntryFilter,
-        LogEntryFilterArgs,
     ]
 ):
     """Output channel for streaming `LogEntry` instances with filtering helpers."""
@@ -415,23 +414,25 @@ class LogEntryOutputChannel(
         return LogEntryFilter
 
     @override
+    def _get_entity_class(self) -> type[LogEntry]:
+        return LogEntry
+
+    @override
     def where(  # type: ignore
         self,
-        filter: LogEntryFilter | Callable[[LogEntry], bool] | None = None,
-        /,
-        **kwargs: Unpack[LogEntryFilterArgs],
+        *conditions: ConditionInput[LogEntry, LogEntryWhere] | LogEntryFilter,
+        **keys: Unpack[WhereRecordKeys],
     ) -> LogEntryOutputChannel:
         """Return a new channel that only yields log entries matching the given filter.
 
         Args:
-            filter: A `LogEntryFilter`, a callable predicate, or `None` to filter by keyword
-                arguments only.
-            **kwargs: Additional filter fields forwarded to `LogEntryFilter`.
+            *conditions: Conditions in any form `.where(...)` takes, all of which hold.
+            **keys: The `after` and `before` window and the `root` of relative selectors.
 
         Returns:
             A filtered `LogEntryOutputChannel`.
         """
-        return super().where(filter, **kwargs)
+        return super().where(*conditions, **keys)
 
 
 class LogEntry(
@@ -452,7 +453,7 @@ class LogEntry(
     Create = LogEntryCreate
     Update = LogEntryUpdate
     Filter = LogEntryFilter
-    FilterArgs = LogEntryFilterArgs
+    Where = LogEntryWhere
     Field = LogEntryField
     Order = LogEntryOrder
     Level = Level

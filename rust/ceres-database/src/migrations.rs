@@ -397,7 +397,7 @@ pub async fn migrate(
             None => record,
         };
         store
-            .execute_script(&script)
+            .execute_migration(&script)
             .await
             .map_err(|source| MigrateError::Migration {
                 id: migration.id,
@@ -425,7 +425,7 @@ mod tests {
     #[test]
     fn the_embedded_registry_parses() {
         let migrations = all();
-        assert_eq!(migrations.len(), 10);
+        assert_eq!(migrations.len(), 17);
         assert_eq!(migrations[0].id(), 1);
         assert_eq!(migrations[0].name(), "init");
 
@@ -586,6 +586,49 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_failed_migration_leaves_none_of_its_statements_applied() {
+        let directory = tempfile::tempdir().unwrap();
+        let store = store(&directory.path().join("test.sqlite"));
+        let migrations = [migration(
+            1,
+            "half",
+            "CREATE TABLE kept (id INTEGER PRIMARY KEY); CREATE TABLE broken (this is not sql);",
+        )];
+
+        migrate(&store, &migrations, &mut SilentReporter)
+            .await
+            .unwrap_err();
+
+        let tables = fetch(&store, "SELECT name FROM sqlite_master WHERE name = 'kept'").await;
+        assert!(tables.is_empty());
+        assert_eq!(applied_ids(&store).await.unwrap(), Vec::<i64>::new());
+    }
+
+    #[tokio::test]
+    async fn a_migration_breaking_a_foreign_key_is_rolled_back() {
+        let directory = tempfile::tempdir().unwrap();
+        let store = store(&directory.path().join("test.sqlite"));
+        let migrations = [migration(
+            1,
+            "dangling",
+            "CREATE TABLE parents (id INTEGER PRIMARY KEY); \
+             CREATE TABLE children (parent INTEGER REFERENCES parents (id)); \
+             INSERT INTO children (parent) VALUES (1);",
+        )];
+
+        migrate(&store, &migrations, &mut SilentReporter)
+            .await
+            .unwrap_err();
+
+        let tables = fetch(
+            &store,
+            "SELECT name FROM sqlite_master WHERE name = 'children'",
+        )
+        .await;
+        assert!(tables.is_empty());
+    }
+
+    #[tokio::test]
     async fn a_reporter_is_told_each_migration_in_order() {
         struct Recorder(Vec<(String, i64, usize, usize)>);
 
@@ -741,7 +784,8 @@ mod tests {
                  INSERT INTO workspaces (id, name, general_viewership, general_editorship, \
                  general_managership, data) VALUES \
                  ('w1', 'open', 'anyone', 'operators', 'admins', '{}');\n\
-                 INSERT INTO settings (user_id, name, value) VALUES ('u1', 'theme', '\"dark\"');\n\
+                 INSERT INTO settings (user_id, name, value) VALUES ('u1', 'theme', '\"dark\"'), \
+                 ('u1', 'workspaces', '[]');\n\
                  INSERT INTO workspace_memberships (user_id, workspace_id, role) VALUES \
                  ('u1', 'w1', 'viewer');",
             )
@@ -762,15 +806,19 @@ mod tests {
         assert!(!columns(&store, "users").await.contains(&"role".into()));
 
         // The users table rebuild (required to drop `role` alongside its check
-        // constraint) must preserve rows in tables that reference users by foreign key.
-        let settings = fetch(
+        // constraint) must preserve rows in tables that reference users by foreign key, and
+        // the user variables table keeps them under their namespaced names.
+        let variables = fetch(
             &store,
-            "SELECT user_id, name, value FROM settings WHERE user_id = 'u1'",
+            "SELECT user_id, name, value, revision FROM user_variables WHERE user_id = 'u1' \
+             ORDER BY name",
         )
         .await;
-        assert_eq!(settings.len(), 1);
-        assert_eq!(text(&settings[0], "name"), "theme");
-        assert_eq!(text(&settings[0], "value"), "\"dark\"");
+        assert_eq!(variables.len(), 2);
+        assert_eq!(text(&variables[0], "name"), "console/workspaces/open");
+        assert_eq!(text(&variables[1], "name"), "theme");
+        assert_eq!(text(&variables[1], "value"), "\"dark\"");
+        assert_eq!(integer(&variables[1], "revision"), 1);
 
         // The workspaces table is rebuilt three separate times across the migration
         // sequence, to narrow its check constraints, to make the placement column
@@ -783,7 +831,7 @@ mod tests {
         .await;
         assert_eq!(workspaces.len(), 1);
         assert_eq!(text(&workspaces[0], "name"), "open");
-        assert_eq!(text(&workspaces[0], "scope"), "~");
+        assert_eq!(text(&workspaces[0], "scope"), "@");
 
         // The general access columns and the memberships table are gone by the end of the
         // sequence so a database that predates the baseline still lands on the current
@@ -838,6 +886,47 @@ mod tests {
         )
         .await;
         assert_eq!(integer(&counted[0], "count"), 0);
+    }
+
+    // Several rollup rows share an hour whenever an hour holds more than one address, so the
+    // backfill has to give each hour one generation however many rows count it.
+    #[tokio::test]
+    async fn migration_12_counts_records_stored_before_it() {
+        let directory = tempfile::tempdir().unwrap();
+        let store = store(&directory.path().join("test.sqlite"));
+        let rollup = all().iter().position(|held| held.id() == 12).unwrap();
+
+        migrate(&store, &all()[..rollup], &mut SilentReporter)
+            .await
+            .unwrap();
+        store
+            .execute_script(
+                "INSERT INTO messages (id, address, timestamp, direction, data) VALUES \
+                 ('m1', '@a', '2026-12-01 10:05:00', 'receive', x'0102'), \
+                 ('m2', '@b', '2026-12-01 10:10:00', 'receive', x'03'), \
+                 ('m3', '@b', '2026-12-01 11:00:00', 'send', x'04');",
+            )
+            .await
+            .unwrap();
+
+        migrate(&store, all(), &mut SilentReporter).await.unwrap();
+
+        let hours = fetch(
+            &store,
+            "SELECT hour FROM record_hours WHERE table_name = 'messages' ORDER BY hour",
+        )
+        .await;
+        let hours: Vec<String> = hours.iter().map(|row| text(row, "hour")).collect();
+        assert_eq!(hours, ["2026-12-01T10:00:00Z", "2026-12-01T11:00:00Z"]);
+
+        let counted = fetch(
+            &store,
+            "SELECT SUM(count) AS count, SUM(bytes) AS bytes FROM record_counts \
+             WHERE table_name = 'messages'",
+        )
+        .await;
+        assert_eq!(integer(&counted[0], "count"), 3);
+        assert_eq!(integer(&counted[0], "bytes"), 4);
     }
 
     // SQLite rebuilds a table by copying it, with foreign keys off across the swap. That

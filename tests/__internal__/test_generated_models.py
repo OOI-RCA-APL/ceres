@@ -16,7 +16,7 @@ MODULES = [
     "ceres.__internal__.models.logs",
     "ceres.__internal__.models.messages",
     "ceres.__internal__.models.permissions",
-    "ceres.__internal__.models.settings",
+    "ceres.__internal__.models.user_variables",
     "ceres.__internal__.models.users",
     "ceres.__internal__.models.variables",
     "ceres.__internal__.models.workspaces",

@@ -1,25 +1,32 @@
 <script lang="ts" setup>
 import type { ContextMenuItem } from '@nuxt/ui'
 
-import { type Address, AddressSelector } from '@/api/address'
+import type { Address } from '@/api/address'
+import { useEngine } from '@/api/engine'
 import type { ParticleFieldDetails } from '@/components/c-particle-field-details-dialog.vue'
-import { scopedQuery } from '@/filters/model'
+import {
+  chartWidgetFor,
+  meterWidgetsFor,
+  type NamedDataSource,
+  tableWidgetFor,
+} from '@/data-widgets'
+import { createBlock, createCondition, type FilterItem } from '@/filters/model'
 import icons from '@/icons'
 import {
   fieldRefKey,
   type ParticleFieldRef,
+  particleSource,
   type ParticleTypeRef,
-  toggleParticleField,
 } from '@/particle-series'
-import { useParticleTypes } from '@/particle-types'
+import { connectionLabel, useParticleTypes } from '@/particle-types'
 import { clearOnOutsidePress } from '@/row-selection'
 import { toTitle } from '@/utilities'
 import {
   type ChartWidget,
-  type ChartWidgetParticle,
   createWidget,
   type MeterWidget,
   type ParticlesWidget,
+  type TableWidget,
   type Widget,
   type WidgetPlacement,
 } from '@/workspace'
@@ -52,6 +59,7 @@ let expandedTypes = $(
   defineModel<Record<string, boolean> | null>('expandedTypes', { default: null }),
 )
 
+const engine = useEngine()
 const types = $(useParticleTypes(() => address.toString()).types)
 
 let selection = $ref<ParticleFieldRef[]>([])
@@ -83,14 +91,14 @@ const menuItems = $computed<ContextMenuItem[][]>(() => {
     return [
       [
         {
-          label: 'Create Particles View',
+          label: 'Create Particles Widget',
           icon: icons.particles,
           onSelect: () => emit('create', particlesViewsFor(chosen, 'combined')),
         },
         ...(chosen.length > 1
           ? [
               {
-                label: 'Create Separate Particles Views',
+                label: 'Create Separate Particles Widgets',
                 icon: icons.particles,
                 onSelect: () => emit('create', particlesViewsFor(chosen, 'separate')),
               },
@@ -120,9 +128,31 @@ const menuItems = $computed<ContextMenuItem[][]>(() => {
         disabled: selection.length === 0,
         onSelect: createMeters,
       },
+      {
+        label: 'Create Table',
+        icon: icons.table,
+        disabled: selection.length === 0,
+        onSelect: createTable,
+      },
     ],
   ]
 })
+
+/** What the selected fields can become, offered by "Add Selected". */
+const addItems = $computed<ContextMenuItem[][]>(() => [
+  [
+    { label: 'Create Chart', icon: icons.chart, onSelect: createChart },
+    ...(selection.length > 1
+      ? [{ label: 'Create Separate Charts', icon: icons.chart, onSelect: createSeparateCharts }]
+      : []),
+    {
+      label: selection.length > 1 ? 'Create Meters' : 'Create Meter',
+      icon: icons.meter,
+      onSelect: createMeters,
+    },
+    { label: 'Create Table', icon: icons.table, onSelect: createTable },
+  ],
+])
 
 // Every item here acts on a field or a type, so a right click landing elsewhere in the tree is
 // defaulted and the menu's trigger leaves it alone.
@@ -136,18 +166,45 @@ function onTreeContext(event: MouseEvent) {
   }
 }
 
-/** A view of one component's records, narrowed to the given types.
+/** The label a widget built from `ref` adds to its name, its connection's where the type has
+several to tell apart. */
+function connectionSuffix(ref: ParticleTypeRef): string {
+  const several = (types.find((type) => type.type === ref.type)?.connections.length ?? 0) > 1
+  if (!several || ref.connection == null) {
+    return ''
+  }
+
+  return ` (${connectionLabel(engine, ref.address, ref.connection)})`
+}
+
+/** The condition selecting `ref`'s records, its type on its connection where it names one. */
+function typeConditions(ref: ParticleTypeRef): FilterItem[] {
+  const type = createCondition('type', 'eq', ref.type)
+  return ref.connection == null
+    ? [type]
+    : [type, createCondition('connection', 'eq', ref.connection)]
+}
+
+/** A view of one component's records, narrowed to the given types on their connections.
 
 A view of one type is named after it, since that name is the whole of what it shows. Several
 types keep the default, no one of them standing for the rest.
 */
-function particlesWidget(address: string, types: string[]): ParticlesWidget {
+function particlesWidget(address: string, refs: ParticleTypeRef[]): ParticlesWidget {
   const widget = createWidget('particles') as ParticlesWidget
-  if (types.length === 1) {
-    widget.name = toTitle(types[0] as string)
+  const [only] = refs
+  if (only != null && refs.length === 1) {
+    widget.name = toTitle(only.type) + connectionSuffix(only)
   }
 
-  widget.query = scopedQuery(address, 'type', types)
+  const conditions = refs.map((ref) => {
+    const parts = typeConditions(ref)
+    return parts.length === 1 ? parts[0]! : createBlock('and', parts)
+  })
+  widget.query = [
+    createCondition('address', 'eq', address),
+    ...(only != null && refs.length === 1 ? typeConditions(only) : [createBlock('or', conditions)]),
+  ]
   return widget
 }
 
@@ -155,15 +212,15 @@ function particlesWidget(address: string, types: string[]): ParticlesWidget {
 type where they are wanted apart. */
 function particlesViewsFor(refs: ParticleTypeRef[], form: 'combined' | 'separate'): Widget[] {
   if (form === 'separate') {
-    return refs.map((ref) => particlesWidget(ref.address, [ref.type]))
+    return refs.map((ref) => particlesWidget(ref.address, [ref]))
   }
 
-  const byAddress = new Map<string, string[]>()
+  const byAddress = new Map<string, ParticleTypeRef[]>()
   for (const ref of refs) {
-    byAddress.set(ref.address, [...(byAddress.get(ref.address) ?? []), ref.type])
+    byAddress.set(ref.address, [...(byAddress.get(ref.address) ?? []), ref])
   }
 
-  return [...byAddress].map(([address, types]) => particlesWidget(address, types))
+  return [...byAddress].map(([address, grouped]) => particlesWidget(address, grouped))
 }
 
 function showDetails() {
@@ -181,43 +238,32 @@ function showDetails() {
   detailsField = { address: contextRef.address, type: contextRef.type, field }
 }
 
-/** One chart plotting every given field, grouped the same way the selectors' toggles group.
-
-A chart of one field is named after it, since that name is the whole of what it plots. Several
-fields keep the default, no one of them standing for the rest.
-*/
-function chartWidgetFor(refs: ParticleFieldRef[]): ChartWidget | null {
-  if (refs.length === 0) {
-    return null
-  }
-
-  const widget = createWidget('chart') as ChartWidget
-  widget.particles = refs.reduce<ChartWidgetParticle[]>(
-    (particles, ref) =>
-      toggleParticleField(particles, address.toString(), ref.type, ref.field, true),
-    [],
-  )
-  if (refs.length === 1) {
-    widget.name = toTitle(refs[0]!.field)
-  }
-
-  return widget
+/** A field as a builder source, named after the field and the connection it reads from. */
+function namedField(ref: ParticleFieldRef): NamedDataSource {
+  return { source: particleSource(ref), name: toTitle(ref.field) + connectionSuffix(ref) }
 }
 
-/** One meter per given field, each named after the field it shows. */
-function meterWidgetsFor(refs: ParticleFieldRef[]): MeterWidget[] {
-  return refs.map((ref) => {
-    const widget = createWidget('meter') as MeterWidget
-    widget.name = toTitle(ref.field)
-    widget.particleAddress = new AddressSelector(address.toString())
-    widget.particleType = ref.type
-    widget.particleField = ref.field
-    return widget
-  })
+function fieldsChart(refs: ParticleFieldRef[]): ChartWidget | null {
+  return chartWidgetFor(refs.map(namedField))
+}
+
+function fieldsMeters(refs: ParticleFieldRef[]): MeterWidget[] {
+  return meterWidgetsFor(refs.map(namedField))
+}
+
+function fieldsTable(refs: ParticleFieldRef[]): TableWidget | null {
+  return tableWidgetFor(refs.map(namedField))
+}
+
+function createTable() {
+  const widget = fieldsTable(selection)
+  if (widget != null) {
+    emit('create', [widget])
+  }
 }
 
 function createChart() {
-  const widget = chartWidgetFor(selection)
+  const widget = fieldsChart(selection)
   if (widget != null) {
     emit('create', [widget])
   }
@@ -225,11 +271,19 @@ function createChart() {
 
 function createMeters() {
   if (selection.length > 0) {
-    emit('create', meterWidgetsFor(selection))
+    emit('create', fieldsMeters(selection))
   }
 }
 
-/** A drop waiting on the chart-or-values prompt, with the fields that were dragged. */
+/** One chart per selected field, each named after the field it plots. */
+function createSeparateCharts() {
+  emit(
+    'create',
+    selection.flatMap((ref) => fieldsChart([ref]) ?? []),
+  )
+}
+
+/** A drop waiting on the prompt asking what to build, with the fields that were dragged. */
 let pendingDrop = $ref<{ placement: WidgetPlacement; refs: ParticleFieldRef[] } | null>(null)
 
 // The drag carries the pressed field, or the whole selection when the press landed inside it,
@@ -242,7 +296,7 @@ function onItemPress(event: PointerEvent, ref: ParticleFieldRef) {
 
   const key = fieldRefKey(ref)
   const refs = selection.some((current) => fieldRefKey(current) === key) ? [...selection] : [ref]
-  const widget = chartWidgetFor(refs)
+  const widget = fieldsChart(refs)
   if (widget == null) {
     return
   }
@@ -259,7 +313,7 @@ function dropChart() {
     return
   }
 
-  const widget = chartWidgetFor(pendingDrop.refs)
+  const widget = fieldsChart(pendingDrop.refs)
   if (widget != null) {
     insertAt?.([widget], pendingDrop.placement)
   }
@@ -273,7 +327,7 @@ function dropSeparateCharts() {
     return
   }
 
-  const widgets = pendingDrop.refs.flatMap((ref) => chartWidgetFor([ref]) ?? [])
+  const widgets = pendingDrop.refs.flatMap((ref) => fieldsChart([ref]) ?? [])
   insertAt?.(widgets, pendingDrop.placement)
   pendingDrop = null
 }
@@ -283,7 +337,20 @@ function dropMeters() {
     return
   }
 
-  insertAt?.(meterWidgetsFor(pendingDrop.refs), pendingDrop.placement)
+  insertAt?.(fieldsMeters(pendingDrop.refs), pendingDrop.placement)
+  pendingDrop = null
+}
+
+function dropTable() {
+  if (pendingDrop == null) {
+    return
+  }
+
+  const widget = fieldsTable(pendingDrop.refs)
+  if (widget != null) {
+    insertAt?.([widget], pendingDrop.placement)
+  }
+
   pendingDrop = null
 }
 
@@ -322,10 +389,10 @@ function dropTypeViews(form: 'combined' | 'separate') {
 </script>
 
 <template>
-  <div v-if="types.length > 0" ref="section" class="border-default rounded-md border">
+  <div v-if="types.length > 0" ref="section">
     <c-detail-section v-model:expanded="expanded" :title="`Particles (${types.length})`">
       <c-context-menu :items="menuItems">
-        <c-particle-series-selector
+        <c-particle-data-picker
           ref="selector"
           v-model:expanded-types="expandedTypes"
           v-model:selected="selection"
@@ -350,10 +417,23 @@ function dropTypeViews(form: 'combined' | 'separate') {
           @type-press="(event, refs) => onTypePress(refs)"
         />
       </c-context-menu>
+      <!-- The visible way to build from the selected fields, beside the context menu and the
+      drag. -->
+      <div v-if="selection.length > 0" class="flex justify-end px-2 py-1">
+        <c-dropdown-menu :items="addItems">
+          <c-button
+            :icon="icons.add"
+            label="Add Selected"
+            size="xs"
+            :trailing-icon="icons.chevronDown"
+            variant="soft"
+          />
+        </c-dropdown-menu>
+      </div>
     </c-detail-section>
     <c-particle-field-details-dialog v-model="detailsField" />
     <!-- What a dragged field becomes is only asked once it lands, since the same drag can build
-    either a plot of the fields or a value readout of each. -->
+    a plot of the fields, a readout of each or a table of them all. -->
     <c-modal
       :open="pendingDrop != null"
       title="Add Widgets"
@@ -389,6 +469,15 @@ function dropTypeViews(form: 'combined' | 'separate') {
             variant="ghost"
             @click="dropMeters"
           />
+          <c-button
+            block
+            color="neutral"
+            :icon="icons.table"
+            label="Create Table"
+            :ui="{ label: 'grow text-left' }"
+            variant="ghost"
+            @click="dropTable"
+          />
         </div>
       </template>
     </c-modal>
@@ -404,7 +493,7 @@ function dropTypeViews(form: 'combined' | 'separate') {
             block
             color="neutral"
             :icon="icons.particles"
-            label="Create Particles View"
+            label="Create Particles Widget"
             :ui="{ label: 'grow text-left' }"
             variant="ghost"
             @click="dropTypeViews('combined')"
@@ -413,7 +502,7 @@ function dropTypeViews(form: 'combined' | 'separate') {
             block
             color="neutral"
             :icon="icons.particles"
-            label="Create Separate Particles Views"
+            label="Create Separate Particles Widgets"
             :ui="{ label: 'grow text-left' }"
             variant="ghost"
             @click="dropTypeViews('separate')"

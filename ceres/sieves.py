@@ -205,12 +205,9 @@ def _sole_connection(config: SieveConfig) -> str | None:
     buffered sieve may build a particle from bytes that arrived on more than one message,
     so anything but a single bound connection is left unattributed rather than guessed.
     """
-    named = getattr(config.filter, "connection", None) if config.filter else None
-    if isinstance(named, str):
-        return named
-
-    if isinstance(named, (list, tuple)) and len(named) == 1:
-        return str(named[0])
+    pinned = None if config.where is None else config.where.pinned("connection")
+    if pinned is not None and len(pinned) == 1:
+        return str(pinned[0])
 
     return None
 
@@ -257,7 +254,9 @@ class SieveManager(BaseComponentTaskManager[SieveConfig]):
                     async for current in feed(
                         self.__system__.component,
                         config,
-                        self.__system__.messages.stream.where(config.filter),
+                        self.__system__.messages.stream.where(
+                            *(() if config.filter is None else (config.filter,))
+                        ),
                         replay=False,
                     ):
                         if config.stored:

@@ -157,7 +157,7 @@ function toggleExpanded() {
 <template>
   <template v-if="isShown">
     <nuxt-link
-      class="hover:bg-primary/14 group relative flex items-center overflow-hidden py-1 text-[13px]"
+      class="hover:bg-primary/14 group relative flex items-center overflow-hidden py-1 text-sm"
       :class="isOpen ? 'bg-primary/16 text-primary' : 'text-toned hover:text-default'"
       :data-workspace-drop-placement="address.toString()"
       :to="`/components/${address}`"
@@ -222,7 +222,7 @@ function toggleExpanded() {
       component with no connections and no alerts hides that much less of its own address. -->
       <div
         :class="[
-          'bg-default absolute inset-y-0 right-0 flex items-center',
+          'bg-shell absolute inset-y-0 right-0 flex items-center',
           'justify-end rounded-l-md pr-3 pl-2',
         ]"
       >

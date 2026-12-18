@@ -8,7 +8,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::error::{Problem, Problems};
-use crate::values::{MaybeSequence, Secret};
+use crate::values::{ByteSize, MaybeSequence, Secret};
 
 /// The path SQLite reads as a request for a private in-memory database.
 ///
@@ -73,6 +73,59 @@ impl TryFrom<RawDatabaseConfigHooks> for DatabaseConfigHooks {
             connect: raw.connect,
             close: raw.close,
         })
+    }
+}
+
+/// How many unwritten records the engine holds while the database refuses writes.
+#[derive(Debug, Clone, Default, PartialEq, Deserialize, JsonSchema)]
+#[serde(default, deny_unknown_fields)]
+#[schemars(title = "DatabaseBacklogConfig")]
+pub struct RawDatabaseBacklogConfig {
+    /// Encoded bytes of unwritten records held in memory before the rest spills to files
+    /// under `.ceres/backlog`, `256MiB` when omitted.
+    pub memory: Option<ByteSize>,
+
+    /// Encoded bytes held in memory when the spill files cannot be written, `2GiB` when
+    /// omitted. Past it the oldest records drop, debug and info log entries first and alerts
+    /// last.
+    pub limit: Option<ByteSize>,
+}
+
+/// Validated backlog sizes.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct DatabaseBacklogConfig {
+    pub memory: ByteSize,
+    pub limit: ByteSize,
+}
+
+impl DatabaseBacklogConfig {
+    const MEMORY: ByteSize = ByteSize::new(256 << 20);
+    const LIMIT: ByteSize = ByteSize::new(2 << 30);
+}
+
+impl Default for DatabaseBacklogConfig {
+    fn default() -> Self {
+        Self {
+            memory: Self::MEMORY,
+            limit: Self::LIMIT,
+        }
+    }
+}
+
+impl TryFrom<RawDatabaseBacklogConfig> for DatabaseBacklogConfig {
+    type Error = Problems;
+
+    fn try_from(raw: RawDatabaseBacklogConfig) -> Result<Self, Problems> {
+        let config = Self {
+            memory: raw.memory.unwrap_or(Self::MEMORY),
+            limit: raw.limit.unwrap_or(Self::LIMIT),
+        };
+        let mut problems = Problems::default();
+        if config.limit < config.memory {
+            problems.push(Problem::new("limit", "must be at least `memory`."));
+        }
+
+        problems.into_result(config)
     }
 }
 
@@ -264,6 +317,9 @@ pub struct RawSharedDatabaseConfig {
 
     /// Optional database-specific connection string query parameters.
     pub query: Option<BTreeMap<String, MaybeSequence<String>>>,
+
+    /// How many unwritten records the engine holds while the database refuses writes.
+    pub backlog: Option<RawDatabaseBacklogConfig>,
 }
 
 /// The validated settings shared by every database backend.
@@ -273,6 +329,7 @@ pub struct SharedDatabaseConfig {
     pub engine: serde_json::Map<String, serde_json::Value>,
     pub hashing: HashingConfig,
     pub query: Option<BTreeMap<String, MaybeSequence<String>>>,
+    pub backlog: DatabaseBacklogConfig,
 }
 
 impl RawSharedDatabaseConfig {
@@ -284,6 +341,13 @@ impl RawSharedDatabaseConfig {
                 HashingConfig::default()
             }
         };
+        let backlog = match self.backlog.unwrap_or_default().try_into() {
+            Ok(backlog) => backlog,
+            Err(backlog_problems) => {
+                problems.absorb(backlog_problems, "backlog");
+                DatabaseBacklogConfig::default()
+            }
+        };
 
         SharedDatabaseConfig {
             hooks: self
@@ -293,6 +357,7 @@ impl RawSharedDatabaseConfig {
             engine: self.engine.unwrap_or_default(),
             hashing,
             query: self.query,
+            backlog,
         }
     }
 }

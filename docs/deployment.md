@@ -84,10 +84,11 @@ control when it carries credentials.
 ### The `.ceres` Directory
 
 Ceres keeps state that belongs to one machine in a `.ceres` directory next to
-`ceres.yaml`: the address the running engine's CLI server listens on, and the HTTPS
-certificate and key that `ceres generate certificate` writes. The directory carries its
-own `.gitignore`, so nothing in it reaches version control. Leave it out of copies of the
-project to other machines too.
+`ceres.yaml`: the address the running engine's CLI server listens on, the HTTPS
+certificate and key that `ceres generate certificate` writes, and the
+[write backlog](#write-backlog) while the database refuses writes. The directory carries
+its own `.gitignore`, so nothing in it reaches version control. Leave it out of copies of
+the project to other machines too.
 
 ## Validating Configuration
 
@@ -169,13 +170,21 @@ ceres enable sensor-b        # Auto-start on next engine restart.
 
 ## Applying Configuration Changes
 
-After editing `ceres.yaml`, apply changes without restarting the service.
+After editing `ceres.yaml`, preview what a reload would change, then apply it without restarting the service.
 
 ```sh
-ceres reload
+ceres reload --dry-run  # List the changes a reload would make.
+ceres reload            # Make them and list what changed.
 ```
 
-The engine reconciles the running component tree with the new configuration, creating, updating, or removing components as needed. Running components that were not changed continue without interruption.
+The engine compares the file with the running configuration and changes only what differs:
+
+- Components added, changed or removed in the file are created, recreated or removed, along with any component referencing a recreated one. Unchanged components keep running.
+- A changed `database` section reconnects the database, stopping every component while it does.
+- A changed `server` section restarts the server, dropping every open connection, the console's included.
+- Other settings apply in place.
+
+`ceres reload` prints the changes as a table and exits with a nonzero status when a component fails to start or the database or server fails to come back, naming the failure. In the web console, "Reload Configuration" in the "Admin" menu shows the same preview and applies it. It refuses a reload when `ceres.yaml` changed after the preview and shows the new preview instead.
 
 ## Monitoring
 
@@ -188,9 +197,122 @@ ceres console open    # Open in browser.
 ceres console url     # Print the URL.
 ```
 
+#### Dashboards
+
+The console opens on "Home", which shows a dashboard. A dashboard is an ordinary workspace: a user who manages the engine picks "Set As Global Dashboard" from a workspace tab's menu to give it to every user, and any user picks "Set As Personal Dashboard" to add one for themselves. With several, Home shows a switcher and reopens on the one viewed last. Visitors who are not signed in see the first global dashboard that is also marked "Show On Workspaces Page". Without a dashboard, Home lists the user's pinned and recent workspaces.
+
+"Workspaces" is the workspace browser. Each tab has its own address, `/workspaces/<id>`, which serves as its link, and a new tab lists every workspace the user can see.
+
+#### The First Account
+
+With `server.authentication` set and no users yet, the console's login page shows "Create Account" instead of signing in. The first account is an administrator unless its "Administrator" switch is turned off. Once any user exists, the page goes back to signing in and the server refuses to create another account this way.
+
+A browser on the engine's own machine creates the account directly. A browser anywhere else needs the engine's setup code, which `ceres console url` and `ceres console open` add to the link they give while no user exists:
+
+```sh
+$ ceres console url
+http://localhost:8080/login?setup=7KQ2-M9XD
+```
+
+The engine makes a new code each time it starts and keeps it out of its logs. A request that arrives through a proxy counts as remote, since the proxy itself connects from the same machine. Without `server.authentication` there are no accounts and nothing to set up. To recover a lost password, set a new one from the project directory, which the CLI stores hashed like any other:
+
+```sh
+ceres users update --where 'username eq alice' --set '{password: <new-password>}'
+```
+
+#### Inviting Users
+
+An administrator adds a user without choosing their password by inviting them. "Invite User" on the "Users" page asks for a username, an email address and whether the user administers the engine, then shows a link to send them. The link opens "Create Account" with the username filled in, and choosing a password there signs the user in. From the project directory of a running engine, the CLI prints the same link:
+
+```sh
+$ ceres users invite ada --email ada@example.com
+http://localhost:8080/login?invite=<token>
+```
+
+A link works once and for 7 days. Until it is used, the user cannot sign in at all, and the "Users" page marks them "Invited" or "Invite Expired". "New Invite Link" on the user's page, or `ceres users invite` with an existing username, replaces the link, and the old one stops working. The engine stores only a SHA-256 hash of each link's token, in the `user_invites` table that `ceres user-invites` manages like any other table, and deleting the user deletes their invite. With mail configured, inviting a user with an email address also mails them the link.
+
+#### Mail
+
+The engine mails invite and password reset links through the mail server `email` names. Links in mail point at `console.url`, the address people reach the console at, because the engine cannot trust the address a request claims. `email` requires it. A Postfix relay on the engine's own machine takes mail on port 25 without signing in:
+
+```yaml
+console:
+  url: https://ceres.example.com
+
+email:
+  host: localhost
+  port: 25
+  security: none
+  sender: Ceres <ceres@example.com>
+```
+
+A mail server elsewhere usually wants TLS and a sign-in:
+
+```yaml
+email:
+  host: smtp.example.com
+  port: 587               # 465 for `tls`, 587 for `starttls` and 25 for `none` when omitted
+  security: starttls      # tls, starttls or none
+  username: ceres
+  password: <password>
+  sender: Ceres <ceres@example.com>
+```
+
+The engine verifies the mail server's certificate against the operating system's trust store, so an internal authority the machine trusts works. `ceres check` connects and signs in to prove the settings. The engine starts without that check so a mail outage cannot keep it down. A mail the server refuses is logged as a warning.
+
+#### Password Resets
+
+With mail configured, the login page offers "Forgot Password?", which takes a username or an email address and mails that account a link that sets a new password. The answer is the same whether or not an account matches, and an account gets at most one such mail every 5 minutes. A disabled user and a user who has not accepted their invite get none.
+
+An administrator issues a reset for any user with "New Reset Link" on the user's page, which shows the link and mails it when it can, or from the project directory of a running engine:
+
+```sh
+$ ceres users reset ada
+http://localhost:8080/login?reset=<token>
+```
+
+A reset link works once and for an hour, and the user's current password keeps working until the link is used. The engine stores only a SHA-256 hash of each token, in the `user_password_resets` table that `ceres user-password-resets` manages.
+
+Setting a password by any route, a reset, "Change Password", `ceres users update` or `load`, signs out every other session of that account. A session token carries a fingerprint of the password it was issued under and stops working once that password changes, and "Change Password" answers the session that made the change with a fresh token.
+
+### Engine Resources
+
+The engine measures its own process, the machine, the disks holding the project, the SQLite database file and each engine mount, and the database every 5 seconds. When the database is a PostgreSQL server on the same machine, the measurement includes that server's processes, and on PostgreSQL it lists each table's size with the planner's row estimate. The SQLite family reports no per-table sizes, since measuring them reads the whole file. The last hour of measurements stays in memory. Once a minute the engine stores that minute's average and maximum in the `engine_metrics` table, and it deletes stored rows older than a day. `engine.metrics` sets all three intervals:
+
+```yaml
+engine:
+  metrics:
+    every: 5s
+    stored-every: 1m
+    keep: 24h
+```
+
+The console's "Engine" page, under "Admin", charts CPU and memory for the engine, the database server and the machine, shows each disk's use and the database's size, and charts how many messages, particles, alerts and log entries arrived per hour, day or month. A component's page charts its own records the same way under "Records". `ceres engine` prints the same state and `ceres engine metrics` the history, one row per stored minute and then the newest measurement of each minute since, both with `-f json` for the API's own answer:
+
+```text
+Resources
+╭─────────────────┬──────┬──────────────────────╮
+│ Resource        │ CPU  │ Memory               │
+├─────────────────┼──────┼──────────────────────┤
+│ Engine          │ 0.3% │ 111.3 MiB            │
+│ Database Server │ 0.1% │ 241.9 MiB            │
+│ System          │ 3.1% │ 18.2 GiB of 36.0 GiB │
+╰─────────────────┴──────┴──────────────────────╯
+```
+
+CPU is a share of the machine's whole capacity, every core counted. Each record table's `count` command takes `--every hour`, `day` or `month` to count per calendar bucket in UTC, log entries per level:
+
+```sh
+ceres logs count --every day --after 2026-11-01
+```
+
+A count per bucket that filters by nothing but `after`, `before` and `address` reads the `record_counts` table, where triggers on every record table keep a count per table, address, log level and UTC hour. It answers in milliseconds however many records the range holds, and any other filter counts the records themselves. The migration that adds the table fills it from every stored record once, taking time in proportion to the stored history.
+
+Each measurement also counts, per component, the bytes, messages and reconnects of each connection with the time of its last message, and the runs, failures and durations of each routine, job and procedure call. A routine counts a run each time its body returns or raises, and a job counts one when its retries end. The stored minutes keep these counts with the engine's own. A component's page totals them in its "Details" under "Metrics" for the last hour or day, and `GET /api/components/{address}/metrics` answers them to anyone with access to the component.
+
 ### Files
 
-The console's "Files" page browses, previews, downloads, and changes the files a deployment keeps. It lists every mount a component declares with `Mount.Field` (see [Mounts](components.md#mounts)), and anyone who may view the component may browse its mounts. The component's page links each of its mounts, and a "Files View" widget puts one mount in a workspace, each browser keeping its own open directory.
+The console's "Files" page browses, previews, downloads, and changes the files a deployment keeps. It lists every mount a component declares with `Mount.Field` (see [Mounts](components.md#mounts)), and anyone who may view the component may browse its mounts. The component's page links each of its mounts, and a "Files" widget puts one mount in a workspace, each browser keeping its own open directory.
 
 A field set to `None` offers nothing. A temporary mount is listed with a "Temporary" badge, since its files go when the component releases it.
 
@@ -306,6 +428,7 @@ Stream logs, alerts, or messages in real-time from the command line.
 
 ```sh
 ceres logs follow                           # Stream all log entries.
+ceres logs follow --where 'level >= warning'  # Stream warnings and worse.
 ceres alerts follow                         # Stream alerts.
 ceres messages select --field data --output messages.csv  # Export messages.
 ```
@@ -375,14 +498,91 @@ components:
       - name: clean-messages
         prunes: message
         schedule: "0 0 * * *"
-        filter:
-          max-age: 30d
+        where:
+          age: {gt: 30d}
       - name: clean-logs
         prunes: log-entry
         schedule: "0 0 * * *"
-        filter:
-          max-age: 7d
+        where:
+          age: {gt: 7d}
+          level: {le: info}
 ```
+
+`where` holds the conditions a record must meet to be deleted. A component pruner deletes only
+its component's records unless the condition names an `address`.
+
+### Engine Maintenance
+
+Pruners, exporters and jobs for the whole engine go at the top of `ceres.yaml`, beside
+`components`, so they keep running whichever components come and go. An engine pruner or exporter
+covers every address unless its `where` names one. An engine exporter writes into a mount of
+`server.files.mounts`, and a job names the `component` it calls and the procedure, a query or an
+action, with `call`.
+
+```yaml
+server:
+  files:
+    mounts:
+      logs: ./logs
+
+pruners:
+  - name: prune-chatter
+    prunes: log-entry
+    schedule: "30 * * * *"
+    where:
+      level: {le: info}
+      age: {gt: 90d}
+
+exporters:
+  - name: warnings
+    exports: log-entry
+    format: jsonl
+    mount: logs
+    period: day
+    where:
+      level: {ge: warning}
+
+jobs:
+  - name: check-status
+    component: sensor
+    call: status
+    schedule: 10m
+```
+
+A component's own jobs take the same keys, and their `component` defaults to the component itself.
+`ceres reload` applies changes to every engine pruner, exporter and job without restarting a
+component, and the Engine page lists the engine's jobs and exporters under "Maintenance".
+
+### Write Backlog
+
+While the database refuses writes, through a full disk, a lost connection or a restart, the
+engine holds the records it could not write and keeps collecting new ones. It retries the oldest
+held records first, waiting from 1 s up to 60 s between failed attempts, and writes them in
+chunks once the database takes writes again. The first failure logs one error and the recovery
+logs "The database is writable again".
+
+```yaml
+database:
+  type: postgresql
+  backlog:
+    memory: 256MiB
+    limit: 2GiB
+```
+
+Past `memory`, held records spill to files under `.ceres/backlog`, each deleted once its records
+are written. Records still in memory at shutdown spill too, and the next run writes them first.
+When the spill files cannot be written either, records stay in memory up to `limit`. Past it the
+oldest records are dropped in this order, each kind exhausted before the next: debug and info log
+entries, particles, warning and higher log entries, raw messages, alerts. Every drop logs as
+critical. A spill line or file that cannot be read is skipped and logged, never retried.
+
+While the backlog holds records or has lost any, `ceres status` shows a "Write Backlog" table
+with the records held, their size in memory and in spill files, the records dropped by kind and
+the spill lines and files skipped. Administrators read the same values from `GET /api/engine`.
+
+Give `.ceres` room for the longest outage you expect to ride out. A record the database itself
+rejects, rather than an outage, is retried like any other, so such a record holds back the
+records behind it until it is fixed.
 
 ### Manual Cleanup
 

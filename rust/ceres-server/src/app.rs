@@ -28,6 +28,7 @@ use tower_http::services::{ServeDir, ServeFile};
 use crate::auth::{Actor, AuthSettings, Gate, Identity};
 use crate::error::ApiError;
 use crate::host::{Host, HostError, UserRecord};
+use crate::setup::SetupCode;
 use crate::trust::Authority;
 
 /// What an application instance serves.
@@ -46,6 +47,9 @@ pub struct AppConfig {
     pub authority: Option<Authority>,
     /// The server sending live video over WebRTC, `None` when WebRTC is off.
     pub webrtc: Option<Arc<WebrtcServer>>,
+    /// The code that admits first-account setup from another machine, `None` to
+    /// admit it from this machine alone.
+    pub setup_code: Option<SetupCode>,
 }
 
 /// Where the console's assets live.
@@ -98,10 +102,21 @@ pub(crate) struct AppState {
     pub(crate) host: Arc<dyn Host>,
     pub(crate) authority: Option<Authority>,
     pub(crate) webrtc: Option<Arc<WebrtcServer>>,
+    pub(crate) setup_code: Option<SetupCode>,
     cli: bool,
 }
 
 impl AppState {
+    /// Whether first-account setup is open, which needs authentication on and no
+    /// user yet.
+    pub(crate) async fn setup_open(&self) -> Result<bool, HostError> {
+        if self.auth.is_none() {
+            return Ok(false);
+        }
+
+        Ok(!self.host.has_users().await?)
+    }
+
     /// Resolve the identity a request presents, anonymous on any failure.
     pub(crate) async fn identity(
         &self,
@@ -119,6 +134,9 @@ impl AppState {
         let Some(user) = self.host.user(parsed.user_id).await? else {
             return Ok(None);
         };
+        if user.password != parsed.password {
+            return Ok(None);
+        }
 
         Ok(Some(Identity {
             token: parsed.token,
@@ -155,12 +173,15 @@ impl AppState {
 
             if let Some(found) = self.host.native_gate_user(parsed.user_id).await {
                 return Ok(Actor {
-                    user: found.map(|gate| UserRecord {
-                        id: gate.id,
-                        admin: gate.admin,
-                        disabled: gate.disabled,
-                        payload: Value::Null,
-                    }),
+                    user: found
+                        .filter(|gate| gate.password == parsed.password)
+                        .map(|gate| UserRecord {
+                            id: gate.id,
+                            admin: gate.admin,
+                            disabled: gate.disabled,
+                            password: gate.password,
+                            payload: Value::Null,
+                        }),
                     unrestricted,
                 });
             }
@@ -243,6 +264,7 @@ pub fn build_router(config: AppConfig) -> Router {
         host: config.host,
         authority: config.authority,
         webrtc: config.webrtc,
+        setup_code: config.setup_code,
         cli: config.cli_token.is_some(),
     });
 
@@ -255,6 +277,18 @@ pub fn build_router(config: AppConfig) -> Router {
         .route("/api/auth/me", get(crate::api::auth::me))
         .route("/api/auth/features", get(crate::api::auth::features))
         .route("/api/auth/login", post(crate::api::auth::login))
+        .route("/api/auth/setup", post(crate::api::auth::setup))
+        .route("/api/auth/invite", post(crate::api::auth::accept_invite))
+        .route(
+            "/api/auth/invite/check",
+            post(crate::api::auth::check_invite),
+        )
+        .route("/api/auth/reset", post(crate::api::auth::accept_reset))
+        .route("/api/auth/reset/check", post(crate::api::auth::check_reset))
+        .route(
+            "/api/auth/reset/request",
+            post(crate::api::auth::request_reset),
+        )
         .route("/api/auth/refresh", post(crate::api::auth::refresh))
         .route("/api/auth/logout", post(crate::api::auth::logout))
         .route("/api/auth/impersonate", post(crate::api::auth::impersonate))
@@ -317,7 +351,7 @@ async fn serve_authority(State(state): State<Arc<AppState>>) -> Response {
     }
 }
 
-/// Register the three routes of every record table.
+/// Register the routes of every record table.
 fn record_routes(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
     /// Chain every table's routes onto the router in scope.
     macro_rules! register {
@@ -331,6 +365,10 @@ fn record_routes(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
                     .route(
                         concat!("/api/", $name, "/count"),
                         get(crate::api::records::$module::count),
+                    )
+                    .route(
+                        concat!("/api/", $name, "/aggregate"),
+                        get(crate::api::records::$module::aggregate),
                     )
                     .route(
                         concat!("/api/", $name, "/{id}"),

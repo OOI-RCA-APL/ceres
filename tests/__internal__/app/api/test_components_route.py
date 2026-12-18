@@ -1,3 +1,6 @@
+from collections.abc import Awaitable
+from typing import TYPE_CHECKING
+
 import pytest
 
 from ceres import Address, Component, Engine, Particle, ParticleData, action
@@ -5,8 +8,10 @@ from ceres.__internal__.app.handlers.components import (
     get_component_config,
     get_component_connections,
     get_component_jobs,
+    get_component_metrics,
     get_components,
 )
+from ceres.__internal__.app.handlers.engine import MetricsRequest
 from ceres.__internal__.app.shared import Actor
 from ceres.component import ComponentAccessLevel, ComponentConfig
 from ceres.config import JobConfig
@@ -14,6 +19,9 @@ from ceres.data import create, validate
 from ceres.error import NotFoundError, NotPermittedError
 from ceres.permission import PermissionTargetType, UserPermission
 from ceres.user import User
+
+if TYPE_CHECKING:
+    from ceres.engine import ComponentMetricsHistory
 
 _UNRESTRICTED = Actor(user=None, unrestricted=True)
 
@@ -203,7 +211,7 @@ async def test_get_component_jobs_describes_each_job() -> None:
     """Each configured job is returned with its schedule and no next run while stopped."""
     engine = Engine()
     await engine.database.migrate()
-    job = validate(JobConfig, {"name": "poke", "action": "poke", "schedule": "0 * * * *"})
+    job = validate(JobConfig, {"name": "poke", "call": "poke", "schedule": "0 * * * *"})
     config = create(ComponentConfig, {"name": "jobbed", "jobs": [job]})
     engine.attach(_JobbedComponent(__with_name__="jobbed", __with_config__=config))
 
@@ -213,7 +221,8 @@ async def test_get_component_jobs_describes_each_job() -> None:
 
     assert len(result) == 1
     assert result[0].name == "poke"
-    assert result[0].action == "poke"
+    assert result[0].component == Address("@jobbed")
+    assert result[0].call == "poke"
     assert result[0].schedule == "0 * * * *"
     assert result[0].next_run is None
 
@@ -274,6 +283,28 @@ async def test_get_component_connections_requires_access() -> None:
             actor=Actor(user=user, unrestricted=False),
             address=sensor.system.address,
         )
+
+
+async def test_get_component_metrics_requires_access() -> None:
+    """A user with no access to the component cannot read its metrics, a viewer can."""
+    engine, sensor = await _build_restricted_engine()
+    nobody = await _create_user(engine, "nobody")
+    viewer = await _create_user(engine, "viewer")
+    await _grant(engine, viewer, "@rack.sensor", ComponentAccessLevel.VIEW)
+
+    def read(user: User) -> Awaitable[ComponentMetricsHistory]:
+        return get_component_metrics(
+            engine=engine,
+            actor=Actor(user=user, unrestricted=False),
+            address=sensor.system.address,
+            request=MetricsRequest(),
+        )
+
+    with pytest.raises(NotPermittedError):
+        await read(nobody)
+
+    history = await read(viewer)
+    assert (history.live, history.stored) == ([], [])
 
 
 class _TemperatureData(ParticleData):

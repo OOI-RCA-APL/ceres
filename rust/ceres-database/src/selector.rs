@@ -1,7 +1,8 @@
 //! Address selector matching.
 //!
-//! A selector is one or more pipe-separated segments, each a literal address, the
-//! engine `~`, or a base with a `:all`, `:children`, or `:descendants` modifier.
+//! A selector is one or more pipe-separated segments, each a literal address or a base with a
+//! `:all`, `:children`, or `:descendants` modifier. The engine's address `@` is the top of the
+//! tree, so `@:all` selects everything and `@:descendants` every component.
 //! Relative segments resolve against a root address before compiling, and each
 //! segment compiles to the condition the Python `AddressSelector.matches_expression`
 //! builds, the whole selector matching where any segment does. The SQLite family
@@ -44,6 +45,12 @@ impl AddressSelector {
     /// them into a list the selector joins.
     pub(crate) fn push(&mut self, value: &str) -> Result<(), String> {
         for segment in value.split('|') {
+            if segment.starts_with('~') {
+                return Err(format!(
+                    "invalid address selector {value:?}, the engine's address is `@`"
+                ));
+            }
+
             if !valid_segment(segment) {
                 return Err(format!("invalid address selector {value:?}"));
             }
@@ -92,8 +99,8 @@ impl AddressSelector {
 
             let modifier = Modifier::parse(modifier).expect("validation admits known modifiers");
 
-            // Both wildcards reach every component, which is every address bar the engine's own.
-            if held == "~" || held == "@" {
+            // Every modifier on the engine reaches every component.
+            if held == "@" {
                 return Scope::everything();
             }
 
@@ -139,13 +146,9 @@ impl Scope {
     }
 }
 
-/// The base relative segments resolve against, every component when the root is absent
-/// or the engine.
+/// The base relative segments resolve against, the engine when the root is absent.
 fn base(root: Option<&str>) -> &str {
-    match root {
-        None | Some("~") => "@",
-        Some(root) => root,
-    }
+    root.unwrap_or("@")
 }
 
 /// Whether one absolute segment selects an address, mirroring the compiled SQL.
@@ -156,17 +159,11 @@ fn segment_matches(segment: &str, address: &str) -> bool {
 
     let modifier = Modifier::parse(modifier).expect("validation admits known modifiers only");
 
-    if base == "~" {
-        return match modifier {
-            Modifier::All => true,
-            _ => address != "~",
-        };
-    }
-
     if base == "@" {
         return match modifier {
-            Modifier::All | Modifier::Descendants => address != "~",
-            Modifier::Children => address.starts_with('@') && !address.contains('.'),
+            Modifier::All => true,
+            Modifier::Descendants => address != "@",
+            Modifier::Children => address != "@" && !address.contains('.'),
         };
     }
 
@@ -180,28 +177,24 @@ fn segment_matches(segment: &str, address: &str) -> bool {
     }
 }
 
-/// Whether a root value is an absolute address, `~` or `@` with dotted names.
+/// Whether a root value is an absolute address, `@` alone or with dotted names.
 pub(crate) fn valid_address(text: &str) -> bool {
-    if text == "~" {
-        return true;
-    }
-
     match text.strip_prefix('@') {
-        Some(path) => valid_path(path),
+        Some(path) => path.is_empty() || valid_path(path),
         None => false,
     }
 }
 
 /// Resolve one segment against the base, normalizing the bare `all` first.
 ///
-/// Segments already anchored at `~` or `@` stay untouched, a bare `:modifier` hangs
-/// off the base, and a relative path joins under it.
+/// Segments already anchored at `@` stay untouched, a bare `:modifier` hangs off the base,
+/// and a relative path joins under it.
 fn absolute_segment(segment: &str, base: &str) -> String {
     let segment = if segment == "all" { ":all" } else { segment };
 
     if segment.starts_with(':') {
         format!("{base}{segment}")
-    } else if segment.starts_with('~') || segment.starts_with('@') {
+    } else if segment.starts_with('@') {
         segment.to_string()
     } else if base == "@" {
         format!("{base}{segment}")
@@ -220,21 +213,14 @@ fn segment_condition(key: &'static str, segment: &str, dialect: SqlDialect) -> S
 
     let modifier = Modifier::parse(modifier).expect("validation admits known modifiers only");
 
-    if base == "~" {
-        // The engine has no children segment form, so only these two arise.
+    if base == "@" {
+        // The engine is the top of the tree, so its `all` takes every address and its
+        // `children` the top-level components. The patterns hold no letters, so a plain
+        // `LIKE` compares identically everywhere.
         return match modifier {
             Modifier::All => Expr::value(true),
-            _ => column().ne("~"),
-        };
-    }
-
-    if base == "@" {
-        // With no root component, `all` and `descendants` both select every
-        // component, and `children` selects the top-level ones. The patterns hold no
-        // letters, so a plain `LIKE` compares identically everywhere.
-        return match modifier {
-            Modifier::All | Modifier::Descendants => column().ne("~"),
-            Modifier::Children => column().like("@%").and(column().not_like("%.%")),
+            Modifier::Descendants => column().ne("@"),
+            Modifier::Children => column().ne("@").and(column().not_like("%.%")),
         };
     }
 
@@ -260,9 +246,8 @@ fn segment_condition(key: &'static str, segment: &str, dialect: SqlDialect) -> S
 
 /// Whether one segment matches the selector grammar.
 fn valid_segment(segment: &str) -> bool {
-    match segment {
-        "~" | "~:all" | "~:descendants" => return true,
-        _ => {}
+    if segment == "@" {
+        return true;
     }
 
     match segment.split_once(':') {
@@ -271,8 +256,8 @@ fn valid_segment(segment: &str) -> bool {
                 return false;
             }
 
-            // A modifier hangs off the engine handled above, every component (`@`), a
-            // bare base resolved against the root, or a path.
+            // A modifier hangs off the engine (`@`), a bare base resolved against the
+            // root, or a path.
             match base {
                 "" | "@" => true,
                 _ => valid_optionally_absolute_path(base),
@@ -337,9 +322,9 @@ mod tests {
     #[test]
     fn segments_validate_the_grammar() {
         for valid in [
-            "~",
-            "~:all",
-            "~:descendants",
+            "@",
+            "@:all",
+            "@:descendants",
             "@a",
             "@a.b-c",
             "@a:children",
@@ -355,8 +340,8 @@ mod tests {
 
         for invalid in [
             "",
-            "@",
-            "~:children",
+            "~",
+            "~:all",
             "@a:cousins",
             "@a..b",
             "@.a",
@@ -368,6 +353,12 @@ mod tests {
         ] {
             assert!(selector(&[]).push(invalid).is_err(), "{invalid}");
         }
+    }
+
+    #[test]
+    fn the_old_engine_address_names_the_new_one() {
+        let error = selector(&[]).push("~:all").unwrap_err();
+        assert!(error.contains("the engine's address is `@`"), "{error}");
     }
 
     #[test]
@@ -404,14 +395,31 @@ mod tests {
             "{sql}"
         );
 
-        let sql = render(&selector(&["~:descendants"]), None, SqlDialect::SqliteText);
-        assert!(sql.contains("\"address\" <> '~'"), "{sql}");
+        let sql = render(&selector(&["@:descendants"]), None, SqlDialect::SqliteText);
+        assert!(sql.contains("\"address\" <> '@'"), "{sql}");
 
         let sql = render(&selector(&["@:children"]), None, SqlDialect::SqliteText);
         assert!(
-            sql.contains("\"address\" LIKE '@%' AND \"address\" NOT LIKE '%.%'"),
+            sql.contains("\"address\" <> '@' AND \"address\" NOT LIKE '%.%'"),
             "{sql}"
         );
+    }
+
+    #[test]
+    fn engine_modifiers_match_like_their_sql() {
+        let addresses = ["@", "@a", "@a.b", "@c"];
+        let selected = |text: &str| -> Vec<&str> {
+            addresses
+                .into_iter()
+                .filter(|address| selector(&[text]).matches(address, None))
+                .collect()
+        };
+
+        assert_eq!(selected("@"), ["@"]);
+        assert_eq!(selected("@:all"), addresses);
+        assert_eq!(selected("@:descendants"), ["@a", "@a.b", "@c"]);
+        assert_eq!(selected("@:children"), ["@a", "@c"]);
+        assert_eq!(selected("all"), addresses);
     }
 
     #[test]
@@ -442,7 +450,7 @@ mod tests {
         let sql = render(&selector(&["motor"]), None, SqlDialect::SqliteText);
         assert!(sql.contains("\"address\" = '@motor'"), "{sql}");
 
-        let sql = render(&selector(&["motor"]), Some("~"), SqlDialect::SqliteText);
+        let sql = render(&selector(&["motor"]), Some("@"), SqlDialect::SqliteText);
         assert!(sql.contains("\"address\" = '@motor'"), "{sql}");
     }
 
@@ -461,11 +469,11 @@ mod tests {
 
     #[test]
     fn roots_validate_as_absolute_addresses() {
-        for valid in ["~", "@a", "@a.b-c", "@x_y.z"] {
+        for valid in ["@", "@a", "@a.b-c", "@x_y.z"] {
             assert!(valid_address(valid), "{valid}");
         }
 
-        for invalid in ["", "@", "a", "a.b", "@a.", "@a:all", "~x"] {
+        for invalid in ["", "~", "a", "a.b", "@a.", "@.a", "@a:all", "~x"] {
             assert!(!valid_address(invalid), "{invalid}");
         }
     }

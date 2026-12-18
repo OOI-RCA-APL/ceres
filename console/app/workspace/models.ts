@@ -1,21 +1,18 @@
-import { omit, orderBy } from 'lodash-es'
+import { orderBy } from 'lodash-es'
 import { v7 } from 'uuid'
 import * as z from 'zod'
 
-import {
-  Address,
-  AddressModel,
-  AddressSelector,
-  AddressSelectorModel,
-  engineRoot,
-} from '@/api/address'
+import { Address, AddressModel, AddressSelector, engineRoot } from '@/api/address'
 import { AlertFilterModel } from '@/api/alerts'
 import { ProcedureTypeModel } from '@/api/components'
 import { LogEntryFilterModel } from '@/api/logs'
 import { MessageFilterModel } from '@/api/messages'
 import { ParticleFilterModel } from '@/api/particles'
 import { DateTimeModel } from '@/api/shared'
-import { FilterQueryModel } from '@/filters/model'
+import { DataEntriesModel, DataSourceModel } from '@/data-sources'
+import type { DataSource } from '@/data-sources'
+import { filterQueryModel } from '@/filters/model'
+import { statisticsSpanNames } from '@/statistics-span'
 import { safeArrayOf } from '@/utilities'
 
 export type BaseWidget = z.infer<typeof BaseWidgetModel>
@@ -45,7 +42,7 @@ export const MessagesWidgetModel = BaseWidgetModel.extend({
   type: z.literal('messages'),
   name: z.string().catch('Messages'),
   filter: MessageFilterModel.catch(() => ({})),
-  query: FilterQueryModel.catch(() => []),
+  query: filterQueryModel('messages'),
   hiddenColumns: HiddenColumnsModel,
   dataDisplay: MessageDataDisplayModel,
   commandAddress: AddressModel.nullish(),
@@ -55,7 +52,6 @@ export const MessagesWidgetModel = BaseWidgetModel.extend({
     .string()
     .array()
     .catch(() => []),
-  commandHistoryIndex: z.number().nullish().catch(undefined),
 })
 
 export type ParticlesWidget = z.infer<typeof ParticlesWidgetModel>
@@ -63,8 +59,13 @@ export const ParticlesWidgetModel = BaseWidgetModel.extend({
   type: z.literal('particles'),
   name: z.string().catch('Particles'),
   filter: ParticleFilterModel.catch(() => ({})),
-  query: FilterQueryModel.catch(() => []),
+  query: filterQueryModel('particles'),
   hiddenColumns: HiddenColumnsModel,
+  /** Data fields shown as columns of their own beside the data, by path such as `data.depth`. */
+  dataColumns: z
+    .string()
+    .array()
+    .catch(() => []),
 })
 
 export type AlertsWidget = z.infer<typeof AlertsWidgetModel>
@@ -72,7 +73,7 @@ export const AlertsWidgetModel = BaseWidgetModel.extend({
   type: z.literal('alerts'),
   name: z.string().catch('Alerts'),
   filter: AlertFilterModel.catch(() => ({})),
-  query: FilterQueryModel.catch(() => []),
+  query: filterQueryModel('alerts'),
   hiddenColumns: HiddenColumnsModel,
 })
 
@@ -81,7 +82,7 @@ export const LogsWidgetModel = BaseWidgetModel.extend({
   type: z.literal('logs'),
   name: z.string().catch('Logs'),
   filter: LogEntryFilterModel.catch(() => ({})),
-  query: FilterQueryModel.catch(() => []),
+  query: filterQueryModel('logs'),
   hiddenColumns: HiddenColumnsModel,
 })
 
@@ -110,61 +111,123 @@ carrying the noise of a float's last digits onto the screen.
 */
 export const DecimalsModel = z.number().int().min(0).max(10).catch(2)
 
-export type ChartWidgetSeries = z.infer<typeof ChartWidgetSeriesModel>
-export const ChartWidgetSeriesModel = z.object({
-  id: z.string().catch(() => v7()),
-  field: z.string().nullish(),
-  label: z.string().nullish(),
-  /** The line's color as `#rrggbb`, written when the series is added and editable after. */
-  color: z.string().nullish(),
-  type: ChartWidgetSeriesTypeModel.catch('line'),
+export type ChartAxis = z.infer<typeof ChartAxisModel>
+/** How one Y axis draws the values of the one unit it plots. */
+export const ChartAxisModel = z.object({
+  /** Extend the axis to include zero, whatever the plotted extent. */
+  fromZero: z.boolean().catch(false),
+  decimals: DecimalsModel,
+  /** Draw the axis positive-down, the convention for depth-like values. */
+  flipY: z.boolean().catch(false),
+  /** The text naming the axis, the plotted sources' own unit when unset. It converts nothing. */
+  unit: z.string().nullish(),
 })
 
-export type ChartWidgetParticle = z.infer<typeof ChartWidgetParticleModel>
-export const ChartWidgetParticleModel = z.object({
-  address: AddressSelectorModel.nullish(),
-  type: z.string().nullish(),
-  /** Narrows the group to one connection's particles, unset for every connection's. */
-  connection: z.string().nullish(),
-  series: safeArrayOf(ChartWidgetSeriesModel),
+const defaultChartAxis = () => ChartAxisModel.parse({})
+
+/** How a chart draws its entries. */
+export type ChartViewOptions = z.infer<typeof ChartViewOptionsModel>
+export const ChartViewOptionsModel = z.object({
+  fit: ChartWidgetFitModel.catch('shown-data'),
+  after: DateTimeModel.nullish(),
+  timespan: z
+    .union([z.number(), z.string()])
+    .nullish()
+    .catch(60 * 60),
+  /** The shape each entry draws in by entry ID, its source's own shape when unset. */
+  seriesTypes: z.record(z.string(), ChartWidgetSeriesTypeModel.catch('line')).catch({}),
+  /** The left axis, plotting the first unit the entries name. */
+  axis: ChartAxisModel.catch(defaultChartAxis),
+  /** The right axis, plotting a second unit where the entries name one. */
+  secondAxis: ChartAxisModel.catch(defaultChartAxis),
+})
+
+export type TextWeight = z.infer<typeof TextWeightModel>
+export const TextWeightModel = z.enum(['slim', 'normal', 'bold'])
+
+/** Bounds coloring a numeric value, warning first and error over it. Each is optional. */
+export const ValueThresholdsModel = z.object({
+  warningBelow: z.number().nullish().catch(null),
+  warningAbove: z.number().nullish().catch(null),
+  errorBelow: z.number().nullish().catch(null),
+  errorAbove: z.number().nullish().catch(null),
+})
+
+/** A trailing window a total or a ratio is read over, as a duration such as `1h` or `30d`. */
+const TrailingWindowModel = z.union([z.number(), z.string()]).default('1h').catch('1h')
+
+/** How a meter draws its one value. */
+export type MeterViewOptions = z.infer<typeof MeterViewOptionsModel>
+export const MeterViewOptionsModel = z.object({
+  /** The window a total or a ratio is read over. A gauge shows its latest value instead. */
+  over: TrailingWindowModel,
+  decimals: DecimalsModel,
+  fontSize: z.number().min(1).max(60).nullish(),
+  /** Shrinks the value to fit the meter, never past "Font Size". */
+  fitText: z.boolean().default(false).catch(false),
+  fontWeight: TextWeightModel.default('normal').catch('normal'),
+  prefix: z.string().nullish(),
+  suffix: z.string().nullish(),
+  /** The unit after the value, the field's declared unit when unset. */
+  unit: z.string().nullish(),
+  ...ValueThresholdsModel.shape,
+  /** How old the newest record may grow before the value dims, as a duration such as `5m`. */
+  staleAfter: z.union([z.number(), z.string()]).nullish().catch(null),
+})
+
+/** A statistic a table shows in a column after "Now". */
+export type TableWidgetStatistic = z.infer<typeof TableWidgetStatisticModel>
+export const TableWidgetStatisticModel = z.enum(['average', 'minimum', 'maximum', 'total'])
+
+/** What a table shows of its entries. */
+export type TableViewOptions = z.infer<typeof TableViewOptionsModel>
+export const TableViewOptionsModel = z.object({
+  /** The statistics columns after "Now", in the order shown. */
+  statistics: safeArrayOf(TableWidgetStatisticModel),
+  /** The span the statistics columns cover. */
+  span: z.enum(statisticsSpanNames).catch('day'),
+  /** The window "Now" reads a total or a ratio over. A gauge's "Now" is its latest value. */
+  over: TrailingWindowModel,
+  decimals: DecimalsModel,
+  /** Each entry's bounds coloring its "Now", by entry ID, since one bound cannot fit rows of
+  different units. */
+  thresholds: z.record(z.string(), ValueThresholdsModel).catch({}),
+})
+
+/** The options of the views a chart, a meter or a table was shown as before, so showing it as one
+again restores them. They hold no sources, which the widget's own entries or source carry. */
+export type RetainedViews = z.infer<typeof RetainedViewsModel>
+export const RetainedViewsModel = z.object({
+  chart: ChartViewOptionsModel.optional().catch(undefined),
+  meter: MeterViewOptionsModel.optional().catch(undefined),
+  table: TableViewOptionsModel.optional().catch(undefined),
 })
 
 export type ChartWidget = z.infer<typeof ChartWidgetModel>
 export const ChartWidgetModel = BaseWidgetModel.extend({
   type: z.literal('chart'),
   name: z.string().catch('Chart'),
-  fit: ChartWidgetFitModel.catch('shown-data'),
-  /** Extend the Y axis to include zero, whatever the plotted extent. */
-  fromZero: z.boolean().catch(false),
-  decimals: DecimalsModel,
-  /** Draw the Y axis positive-down, the convention for depth-like series. */
-  flipY: z.boolean().catch(false),
-  unit: z.string().nullish(),
-  after: DateTimeModel.nullish(),
-  timespan: z
-    .union([z.number(), z.string()])
-    .nullish()
-    .catch(60 * 60),
-  particles: safeArrayOf(ChartWidgetParticleModel),
+  entries: DataEntriesModel,
+  ...ChartViewOptionsModel.shape,
+  retained: RetainedViewsModel.optional().catch(undefined),
 })
-
-export type TextWeight = z.infer<typeof TextWeightModel>
-export const TextWeightModel = z.enum(['slim', 'normal', 'bold'])
 
 export type MeterWidget = z.infer<typeof MeterWidgetModel>
 export const MeterWidgetModel = BaseWidgetModel.extend({
   type: z.literal('meter'),
   name: z.string().catch('Meter'),
-  particleAddress: AddressSelectorModel.nullish(),
-  particleType: z.string().nullish(),
-  particleField: z.string().nullish(),
-  /** Narrows the reading to one connection's particles, unset for every connection's. */
-  particleConnection: z.string().nullish(),
-  decimals: DecimalsModel,
-  fontSize: z.number().min(1).max(60).nullish(),
-  fontWeight: TextWeightModel.default('normal').catch('normal'),
-  prefix: z.string().nullish(),
-  suffix: z.string().nullish(),
+  source: DataSourceModel.nullish().catch(null),
+  ...MeterViewOptionsModel.shape,
+  retained: RetainedViewsModel.optional().catch(undefined),
+})
+
+export type TableWidget = z.infer<typeof TableWidgetModel>
+export const TableWidgetModel = BaseWidgetModel.extend({
+  type: z.literal('table'),
+  name: z.string().catch('Table'),
+  entries: DataEntriesModel,
+  ...TableViewOptionsModel.shape,
+  retained: RetainedViewsModel.optional().catch(undefined),
 })
 
 export type VideoWidget = z.infer<typeof VideoWidgetModel>
@@ -202,11 +265,15 @@ export const ColorModel = z.enum(['primary', 'positive', 'warning', 'negative', 
 export type ButtonStyling = z.infer<typeof ButtonStylingModel>
 export const ButtonStylingModel = z.enum(['flat', 'outlined'])
 
-/** One action a button widget offers, and how pressing it behaves. */
-export type ButtonAction = z.infer<typeof ButtonActionModel>
-export const ButtonActionModel = z.object({
-  id: z.string().catch(() => v7()),
-  label: z.string().nullish(),
+/** One procedure call offered as a button, and how pressing it behaves. The widget's name is the
+button's label. */
+export type ButtonWidget = z.infer<typeof ButtonWidgetModel>
+export const ButtonWidgetModel = BaseWidgetModel.extend({
+  type: z.literal('button'),
+
+  // Empty, so the button labels itself from its action until it is named.
+  name: z.string().catch(''),
+
   address: AddressModel.nullish(),
   action: z.string().nullish(),
   arguments: z.record(z.string(), z.any()).catch(() => ({})),
@@ -224,54 +291,35 @@ export const ButtonActionModel = z.object({
   confirm: z.boolean().catch(true),
 })
 
-/** Controls offered side by side, laid out as a bar. Buttons are the one kind it holds so far. */
-export type ControlsWidget = BaseWidget & {
-  type: 'controls'
-  buttons: ButtonAction[]
-}
+/** How a page lays out its widgets: as rows of shares, or wrapping side by side at their own
+sizes, which only widgets sized by their contents can do. */
+export type LayoutArrange = z.infer<typeof LayoutArrangeModel>
+export const LayoutArrangeModel = z.enum(['rows', 'flex'])
 
-export const ControlsWidgetModel = BaseWidgetModel.extend({
-  type: z.literal('controls'),
-  name: z.string().catch('Controls'),
-  buttons: safeArrayOf(ButtonActionModel),
-})
+/** The choices for `LayoutArrange`, in the words a settings select shows them in. */
+export const layoutArrangeOptions: { label: string; value: LayoutArrange }[] = [
+  { label: 'Rows', value: 'rows' },
+  { label: 'Flex', value: 'flex' },
+]
 
-/** A controls widget in its legacy stored form, the single-action `button` widget.
-
-The single-action fields are declared here rather than on `ControlsWidget` so the rest of the
-app reaches an action only through `buttons`.
-*/
-type StoredButtonWidget = Omit<ControlsWidget, 'type'> & { type: 'button' } & Partial<
-    Omit<ButtonAction, 'id' | 'locked' | 'confirm'>
-  >
-
-const StoredButtonWidgetModel = ControlsWidgetModel.extend({
-  type: z.literal('button'),
-
-  // The legacy single-action fields. Kept so a stored workspace still parses, and folded into
-  // `buttons` by `upgradedWidget` on load.
-  label: z.string().nullish(),
-  address: AddressModel.nullish(),
-  action: z.string().nullish(),
-  arguments: z.record(z.string(), z.any()).nullish(),
-  color: ColorModel.nullish().catch(undefined),
-  styling: ButtonStylingModel.nullish().catch(undefined),
-  tooltip: z.string().nullish().catch(undefined),
-})
-
-/** A named layout, as held by a carousel slide or a tab.
+/** A named layout, as held by a carousel slide, a tab or a section.
 
 Written out rather than inferred because the types are mutually recursive.
 */
 export type WidgetPage = {
   id: string
   name: string
+  arrange: LayoutArrange
+
+  /** A flex page holds its widgets in one row, so an older console reading the page sees them
+  side by side and keeps them. */
   layout: WidgetRow[]
 }
 
 export const WidgetPageModel = z.object({
   id: z.string().catch(() => v7()),
   name: z.string().catch(''),
+  arrange: LayoutArrangeModel.catch('rows'),
   get layout() {
     return safeArrayOf(WidgetRowModel)
   },
@@ -387,9 +435,10 @@ export type Widget =
   | ProceduresWidget
   | ChartWidget
   | MeterWidget
+  | TableWidget
   | VideoWidget
   | FilesWidget
-  | ControlsWidget
+  | ButtonWidget
   | CarouselWidget
   | TabsWidget
   | SectionWidget
@@ -425,28 +474,167 @@ export const widgetModels = {
   procedures: ProceduresWidgetModel,
   chart: ChartWidgetModel,
   meter: MeterWidgetModel,
+  table: TableWidgetModel,
   video: VideoWidgetModel,
   files: FilesWidgetModel,
-  controls: ControlsWidgetModel,
+  button: ButtonWidgetModel,
   carousel: CarouselWidgetModel,
   tabs: TabsWidgetModel,
   section: SectionWidgetModel,
 } as const
 
 /** Kinds that were renamed without changing shape, rewritten on the stored data before its
-model parses. A kind whose shape also changed migrates in `upgradedWidget` instead. */
+model parses. */
 const renamedWidgetTypes: Record<string, WidgetType> = {
   value: 'meter',
 }
 
+type RawWidget = Record<string, unknown>
+
+/** One stored button action, from a `controls` widget's `buttons`, as a button widget. */
+function buttonFromAction(action: unknown): unknown {
+  if (typeof action !== 'object' || action == null) {
+    return action
+  }
+
+  const { label, ...rest } = action as RawWidget
+  return { ...rest, type: 'button', name: label ?? '' }
+}
+
+/** A stored `controls` widget as the section of buttons that replaces it, keeping its ID, name,
+width and frame. The page and row IDs derive from the widget's so every parse of the same stored
+widget compares equal. */
+function sectionFromControls(stored: RawWidget): RawWidget {
+  const { buttons, type: _type, name, ...rest } = stored
+  const id = typeof stored.id === 'string' ? stored.id : v7()
+
+  return {
+    ...rest,
+    id,
+    type: 'section',
+    name: name ?? 'Controls',
+    expand: 'none',
+    pages: [
+      {
+        id: `${id}-buttons`,
+        arrange: 'flex',
+        layout: [
+          {
+            id: `${id}-row`,
+            height: 'auto',
+            widgets: Array.isArray(buttons) ? buttons.map(buttonFromAction) : [],
+          },
+        ],
+      },
+    ],
+  }
+}
+
+/** A legacy connection field as a selection, unset meaning every connection. */
+function connectionFromLegacy(connection: unknown) {
+  return typeof connection === 'string' && connection !== ''
+    ? { kind: 'named', name: connection }
+    : { kind: 'all' }
+}
+
+const isRawWidget = (value: unknown): value is RawWidget =>
+  typeof value === 'object' && value != null
+
+/** A chart stored with particle groups, made one entry per series in order and its one Y axis made
+the left axis.
+
+Each entry keeps its series' ID, label, color and shape. A series without an ID takes one derived
+from the widget's ID and its place, so every read of the same stored chart yields the same
+entries. Every legacy series plots a particle field, so the chart has one unit group and needs no
+second axis.
+*/
+function chartFromLegacy(stored: RawWidget): RawWidget {
+  const { particles, fromZero, decimals, flipY, unit, ...rest } = stored
+  const widget = typeof stored.id === 'string' ? stored.id : ''
+  const groups = Array.isArray(particles) ? particles.filter(isRawWidget) : []
+  const lines = groups.flatMap((group, groupIndex) => {
+    const series = Array.isArray(group.series) ? group.series.filter(isRawWidget) : []
+    return series.map((line, lineIndex) => ({
+      group,
+      line,
+      id: typeof line.id === 'string' ? line.id : `${widget}-${groupIndex}-${lineIndex}`,
+    }))
+  })
+
+  return {
+    ...rest,
+    entries: lines.map(({ group, line, id }) => ({
+      id,
+      source: {
+        kind: 'particle',
+        address: group.address ?? null,
+        type: group.type ?? null,
+        field: line.field ?? null,
+        connection: connectionFromLegacy(group.connection),
+      },
+      label: line.label ?? null,
+      color: line.color ?? null,
+    })),
+    seriesTypes: Object.fromEntries(
+      lines.flatMap(({ line, id }) => (line.type == null ? [] : [[id, line.type]])),
+    ),
+    axis: { fromZero, decimals, flipY, unit },
+  }
+}
+
+/** A meter stored with particle fields, made the particle source they name. A meter naming none is
+left unconfigured. */
+function meterFromLegacy(stored: RawWidget): RawWidget {
+  const { particleAddress, particleType, particleField, particleConnection, ...rest } = stored
+  const named = [particleAddress, particleType, particleField].some((part) => part != null)
+
+  return {
+    ...rest,
+    source: named
+      ? {
+          kind: 'particle',
+          address: particleAddress ?? null,
+          type: particleType ?? null,
+          field: particleField ?? null,
+          connection: connectionFromLegacy(particleConnection),
+        }
+      : null,
+  }
+}
+
+/** A stored widget in its current kind. A `controls` widget, or a `button` holding a `buttons`
+list, becomes a flex section of button widgets. A `button` with inline action fields is a button
+widget, its `label` becoming its name. A chart or a meter naming particles directly reads them as
+data sources. */
 function migratedRawWidget(stored: unknown): unknown {
   if (typeof stored !== 'object' || stored == null) {
     return stored
   }
 
-  const renamed = renamedWidgetTypes[(stored as { type?: string }).type ?? '']
+  const raw = stored as RawWidget
+  const holdsButtons = Array.isArray(raw.buttons) && raw.buttons.length > 0
+  if (raw.type === 'controls' || (raw.type === 'button' && holdsButtons)) {
+    return sectionFromControls(raw)
+  }
 
-  return renamed == null ? stored : { ...stored, type: renamed }
+  if (raw.type === 'button' && 'label' in raw) {
+    const { label, buttons: _buttons, ...rest } = raw
+    return { ...rest, name: label ?? '' }
+  }
+
+  // Renamed first, so a kind stored under an older name converts as the kind it is now.
+  const renamed = renamedWidgetTypes[typeof raw.type === 'string' ? raw.type : '']
+  const current = renamed == null ? raw : { ...raw, type: renamed }
+
+  if (current.type === 'chart' && !('entries' in current)) {
+    return chartFromLegacy(current)
+  }
+
+  if (current.type === 'meter' && !('source' in current)) {
+    return meterFromLegacy(current)
+  }
+
+  return renamed == null ? stored : current
 }
 
 export const WidgetModel = z.preprocess(
@@ -460,12 +648,10 @@ export const WidgetModel = z.preprocess(
       ProceduresWidgetModel,
       ChartWidgetModel,
       MeterWidgetModel,
+      TableWidgetModel,
       VideoWidgetModel,
       FilesWidgetModel,
-      ControlsWidgetModel,
-      // The controls widget's legacy stored kind, turned into `controls` by `upgradedWidget` on
-      // load.
-      StoredButtonWidgetModel,
+      ButtonWidgetModel,
       CarouselWidgetModel,
       TabsWidgetModel,
       SectionWidgetModel,
@@ -475,18 +661,44 @@ export const WidgetModel = z.preprocess(
 
 export const widgetWidthSubdivisions = 120
 
+/** Scale `widths` to fill a row, keeping their proportions.
+
+A width at or below zero poisons the proportions so a row holding one is dealt out evenly
+instead.
+*/
+export function filledWidths(widths: number[]): number[] {
+  if (widths.length === 0) {
+    return []
+  }
+
+  const usable = widths.every((width) => width > 0)
+  const basis = usable ? widths : widths.map(() => 1)
+  const basisTotal = usable ? widths.reduce((sum, current) => sum + current, 0) : widths.length
+  const scaled = basis.map((width) => Math.round((width * widgetWidthSubdivisions) / basisTotal))
+
+  // Rounding drift lands on the last width so the row still adds up exactly.
+  const drift = widgetWidthSubdivisions - scaled.reduce((sum, current) => sum + current, 0)
+  scaled[scaled.length - 1] = (scaled[scaled.length - 1] ?? 0) + drift
+
+  return scaled
+}
+
 /** Written out rather than inferred for the same reason as `WidgetPage`, the types are
 mutually recursive. */
+/** A row's height in pixels, or `'auto'` for the height of what it holds. An older console reads
+`'auto'` as the default fixed height, so no migration is needed. */
+export type WidgetRowHeight = number | 'auto'
+
 export type WidgetRow = {
   id: string
-  height: number
+  height: WidgetRowHeight
   collapsed: boolean
   widgets: Widget[]
 }
 
 export const WidgetRowModel = z.object({
   id: z.string().catch(() => v7()),
-  height: z.number().catch(250),
+  height: z.union([z.number(), z.literal('auto')]).catch(250),
   collapsed: z.boolean().catch(false),
   widgets: safeArrayOf(WidgetModel),
 }) as unknown as z.ZodType<WidgetRow>
@@ -529,55 +741,78 @@ export function withPages(widget: Widget, pages: WidgetPage[]): Widget {
 /** One page holding every row of `pages`, in order.
 
 It keeps the first page's ID so the layout it names carries on as the folded one. With no pages it
-is a fresh empty page.
+is a fresh empty page. Flex pages fold into a flex page only when every page is flex, holding all
+their widgets in its one row. A mix folds into rows, each flex page becoming one row.
 */
 export function foldedPage(pages: WidgetPage[]): WidgetPage {
+  const first = pages[0]
+  if (first == null) {
+    return emptyPage()
+  }
+
+  const rows = pages.flatMap((page) => page.layout)
+  const flex = pages.every((page) => page.arrange === 'flex')
+  const opening = rows[0]
+
   return {
-    id: pages[0]?.id ?? v7(),
+    id: first.id,
     name: '',
-    layout: pages.flatMap((page) => page.layout),
+    arrange: flex ? 'flex' : 'rows',
+    layout:
+      flex && opening != null
+        ? [{ ...opening, widgets: rows.flatMap((row) => row.widgets) }]
+        : rows,
   }
 }
 
-/** Return `widget` in its current shape, upgrading the legacy `button` kind and its inline
-action fields to a `controls` widget. */
+/** Return `widget` with at least one page when it is a kind that holds pages, all the way down. */
 function upgradedWidget(widget: Widget): Widget {
   const pages = pagesOf(widget).map((page) => ({
     ...page,
-    layout: upgradedRows(page.layout),
+    layout: upgradedRows(page.layout, page.arrange),
   }))
 
   // A widget that holds pages always holds at least one since one with no pages has no layout to
   // drag or paste widgets into. A section's are folded into exactly one by `withPages`.
-  const upgraded = withPages(
-    widget,
-    pages.length === 0 && isPagesWidget(widget) ? [{ id: v7(), name: '', layout: [] }] : pages,
-  )
-
-  const stored = upgraded as Widget | StoredButtonWidget
-  if (stored.type !== 'button') {
-    return upgraded
-  }
-
-  const { label, address, action, color, styling, tooltip, arguments: values, ...rest } = stored
-  const held = { label, address, action, color, styling, tooltip }
-
-  // Stored button widgets carry empty arguments either way so the settable fields decide
-  // whether there is a configured button to carry over.
-  const wasConfigured = Object.values(held).some((value) => value != null)
-  if (stored.buttons.length > 0 || !wasConfigured) {
-    return { ...rest, type: 'controls', buttons: stored.buttons }
-  }
-
-  return {
-    ...rest,
-    type: 'controls',
-    buttons: [ButtonActionModel.parse({ ...held, arguments: values ?? {} })],
-  }
+  return withPages(widget, pages.length === 0 && isPagesWidget(widget) ? [emptyPage()] : pages)
 }
 
-function upgradedRows(rows: WidgetRow[]): WidgetRow[] {
-  return rows.map((row) => ({ ...row, widgets: row.widgets.map(upgradedWidget) }))
+/** A fresh page with nothing on it. */
+export function emptyPage(arrange: LayoutArrange = 'rows'): WidgetPage {
+  return { id: v7(), name: '', arrange, layout: [] }
+}
+
+/** `rows` with every widget upgraded, empty rows dropped and, in a rows layout, each row's widths
+filling `widgetWidthSubdivisions`. A stored width can be broken, negative or drifted off the span,
+and it is mended here while parsing because a fix made once the workspace shows would be saved as a
+draft. A flex layout's widgets size themselves, so their widths stay as stored. */
+function upgradedRows(rows: WidgetRow[], arrange: LayoutArrange = 'rows'): WidgetRow[] {
+  return rows.flatMap((row) => {
+    const widgets = row.widgets.map(upgradedWidget)
+    if (widgets.length === 0) {
+      return []
+    }
+
+    const widths = widgets.map((widget) => widget.width)
+    const total = widths.reduce((sum, current) => sum + current, 0)
+    if (
+      arrange === 'flex' ||
+      (total === widgetWidthSubdivisions && widths.every((width) => width > 0))
+    ) {
+      return [{ ...row, widgets }]
+    }
+
+    const filled = filledWidths(widths)
+    return [
+      {
+        ...row,
+        widgets: widgets.map((widget, index) => ({
+          ...widget,
+          width: filled[index] ?? widget.width,
+        })),
+      },
+    ]
+  })
 }
 
 /** Widgets on the system clipboard, keeping their row structure.
@@ -588,7 +823,7 @@ export type WidgetClipboard = z.infer<typeof WidgetClipboardModel>
 export const WidgetClipboardModel = z.object({
   ceres: z.literal('widgets'),
   // Upgraded on the way in because a copy can carry a legacy widget shape.
-  rows: safeArrayOf(WidgetRowModel).transform(upgradedRows),
+  rows: safeArrayOf(WidgetRowModel).transform((rows) => upgradedRows(rows)),
 })
 
 export type WorkspaceMeta = z.infer<typeof WorkspaceMetaModel>
@@ -610,7 +845,7 @@ export const WorkspaceDataModel = z.object({
   layout: (WidgetRowModel as z.ZodType<WidgetRow>)
     .array()
     .catch(() => [])
-    .transform(upgradedRows),
+    .transform((rows) => upgradedRows(rows)),
   meta: WorkspaceMetaModel.catch(() => ({ order: undefined })),
 })
 
@@ -656,50 +891,14 @@ export function withoutMeta(data: WorkspaceData): Omit<WorkspaceData, 'meta'> {
   return { layout }
 }
 
-/** Strip every chart series `id` from `rows`, recursing into carousel and tab pages.
-
-`ChartWidgetSeriesModel.id` mints a fresh ID on every parse of a series stored without one, so an
-ID-less legacy series never compares equal to itself across parses. Comparisons that only care
-about content go through this first.
-*/
-function withoutChartSeriesIds(rows: WidgetRow[]): WidgetRow[] {
-  return rows.map((row) => ({
-    ...row,
-    widgets: row.widgets.map((widget) => {
-      const pages = pagesOf(widget)
-      const scrubbed =
-        pages.length === 0
-          ? widget
-          : withPages(
-              widget,
-              pages.map((page) => ({ ...page, layout: withoutChartSeriesIds(page.layout) })),
-            )
-
-      if (scrubbed.type !== 'chart') {
-        return scrubbed
-      }
-
-      return {
-        ...scrubbed,
-        // The cast restores the series element type, which `omit` narrows to a `Pick`. The
-        // result is only ever compared, never stored.
-        particles: scrubbed.particles.map((particle) => ({
-          ...particle,
-          series: particle.series.map((series) => omit(series, 'id') as ChartWidgetSeries),
-        })),
-      }
-    }),
-  }))
-}
-
-/** Workspace data comparable across parses, with presentation `meta` and minted chart series IDs
-removed.
+/** Workspace data comparable across parses, with presentation `meta` removed.
 
 Use for any comparison that should treat two parses of the same content as equal: the `edited`
-check, edit reconciliation, and the tab strip's unsaved-edit indicator.
+check, edit reconciliation, and the tab strip's unsaved-edit indicator. Parsing is deterministic,
+a legacy chart's series reading under IDs derived from its own, so content alone decides.
 */
 export function comparableWorkspaceData(data: WorkspaceData): Omit<WorkspaceData, 'meta'> {
-  return { layout: withoutChartSeriesIds(withoutMeta(data).layout) }
+  return withoutMeta(data)
 }
 
 export type Workspace = z.infer<typeof WorkspaceModel>
@@ -714,6 +913,7 @@ export const WorkspaceModel = z.object({
   scope: AddressModel.catch(() => Address.parse(engineRoot)),
   owner_id: z.string().nullish().catch(null),
   show_when_logged_out: z.boolean().catch(false),
+  global_dashboard: z.boolean().catch(false),
   data: WorkspaceDataModel.catch(() => WorkspaceDataModel.parse({})),
 })
 
@@ -763,7 +963,7 @@ export function widgetTargetSelector(widget: Widget) {
     case 'procedures':
       return widget.procedureAddress ?? null
     case 'meter':
-      return widget.particleAddress ?? null
+      return widget.source?.kind === 'particle' ? (widget.source.address ?? null) : null
     default:
       return null
   }
@@ -783,9 +983,6 @@ export function widgetTargetSignature(widget: Widget): string {
   if ('procedureAddress' in widget) {
     values.push(widget.procedureAddress)
   }
-  if ('particleAddress' in widget) {
-    values.push(widget.particleAddress)
-  }
   if ('query' in widget) {
     values.push(widget.query)
   }
@@ -793,12 +990,25 @@ export function widgetTargetSignature(widget: Widget): string {
     // Guarded since an unknown kind can carry a `filter` of any shape at all.
     values.push((widget.filter as { address?: unknown } | null)?.address)
   }
-  if ('particles' in widget) {
-    values.push(widget.particles.map((particle) => particle.address?.toString() ?? null))
+  if ('source' in widget) {
+    values.push(sourceTarget(widget.source))
   }
-  if ('buttons' in widget) {
-    values.push(widget.buttons.map((button) => button.address?.toString() ?? null))
+  if ('entries' in widget) {
+    values.push(widget.entries.map((entry) => sourceTarget(entry.source)))
   }
 
   return JSON.stringify(values.map((value) => value?.toString() ?? null))
+}
+
+/** What a source points at, for `widgetTargetSignature`. */
+function sourceTarget(source: DataSource | null | undefined): unknown {
+  switch (source?.kind) {
+    case 'particle':
+    case 'component':
+      return source.address?.toString() ?? null
+    case 'records':
+      return JSON.stringify([source.filter.address?.toString() ?? null, source.query])
+    default:
+      return null
+  }
 }

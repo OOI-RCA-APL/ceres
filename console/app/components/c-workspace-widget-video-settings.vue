@@ -2,13 +2,17 @@
 import { watch } from 'vue'
 
 import { useEngine } from '@/api/engine'
+import { labeledEnum } from '@/schema-form'
 import { useVideoTransports, type VideoTransport } from '@/whep'
-import { useWorkspace } from '@/workspace'
+import { useMixedFields, useWorkspace } from '@/workspace'
 import type { VideoWidget } from '@/workspace'
 
 const { widget } = defineProps<{
   widget: VideoWidget
 }>()
+
+// Fields several edited widgets disagree on show as mixed.
+const isMixed = useMixedFields()
 
 const engine = useEngine()
 const workspace = useWorkspace()
@@ -95,12 +99,14 @@ watch(
         <c-schema-form-value
           v-model="widget.autoplay"
           align="center"
+          :mixed="isMixed('autoplay')"
           :schema="{ type: 'boolean', title: 'Autoplay' }"
           :show-type="false"
         />
         <c-schema-form-value
           v-model="widget.startMuted"
           align="center"
+          :mixed="isMixed('startMuted')"
           :schema="{ type: 'boolean', title: 'Start Muted' }"
           :show-type="false"
           :style="widget.autoplay && { opacity: 0.6 }"
@@ -108,24 +114,26 @@ watch(
         <c-schema-form-value
           v-model="widget.showControls"
           align="center"
+          :mixed="isMixed('showControls')"
           :schema="{ type: 'boolean', title: 'Show Controls' }"
           :show-type="false"
         />
         <c-schema-form-value
           v-model="widget.reconnect"
           align="center"
+          :mixed="isMixed('reconnect')"
           :schema="{ type: 'boolean', title: 'Reconnect' }"
           :show-type="false"
         />
       </div>
       <c-schema-form-value
         v-model="widget.transport"
+        :mixed="isMixed('transport')"
         :schema="{
           type: 'string',
           title: 'Transport',
           description: transportHints[widget.transport],
-          enum: ['auto', 'webrtc', 'http'],
-          enumLabels: ['Auto', 'WebRTC', 'HTTP'],
+          ...labeledEnum<VideoWidget['transport']>({ auto: 'Auto', ...transportLabels }),
         }"
       />
       <c-text

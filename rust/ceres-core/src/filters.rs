@@ -198,6 +198,20 @@ impl NativeFilter {
     }
 }
 
+/// The canonical JSON form of a condition written against `table`.
+///
+/// Python's condition builder serializes to the same tree, and this answers what the
+/// compiler reads it as, so a front end can be checked against the shared fixture.
+#[gen_stub_pyfunction]
+#[pyfunction]
+pub fn canonical_condition(table: &str, condition: &str) -> PyResult<String> {
+    let value: serde_json::Value = serde_json::from_str(condition)
+        .map_err(|error| PyValueError::new_err(format!("unreadable condition: {error}")))?;
+    let canonical =
+        ceres_database::Condition::canonical(table_of(table)?, &value).map_err(refusal_error)?;
+    Ok(canonical.to_string())
+}
+
 /// Compile one row's insert to SQL and its parameters for a dialect.
 ///
 /// This takes a table rather than a filter because an insert names the row it writes

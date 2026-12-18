@@ -252,7 +252,7 @@ function clock(seconds: number) {
       @click="emit('update:muted', !muted)"
     />
     <template v-if="range != null">
-      <span v-if="isLive === false" class="text-[11px] tabular-nums">{{ clock(currentTime) }}</span>
+      <span v-if="isLive === false" class="text-2xs tabular-nums">{{ clock(currentTime) }}</span>
       <!-- Thin at rest, and grown under the pointer so it is easy to hit and to drag. The bar up to
       the pointer is lightened, under a track see-through enough to show it, as players mark where
       a click would land. -->
@@ -280,8 +280,8 @@ function clock(seconds: number) {
           @update:model-value="seek"
         />
       </div>
-      <span v-if="isLive === false" class="text-[11px] tabular-nums">{{ clock(range.end) }}</span>
-      <span v-else-if="behind > 0" class="text-[11px] tabular-nums opacity-80">
+      <span v-if="isLive === false" class="text-2xs tabular-nums">{{ clock(range.end) }}</span>
+      <span v-else-if="behind > 0" class="text-2xs tabular-nums opacity-80">
         -{{ clock(behind) }}
       </span>
     </template>
@@ -291,7 +291,7 @@ function clock(seconds: number) {
     <button
       v-if="liveState != null"
       :class="[
-        'flex items-center gap-1 rounded px-1 text-[11px]',
+        'flex items-center gap-1 rounded px-1 text-2xs',
         liveState === 'behind' && 'opacity-70 hover:opacity-100',
       ]"
       :data-live-state="liveState"

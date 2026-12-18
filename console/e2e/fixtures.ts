@@ -8,6 +8,8 @@ const basePort = 18500
 type Fixtures = {
   /** Attaches the engine log to a failed test. */
   engineLog: undefined
+  /** The console's zoom preference, which a project sets to run its tests zoomed. */
+  zoom: number
 }
 
 type WorkerFixtures = {
@@ -15,6 +17,9 @@ type WorkerFixtures = {
   /** An administrator shared by the worker's tests, which never change it. */
   admin: EngineUser
 }
+
+/** The option a Playwright project sets to run the console zoomed. */
+export type ZoomOption = Pick<Fixtures, 'zoom'>
 
 export const test = base.extend<Fixtures, WorkerFixtures>({
   engine: [
@@ -44,6 +49,16 @@ export const test = base.extend<Fixtures, WorkerFixtures>({
   ],
   baseURL: async ({ engine }, use) => {
     await use(engine.url)
+  },
+  zoom: [1, { option: true }],
+  page: async ({ page, zoom }, use) => {
+    if (zoom !== 1) {
+      await page.addInitScript((value) => {
+        localStorage.setItem('store/preferences', JSON.stringify({ zoom: value }))
+      }, zoom)
+    }
+
+    await use(page)
   },
 })
 
@@ -116,3 +131,27 @@ export async function choose(chooser: Locator, name: string): Promise<void> {
     .filter({ has: chooser.page().getByText(name, { exact: true }) })
     .click()
 }
+
+/** The bounds of `locator` once two reads in a row agree, since rows above may still be settling
+their heights and a pointer aimed at a moving target misses it. */
+export async function steadyBox(locator: Locator): Promise<Box> {
+  let box = await locator.boundingBox()
+  await expect
+    .poll(async () => {
+      const previous = box
+      box = await locator.boundingBox()
+      return (
+        box != null &&
+        previous != null &&
+        box.x === previous.x &&
+        box.y === previous.y &&
+        box.width === previous.width &&
+        box.height === previous.height
+      )
+    })
+    .toBe(true)
+
+  return box!
+}
+
+type Box = { x: number; y: number; width: number; height: number }

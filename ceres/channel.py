@@ -79,18 +79,18 @@ class OutputChannel[T](AsyncIterable[T]):
         output._every = Union[cls, *classes] if classes else cls  # type: ignore
         return output
 
-    def where(self, where: Callable[[T], bool], /) -> OutputChannel[T]:
-        """Create a derived output that only forwards values for which `where` returns truthy.
+    def keep(self, keep: Callable[[T], bool], /) -> OutputChannel[T]:
+        """Create a derived output that only forwards values for which `keep` returns truthy.
 
         Args:
-            where: Predicate evaluated for each value, exceptions are swallowed and treated
+            keep: Predicate evaluated for each value, exceptions are swallowed and treated
                 as a non-match.
 
         Returns:
             A new `OutputChannel` chained to this one.
         """
         output = OutputChannel(self)
-        output._where = where
+        output._where = keep
         return output
 
     def map[O](self, transform: Callable[[T], O], /) -> OutputChannel[O]:

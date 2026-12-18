@@ -1,11 +1,31 @@
 import { v7 } from 'uuid'
 import * as z from 'zod'
 
-/** One filter condition, a registry kind carrying its value. */
+import { defaultTextField } from '@/filters/definitions'
+import type { RecordKind } from '@/filters/definitions'
+
+/** How a condition compares its field with its value, the operators of a `where` tree. */
+export type FilterOperator = z.infer<typeof FilterOperatorModel>
+export const FilterOperatorModel = z.enum([
+  'eq',
+  'ne',
+  'lt',
+  'le',
+  'gt',
+  'ge',
+  'contains',
+  'starts-with',
+  'ends-with',
+  'exists',
+])
+
+/** One filter condition: a field, such as `type`, `timestamp` or `data.depth`, an operator and
+a value. */
 export type FilterCondition = z.infer<typeof FilterConditionModel>
 export const FilterConditionModel = z.object({
   id: z.string().default(() => v7()),
-  kind: z.string(),
+  field: z.string(),
+  operator: FilterOperatorModel,
   value: z.unknown(),
 })
 
@@ -35,27 +55,113 @@ export const FilterItemModel: z.ZodType<FilterItem> = z.union([
 export type FilterQuery = FilterItem[]
 export const FilterQueryModel = z.array(FilterItemModel)
 
+/** The stored query of a `recordKind` view or source, which reads a query of the earlier
+kind-and-value conditions by rewriting each one, and an unreadable query as none. */
+export function filterQueryModel(recordKind: RecordKind) {
+  return z
+    .preprocess((stored) => convertedItems(stored, recordKind), FilterQueryModel)
+    .catch(() => [])
+}
+
+type LegacyCondition = Pick<FilterCondition, 'field' | 'operator'>
+
+/** The field and operator an earlier condition `kind` meant for `recordKind`, or `null` for
+one with no counterpart, such as `data_contains` on JSON data or `after_hour`. */
+function legacyCondition(kind: string, recordKind: RecordKind): LegacyCondition | null {
+  const text = defaultTextField(recordKind)
+  switch (kind) {
+    case 'contains':
+      return text == null ? null : { field: text, operator: 'contains' }
+    case 'prefix':
+      return text == null ? null : { field: text, operator: 'starts-with' }
+    case 'suffix':
+      return text == null ? null : { field: text, operator: 'ends-with' }
+    case 'type':
+    case 'address':
+    case 'connection':
+    case 'direction':
+    case 'level':
+      return { field: kind, operator: 'eq' }
+    case 'type_contains':
+      return { field: 'type', operator: 'contains' }
+    case 'type_prefix':
+      return { field: 'type', operator: 'starts-with' }
+    case 'type_suffix':
+      return { field: 'type', operator: 'ends-with' }
+    case 'connection_contains':
+      return { field: 'connection', operator: 'contains' }
+    case 'min_level':
+      return { field: 'level', operator: 'ge' }
+    case 'max_level':
+      return { field: 'level', operator: 'le' }
+    case 'after':
+      return { field: 'timestamp', operator: 'ge' }
+    case 'before':
+      return { field: 'timestamp', operator: 'lt' }
+    case 'timespan':
+      return { field: 'age', operator: 'le' }
+    default:
+      return null
+  }
+}
+
+function convertedItems(stored: unknown, recordKind: RecordKind): unknown {
+  if (!Array.isArray(stored)) {
+    return stored
+  }
+
+  return stored.flatMap((item: unknown): unknown[] => {
+    if (typeof item !== 'object' || item == null) {
+      return [item]
+    }
+
+    if ('children' in item) {
+      return [{ ...item, children: convertedItems(item.children, recordKind) }]
+    }
+
+    if (!('kind' in item) || typeof item.kind !== 'string') {
+      return [item]
+    }
+
+    const converted = legacyCondition(item.kind, recordKind)
+    if (converted == null) {
+      return []
+    }
+
+    const { kind: _, ...rest } = item
+    return [{ ...rest, ...converted }]
+  })
+}
+
 export function isBlock(item: FilterItem): item is FilterBlock {
   return 'op' in item
 }
 
-export function createCondition(kind: string, value: unknown = null): FilterCondition {
-  return { id: v7(), kind, value }
+export function createCondition(
+  field: string,
+  operator: FilterOperator = 'eq',
+  value: unknown = null,
+): FilterCondition {
+  return { id: v7(), field, operator, value }
 }
 
 export function createBlock(op: 'and' | 'or', children: FilterItem[] = []): FilterBlock {
   return { id: v7(), op, children }
 }
 
-/** A query narrowed to one address and to `values` of `kind`.
+/** A query narrowed to one address and to `values` of `field`.
 
 Several values join as alternatives to each other, so one view covers them all. No value leaves
 the address on its own.
 */
-export function scopedQuery(address: string, kind: string, values: readonly string[]): FilterQuery {
-  const conditions = values.map((value) => createCondition(kind, value))
+export function scopedQuery(
+  address: string,
+  field: string,
+  values: readonly string[],
+): FilterQuery {
+  const conditions = values.map((value) => createCondition(field, 'eq', value))
   return [
-    createCondition('address', address),
+    createCondition('address', 'eq', address),
     ...(conditions.length > 1 ? [createBlock('or', conditions)] : conditions),
   ]
 }
@@ -172,14 +278,18 @@ export function withMovedToRoot(query: FilterQuery, id: string, index: number): 
   return withInserted(without, [item], index - lost)
 }
 
-/** The query with condition `id` carrying `value`, wherever it nests. */
-export function withConditionValue(query: FilterQuery, id: string, value: unknown): FilterQuery {
+/** The query with condition `id` carrying `changes`, wherever it nests. */
+export function withCondition(
+  query: FilterQuery,
+  id: string,
+  changes: Partial<Pick<FilterCondition, 'operator' | 'value'>>,
+): FilterQuery {
   return query.map((item): FilterItem => {
     if (isBlock(item)) {
-      return { ...item, children: withConditionValue(item.children, id, value) }
+      return { ...item, children: withCondition(item.children, id, changes) }
     }
 
-    return item.id === id ? { ...item, value } : item
+    return item.id === id ? { ...item, ...changes } : item
   })
 }
 

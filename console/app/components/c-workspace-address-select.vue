@@ -120,7 +120,7 @@ const [DefineOptionLabel, OptionLabel] = createReusableTemplate<{ option: Option
       <template v-else>{{ option.label }}</template>
     </DefineOptionLabel>
     <div class="min-w-0 grow">
-      <c-text class="text-muted mb-1" variant="mono-sm">Component</c-text>
+      <c-text class="mb-1" variant="label">Component</c-text>
       <c-select-menu
         class="w-full"
         :items="options"

@@ -10,8 +10,10 @@ Only a run that asks to purge rewrites a file from the database whatever it held
 
 ## Configuring An Exporter
 
-Exporters belong to a component in `ceres.yaml`. Each one names the records it writes, the format,
-and the period one file covers. The files go to one of the component's mounts.
+Exporters belong to a component in `ceres.yaml`, or to the whole engine at the top level as in
+[Engine Maintenance](deployment.md#engine-maintenance). Each one names the records it writes, the
+format, and the period one file covers. A component's files go to one of its mounts, and the
+engine's to a mount of `server.files.mounts`.
 
 ```yaml
 components:
@@ -38,7 +40,7 @@ database.
 |---|---|
 | `name` | Exporter name, unique within its component. |
 | `exports` | Record kind: `message`, `particle`, `alert` or `log-entry`. |
-| `filter` | Records to export, in the kind's filter syntax. Every record of the kind at the component when omitted. |
+| `where` | Conditions a record must meet to be exported. Every record of the kind at the component when omitted. |
 | `type` | Particle class whose data fields become columns. Particle exporters only, and required for `csv` and `netcdf`. |
 | `format` | `csv`, `jsonl`, `netcdf`, `raw`, or a writer class with its arguments as `{class, arguments}`, as in [Creating A Custom Writer](#creating-a-custom-writer). |
 | `fields` | Columns to write, in order, each optionally renamed, as in [Choosing Columns](#choosing-columns). Every column when omitted. |
@@ -50,10 +52,9 @@ database.
 | `schedule` | Cron or interval expression for scheduled runs. No scheduled runs when omitted, and refused with `period: all`. |
 | `lookback` | Periods before the current one each scheduled run covers, 1 when omitted. |
 
-A filter selects records and nothing else, so it cannot set `order`, `limit` or `offset`. It also
-cannot set `subsample`, `subsample_every`, `subsample_select`, `timespan`, `max_age` or `min_age`,
-since a live write and a later run must select the same records. The exporter writes records in
-timestamp order, and records with equal timestamps in ID order.
+`where` cannot read `age` or take a duration in `after` or `before`, since a live write and a later
+run must select the same records. The exporter writes records in timestamp order, and records with
+equal timestamps in ID order.
 
 ## Paths
 
@@ -63,7 +64,7 @@ it under the day it covers. A `period: all` file sits at the mount's root.
 
 The path is a file name template, as in [File Name Templates](components.md#file-name-templates).
 `{exporter}` renders the exporter name, and `{connection}` renders the connection name when the
-filter pins exactly one connection. The format adds its extension: `.csv`, `.jsonl`, `.nc` for
+`where` pins exactly one connection. The format adds its extension: `.csv`, `.jsonl`, `.nc` for
 `netcdf`, or `.bin` for `raw`. Without a path, the name is the exporter name and the period's start,
 `{exporter}_{yyyy}{MM}{dd}T{HH}` for an hour, `{exporter}_{yyyy}{MM}{dd}` for a day,
 `{exporter}_{yyyy}{MM}` for a month, and `{exporter}` for all time.
@@ -124,8 +125,10 @@ fields:
 The three forms above are equal. A spec without a colon, or a mapping entry without a field, keeps
 the field's own name. A spec splits at its last colon, so an alias may hold colons. A field naming a
 section selects every column nested in it, each renamed under the alias, so `f:flow` writes
-`f.rate` and `f.flow_speed`. The configuration is invalid when a field names no column or two
-specs give one column name.
+`f.rate` and `f.flow_speed`. A data field may also be named by its path, as a condition names it, so
+`temperature:data.celsius` equals `temperature:celsius`, and an exporter with no particle `type`
+writes the value at that path inside each record's data. The configuration is invalid when a field
+names no column or two specs give one column name.
 
 `netcdf` applies `fields` to its data variables, joining a renamed section's nested names with `_`
 as it does without `fields`. Its `time`, `id` and `connection` variables stay whatever `fields`
@@ -346,7 +349,7 @@ through the checks above or a run.
 
 ## Pruning Exported Records
 
-A pruner deletes on its own filter alone and never waits for an exporter. Keeping the files
+A pruner deletes on its own `where` alone and never waits for an exporter. Keeping the files
 complete is the project's job: give a pruner a retention longer than any delay before records
 reach their files, and run `ceres export` for records an exporter left in the database, such as
 late or offline records it warned about, before the pruner reaches them. A prune never changes
@@ -411,7 +414,7 @@ ceres export @sensor messages --after 2026-01-01 --before 2026-01-02
 ceres export @sensor --after 2026-01-01 --on-conflict skip --range-mode shrink --dry-run
 ```
 
-The console's component page lists each exporter in its "Exporters" section with its last run.
+The console's component page lists each exporter under "Storage" in its "Details", in the "Exporters" section with its last run.
 Its "Rebuild" button asks for the range and modes and starts a run, and the section shows the run's
 record count while it goes.
 

@@ -20,7 +20,9 @@ from ceres.__internal__.app.handlers import exporters as exporter_handlers
 from ceres.__internal__.app.handlers import files as file_handlers
 from ceres.__internal__.app.handlers import permissions as permission_handlers
 from ceres.__internal__.app.handlers import playbacks as playback_handlers
-from ceres.__internal__.app.handlers import settings as setting_handlers
+from ceres.__internal__.app.handlers import user_invites as user_invite_handlers
+from ceres.__internal__.app.handlers import user_password_resets as user_password_reset_handlers
+from ceres.__internal__.app.handlers import user_variables as user_variable_handlers
 from ceres.__internal__.app.handlers import workspace_edits as edit_handlers
 from ceres.__internal__.app.handlers import workspaces as workspace_handlers
 from ceres.__internal__.app.host import Host, Raw, operation, stream
@@ -42,9 +44,9 @@ from ceres.group import Group, GroupFilter, GroupMembership
 from ceres.logs import LogEntry
 from ceres.message import Message
 from ceres.particle import Particle
-from ceres.setting import Setting
 from ceres.statistics import StatisticsFilter
 from ceres.user import User, UserFilter
+from ceres.user_variable import UserVariableName
 from ceres.workspace import Workspace, WorkspaceEditFilter, WorkspaceFilter
 
 if TYPE_CHECKING:
@@ -52,6 +54,9 @@ if TYPE_CHECKING:
 
 EXCLUDE_PASSWORDS = exclude_recursively(["password"])
 """Passwords never leave, at any nesting level."""
+
+EXCLUDE_TOKENS = exclude_recursively(["token"])
+"""A stored invite token is a hash nobody outside needs, so listings leave it out."""
 
 RECORDS: Mapping[str, tuple[type[Any], int]] = {
     "messages": (Message, 1000),
@@ -79,6 +84,13 @@ def _pairs(arguments: dict[str, Any]) -> dict[str, Any]:
 def _filter[T](model: type[T], arguments: dict[str, Any], limit: int | None = None) -> T:
     """Validate a filter from the request's query pairs."""
     data = _pairs(arguments)
+
+    if "where" in data:
+        conditions = data["where"]
+        if not isinstance(conditions, list):
+            conditions = [conditions]
+
+        data["where"] = [validate_yaml(Any, condition) for condition in conditions]
 
     # A YAML-valued key arrives as text here and the model takes values as passed, so
     # the parse happens at this edge for the query to compare typed values. A repeated
@@ -292,9 +304,22 @@ for _name in ("start", "stop", "enable", "disable", "up", "down"):
     _control(_name)
 
 
+@operation("engine.get")
+async def engine_get(host: Host, arguments: dict[str, Any]) -> Any:
+    return _serialize(host.engine.snapshot())
+
+
+@operation("engine.metrics")
+async def engine_metrics(host: Host, arguments: dict[str, Any]) -> Any:
+    request = validate(engine_handlers.MetricsRequest, _pairs(arguments))
+    return _serialize(await host.engine.metrics(request.after, request.before))
+
+
 @operation("engine.reload")
 async def engine_reload(host: Host, arguments: dict[str, Any]) -> Any:
-    return simplify(await host.engine.reload())
+    request = _validated(engine_handlers.ReloadRequest, arguments)
+    plan = await host.engine.reload(dry_run=request.dry_run, fingerprint=request.fingerprint)
+    return _serialize(plan)
 
 
 @operation("users.list")
@@ -332,7 +357,7 @@ async def users_update(host: Host, arguments: dict[str, Any]) -> Any:
     if not actor.admin and ("admin" in data or "disabled" in data):
         raise NotPermittedError()
 
-    updated = await host.engine.users.where(id=_uuid(arguments, "id")).update(data).first()
+    updated = await host.engine.users.where(User.id == _uuid(arguments, "id")).update(data).first()
     if updated is None:
         raise NotFoundError()
 
@@ -345,8 +370,46 @@ async def users_delete(host: Host, arguments: dict[str, Any]) -> Any:
     if user is None:
         raise NotFoundError()
 
-    await host.engine.users.where(id=user.id).delete()
+    await host.engine.users.where(User.id == user.id).delete()
     return _serialize(user, EXCLUDE_PASSWORDS)
+
+
+@operation("users.invite")
+async def users_invite(host: Host, arguments: dict[str, Any]) -> Any:
+    actor = await _actor(host, arguments)
+    request = _validated(user_invite_handlers.InviteUserRequest, arguments)
+    inviter_id = actor.user.id if actor.user is not None else None
+    issued = await user_invite_handlers.invite_user(host.engine, request, inviter_id)
+    return _serialize(issued, EXCLUDE_PASSWORDS)
+
+
+@operation("users.invite_again")
+async def users_invite_again(host: Host, arguments: dict[str, Any]) -> Any:
+    actor = await _actor(host, arguments)
+    user = await host.engine.users.get(_uuid(arguments, "id"))
+    if user is None:
+        raise NotFoundError()
+
+    inviter_id = actor.user.id if actor.user is not None else None
+    issued = await user_invite_handlers.invite_again(host.engine, user, inviter_id)
+    return _serialize(issued, EXCLUDE_PASSWORDS)
+
+
+@operation("users.reset")
+async def users_reset(host: Host, arguments: dict[str, Any]) -> Any:
+    actor = await _actor(host, arguments)
+    user = await host.engine.users.get(_uuid(arguments, "id"))
+    if user is None:
+        raise NotFoundError()
+
+    requester_id = actor.user.id if actor.user is not None else None
+    issued = await user_password_reset_handlers.reset_password(host.engine, user, requester_id)
+    return _serialize(issued, EXCLUDE_PASSWORDS)
+
+
+@operation("user_invites.list")
+async def user_invites_list(host: Host, arguments: dict[str, Any]) -> Any:
+    return _entities(await host.engine.user_invites.where(), EXCLUDE_TOKENS)
 
 
 @operation("statistics.list")
@@ -431,6 +494,17 @@ async def components_jobs(host: Host, arguments: dict[str, Any]) -> Any:
     return _entities(
         await component_handlers.get_component_jobs(
             engine=host.engine, actor=actor, address=_address(arguments)
+        )
+    )
+
+
+@operation("components.metrics")
+async def components_metrics(host: Host, arguments: dict[str, Any]) -> Any:
+    actor = await _actor(host, arguments)
+    request = validate(engine_handlers.MetricsRequest, _pairs(arguments))
+    return _serialize(
+        await component_handlers.get_component_metrics(
+            engine=host.engine, actor=actor, address=_address(arguments), request=request
         )
     )
 
@@ -707,19 +781,21 @@ async def groups_create(host: Host, arguments: dict[str, Any]) -> Any:
 @operation("groups.update")
 async def groups_update(host: Host, arguments: dict[str, Any]) -> Any:
     data = _validated(Group.Update, arguments)
-    return await host.engine.database.groups.where(id=_uuid(arguments, "id")).update(data)
+    return await host.engine.database.groups.where(Group.id == _uuid(arguments, "id")).update(data)
 
 
 @operation("groups.delete")
 async def groups_delete(host: Host, arguments: dict[str, Any]) -> Any:
-    return await host.engine.database.groups.where(id=_uuid(arguments, "id")).delete()
+    return await host.engine.database.groups.where(Group.id == _uuid(arguments, "id")).delete()
 
 
 @operation("groups.members")
 async def groups_members(host: Host, arguments: dict[str, Any]) -> Any:
     group = _uuid(arguments, "id")
     await _require_group(host, group)
-    return _entities(await host.engine.database.group_memberships.where(group_id=group))
+    return _entities(
+        await host.engine.database.group_memberships.where(GroupMembership.group_id == group)
+    )
 
 
 @operation("groups.add_member")
@@ -732,14 +808,17 @@ async def groups_add_member(host: Host, arguments: dict[str, Any]) -> Any:
 @operation("groups.remove_member")
 async def groups_remove_member(host: Host, arguments: dict[str, Any]) -> Any:
     return await host.engine.database.group_memberships.where(
-        group_id=_uuid(arguments, "id"), user_id=_uuid(arguments, "user_id")
+        GroupMembership.group_id == _uuid(arguments, "id"),
+        GroupMembership.user_id == _uuid(arguments, "user_id"),
     ).delete()
 
 
 @operation("memberships.list")
 async def memberships_list(host: Host, arguments: dict[str, Any]) -> Any:
     return _entities(
-        await host.engine.database.group_memberships.where(user_id=_uuid(arguments, "user_id"))
+        await host.engine.database.group_memberships.where(
+            GroupMembership.user_id == _uuid(arguments, "user_id")
+        )
     )
 
 
@@ -756,7 +835,8 @@ async def memberships_add(host: Host, arguments: dict[str, Any]) -> Any:
 @operation("memberships.remove")
 async def memberships_remove(host: Host, arguments: dict[str, Any]) -> Any:
     return await host.engine.database.group_memberships.where(
-        user_id=_uuid(arguments, "user_id"), group_id=_uuid(arguments, "group_id")
+        GroupMembership.user_id == _uuid(arguments, "user_id"),
+        GroupMembership.group_id == _uuid(arguments, "group_id"),
     ).delete()
 
 
@@ -957,25 +1037,48 @@ async def edits_delete(host: Host, arguments: dict[str, Any]) -> Any:
     )
 
 
-@operation("settings.get")
-async def settings_get(host: Host, arguments: dict[str, Any]) -> Any:
-    actor = await _actor(host, arguments)
-    found = await setting_handlers.get_setting(
-        engine=host.engine,
-        actor=actor,
-        user=actor.user,
-        user_id=_uuid(arguments, "user_id"),
-        name=validate(Name, _path(arguments, "name")),
+@operation("user_variables.list")
+async def user_variables_list(host: Host, arguments: dict[str, Any]) -> Any:
+    prefix = _pairs(arguments).get("prefix", "")
+    return _entities(
+        await user_variable_handlers.list_user_variables(
+            engine=host.engine,
+            user_id=_uuid(arguments, "user_id"),
+            prefix=validate(str, prefix),
+        )
     )
-    return _serialize(found)
 
 
-@operation("settings.assign")
-async def settings_assign(host: Host, arguments: dict[str, Any]) -> Any:
-    actor = await _actor(host, arguments)
-    data = _validated(Setting.Create, arguments)
+@operation("user_variables.get")
+async def user_variables_get(host: Host, arguments: dict[str, Any]) -> Any:
     return _serialize(
-        await setting_handlers.put_setting(
-            engine=host.engine, actor=actor, user=actor.user, setting=data
+        await user_variable_handlers.get_user_variable(
+            engine=host.engine,
+            user_id=_uuid(arguments, "user_id"),
+            name=validate(UserVariableName, _path(arguments, "name")),
+        )
+    )
+
+
+@operation("user_variables.assign")
+async def user_variables_assign(host: Host, arguments: dict[str, Any]) -> Any:
+    data = _validated(user_variable_handlers.AssignUserVariableData, arguments)
+    return _serialize(
+        await user_variable_handlers.assign_user_variable(
+            engine=host.engine,
+            user_id=_uuid(arguments, "user_id"),
+            name=validate(UserVariableName, _path(arguments, "name")),
+            values=data,
+        )
+    )
+
+
+@operation("user_variables.delete")
+async def user_variables_delete(host: Host, arguments: dict[str, Any]) -> Any:
+    return _serialize(
+        await user_variable_handlers.delete_user_variable(
+            engine=host.engine,
+            user_id=_uuid(arguments, "user_id"),
+            name=validate(UserVariableName, _path(arguments, "name")),
         )
     )

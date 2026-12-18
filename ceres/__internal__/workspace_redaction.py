@@ -30,6 +30,7 @@ __all__ = [
 _ADDRESS_KEYS = (
     "address",
     "commandAddress",
+    "component",
     "particleAddress",
     "procedureAddress",
 )
@@ -43,16 +44,78 @@ _PAGE_KEYS = (
 """Widget configuration keys holding pages, each of which is a layout of its own."""
 
 
-def _iter_raw_values(widget: dict[str, Any]) -> Iterator[Any]:
-    for key in _ADDRESS_KEYS:
-        yield widget.get(key)
+def _query_slots(query: Any) -> Iterator[tuple[dict[str, Any], str]]:
+    """Yield the `value` slot of every address condition in a filter query, at any depth.
 
-    # A button widget holds one entry per action it offers, each naming its own component.
-    buttons = widget.get("buttons")
-    if isinstance(buttons, list):
-        for button in buttons:
-            if isinstance(button, dict):
-                yield button.get("address")
+    A query is a list of conditions and of blocks holding `children`, nested arbitrarily. A
+    condition names its field as `field`, or as `kind` in a workspace saved before conditions
+    took an operator.
+    """
+    if not isinstance(query, list):
+        return
+
+    for item in query:
+        if not isinstance(item, dict):
+            continue
+
+        if item.get("field", item.get("kind")) == "address":
+            yield item, "value"
+
+        yield from _query_slots(item.get("children"))
+
+
+def _filtered_slots(holder: dict[str, Any]) -> Iterator[tuple[dict[str, Any], str]]:
+    """Yield the address slots of a standard filter and query held by `holder`."""
+    filter_value = holder.get("filter")
+    if isinstance(filter_value, dict):
+        yield filter_value, "address"
+
+    yield from _query_slots(holder.get("query"))
+
+
+def _source_slots(source: Any) -> Iterator[tuple[dict[str, Any], str]]:
+    """Yield the address slots of one data source.
+
+    A particle or component source names its own address, and a records source adds the
+    addresses its filter and query name.
+    """
+    if not isinstance(source, dict):
+        return
+
+    yield source, "address"
+    yield from _filtered_slots(source)
+
+
+def _address_slots(widget: dict[str, Any]) -> Iterator[tuple[dict[str, Any], str]]:
+    """Yield `(holder, key)` for every field of `widget` holding a component address or selector.
+
+    Redaction reads these slots and pinning rewrites them, so the two cannot disagree about
+    what a widget references. A slot whose key is missing reads as unset.
+    """
+    for key in _ADDRESS_KEYS:
+        yield widget, key
+
+    # A button widget holds one entry per action it offers, and a chart one group per particle
+    # type, each naming its own component.
+    for key in ("buttons", "particles"):
+        entries = widget.get(key)
+        if isinstance(entries, list):
+            for entry in entries:
+                if isinstance(entry, dict):
+                    yield entry, "address"
+
+    yield from _filtered_slots(widget)
+    yield from _source_slots(widget.get("source"))
+    entries = widget.get("entries")
+    if isinstance(entries, list):
+        for entry in entries:
+            if isinstance(entry, dict):
+                yield from _source_slots(entry.get("source"))
+
+
+def _iter_raw_values(widget: dict[str, Any]) -> Iterator[Any]:
+    for holder, key in _address_slots(widget):
+        yield holder.get(key)
 
     # The video widget's `query` field encodes a component address as
     # `@component::queries::name` (or a relative address in place of `@component`). Only the
@@ -60,16 +123,6 @@ def _iter_raw_values(widget: dict[str, Any]) -> Iterator[Any]:
     query_value = widget.get("query")
     if isinstance(query_value, str):
         yield query_value.split("::", 1)[0]
-
-    filter_value = widget.get("filter")
-    if isinstance(filter_value, dict):
-        yield filter_value.get("address")
-
-    particles = widget.get("particles")
-    if isinstance(particles, list):
-        for particle in particles:
-            if isinstance(particle, dict):
-                yield particle.get("address")
 
 
 def _selector_bases(value: str, scope: Address | None) -> Iterator[Address]:
@@ -85,9 +138,13 @@ def _selector_bases(value: str, scope: Address | None) -> Iterator[Address]:
             continue
 
         try:
-            yield Address(base)
+            address = Address(base)
         except ValueError:
             continue
+
+        # The engine is no component a user can be refused, so it never hides a widget.
+        if not address.is_engine:
+            yield address
 
 
 def iter_widget_targets(widget: dict[str, Any], scope: Address | None) -> Iterator[Address]:
@@ -110,6 +167,23 @@ def iter_widget_targets(widget: dict[str, Any], scope: Address | None) -> Iterat
         yield from _selector_bases(value, scope)
 
 
+def _layout_widget_lists(layout: Any) -> Iterator[list[Any]]:
+    """Yield every widget list `layout` holds directly.
+
+    A rows layout is stored as a bare list of rows or as `{"type": "rows", "rows": [...]}`, a
+    flex layout as `{"type": "flex", "widgets": [...]}`. Both keys of an object are walked
+    whatever its `type` says, so a mislabeled layout cannot hide widgets from redaction.
+    """
+    rows = layout.get("rows") if isinstance(layout, dict) else layout
+    if isinstance(rows, list):
+        for row in rows:
+            if isinstance(row, dict) and isinstance(widgets := row.get("widgets"), list):
+                yield widgets
+
+    if isinstance(layout, dict) and isinstance(widgets := layout.get("widgets"), list):
+        yield widgets
+
+
 def _iter_layout_slots(layout: Any) -> Iterator[tuple[list[Any], int]]:
     """Yield `(widgets, index)` for every widget slot in `layout`, however deeply held.
 
@@ -119,17 +193,7 @@ def _iter_layout_slots(layout: Any) -> Iterator[tuple[list[Any], int]]:
     to the same redaction. Only slots holding a dict widget are yielded, malformed layout
     structure and non-dict entries are skipped rather than raised on.
     """
-    if not isinstance(layout, list):
-        return
-
-    for row in layout:
-        if not isinstance(row, dict):
-            continue
-
-        widgets = row.get("widgets")
-        if not isinstance(widgets, list):
-            continue
-
+    for widgets in _layout_widget_lists(layout):
         for index, widget in enumerate(widgets):
             if not isinstance(widget, dict):
                 continue
@@ -190,25 +254,14 @@ def _pin(value: Any, scope: Address) -> Any:
 
 
 def _pin_widget(widget: dict[str, Any], scope: Address) -> None:
-    for key in _ADDRESS_KEYS:
-        if key in widget:
-            widget[key] = _pin(widget[key], scope)
+    for holder, key in _address_slots(widget):
+        if key in holder:
+            holder[key] = _pin(holder[key], scope)
 
     query_value = widget.get("query")
     if isinstance(query_value, str) and "::" in query_value:
         address, rest = query_value.split("::", 1)
         widget["query"] = f"{_pin(address, scope)}::{rest}"
-
-    filter_value = widget.get("filter")
-    if isinstance(filter_value, dict) and "address" in filter_value:
-        filter_value["address"] = _pin(filter_value["address"], scope)
-
-    for key in ("buttons", "particles"):
-        entries = widget.get(key)
-        if isinstance(entries, list):
-            for entry in entries:
-                if isinstance(entry, dict) and "address" in entry:
-                    entry["address"] = _pin(entry["address"], scope)
 
 
 def pin_widget_addresses(data: dict[str, Any], scope: Address) -> dict[str, Any]:

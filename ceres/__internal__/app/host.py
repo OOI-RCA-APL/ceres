@@ -24,7 +24,8 @@ from typing import TYPE_CHECKING, Any
 
 from pydantic import ValidationError
 
-from ceres.data import to_json, validate
+from ceres.__internal__.app.handlers.user_password_resets import PasswordResetRequests
+from ceres.data import Password, to_json, validate
 from ceres.error import (
     Error,
     HTTPError,
@@ -119,6 +120,8 @@ class Host:
         self._releases: dict[int, Callable[[], Awaitable[Any]]] = {}
         self._pulls: dict[int, asyncio.Task[Any]] = {}
         self._handles = count(1)
+        self._setup = asyncio.Lock()
+        self._reset_requests = PasswordResetRequests()
 
     @property
     def engine(self) -> Engine:
@@ -130,11 +133,86 @@ class Host:
 
     async def verify_login(self, username: str, password: str) -> str:
         """Check a username and password, answering with the user when they match."""
-        user = await self._engine.users.where(username=username).first()
+        user = await self._engine.users.where(User.username == username).first()
         if user is None or not await self._engine.verify_password(password, user.password):
             return _record(None)
 
         return _record(user)
+
+    async def has_users(self) -> str:
+        """Answer whether any user exists, which closes first-account setup."""
+        return json.dumps({"ok": await self._any_user()})
+
+    async def _any_user(self) -> bool:
+        return await self._engine.users.where().first() is not None
+
+    async def create_first_user(self, username: str, email: str, password: str, admin: bool) -> str:
+        """Create the first user, answering with nobody once one exists.
+
+        The lock makes checking and creating one step for every listener sharing this host.
+        """
+        try:
+            async with self._setup:
+                if await self._any_user():
+                    return _record(None)
+
+                data = {"username": username, "email": email, "password": password, "admin": admin}
+                user = await self._engine.users.create(validate(User.Create, data))
+
+            return _record(user)
+        except Error as error:
+            return _failure(error)
+
+    async def invited_user(self, token: str) -> str:
+        """Answer with the user an unexpired invite belongs to, nobody for any other token."""
+        try:
+            invite = await self._engine.user_invites.find(token)
+            user = None if invite is None else await self._engine.users.get(invite.user_id)
+            return _record(None if user is None or user.disabled else user)
+        except Error as error:
+            return _failure(error)
+
+    async def accept_invite(self, token: str, password: str) -> str:
+        """Set an invited user's password, answering with nobody when the token is not usable."""
+        try:
+            password = validate(Password, password)
+            return _record(await self._engine.user_invites.accept(token, password))
+        except Error as error:
+            return _failure(error)
+
+    async def password_resets(self) -> str:
+        """Answer whether users can ask for a password reset by mail."""
+        return json.dumps({"ok": self._engine.mail is not None})
+
+    async def request_password_reset(self, login: str) -> str:
+        """Mail a password reset to the user `login` names, saying nothing about who that is.
+
+        A failure is logged rather than answered because the caller has already been told
+        the request was taken.
+        """
+        try:
+            await self._reset_requests.request(self._engine, login)
+        except Error as error:
+            self._engine.log.warning(f"Failed to handle a password reset request. {error}")
+
+        return json.dumps({"ok": None})
+
+    async def reset_user(self, token: str) -> str:
+        """Answer with the user an unexpired reset belongs to, nobody for any other token."""
+        try:
+            reset = await self._engine.user_password_resets.find(token)
+            user = None if reset is None else await self._engine.users.get(reset.user_id)
+            return _record(None if user is None or user.disabled else user)
+        except Error as error:
+            return _failure(error)
+
+    async def accept_reset(self, token: str, password: str) -> str:
+        """Set a new password from a reset, answering with nobody when the token is not usable."""
+        try:
+            password = validate(Password, password)
+            return _record(await self._engine.user_password_resets.accept(token, password))
+        except Error as error:
+            return _failure(error)
 
     async def change_password(self, id: UUID, old_password: str, new_password: str) -> str:
         """Replace a user's password, refusing when the old one does not match."""
@@ -143,7 +221,7 @@ class Host:
             if user is None or not await self._engine.verify_password(old_password, user.password):
                 return _record(None)
 
-            await self._engine.users.where(id=id).update(
+            await self._engine.users.where(User.id == id).update(
                 validate(User.Update, {"password": new_password})
             )
             return _record(await self._engine.users.get(id))
@@ -409,6 +487,7 @@ def _record(user: User | None) -> str:
                 "id": str(user.id),
                 "admin": user.admin,
                 "disabled": user.disabled,
+                "password": str(user.password),
                 "payload": payload,
             }
         }

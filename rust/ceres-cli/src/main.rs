@@ -20,7 +20,7 @@ use std::process::ExitCode;
 
 use clap::FromArgMatches;
 
-use crate::cli::{Cli, Command, ConsoleCommand, ServiceCommand};
+use crate::cli::{Cli, Command, ConsoleCommand, EngineCommand, ServiceCommand};
 use crate::client::Client;
 use crate::commands::engine::Operation;
 use crate::error::Result;
@@ -218,6 +218,18 @@ fn table_command(
         .flatten();
     let config = config.map(PathBuf::as_path);
     let (name, verb) = verb.subcommand().expect("a group requires its verb");
+    match name {
+        "invite" => {
+            let project = Project::discover(config)?;
+            return commands::invite::run(&project, &Output::new(color), verb);
+        }
+        "reset" => {
+            let project = Project::discover(config)?;
+            return commands::reset::run(&project, &Output::new(color), verb);
+        }
+        _ => {}
+    }
+
     let named = commands::dump::Verb::parse(name).expect("a declared verb");
 
     match table {
@@ -277,9 +289,24 @@ fn run(cli: Cli, arguments: Vec<OsString>, output: &Output) -> Result<()> {
             }
         },
 
-        Command::Reload => {
+        Command::Reload(args) => {
             let project = Project::discover(config)?;
-            commands::engine::reload(&project)
+            commands::reload::reload(&project, output, &args)
+        }
+
+        Command::Engine(args) => {
+            let project = Project::discover(config)?;
+            let client = Client::connect(&project)?;
+            match args.command {
+                None => commands::engine::show(output, &client, args.format),
+                Some(EngineCommand::Metrics(metrics)) => commands::engine::metrics(
+                    output,
+                    &client,
+                    metrics.after.as_deref(),
+                    metrics.before.as_deref(),
+                    args.format,
+                ),
+            }
         }
 
         Command::Status(args) => {

@@ -1,6 +1,6 @@
 //! Entity queries and row decoding for the non-record tables.
 //!
-//! Users, variables, settings, and workspaces are small tables an operator reads and
+//! Users, variables, user variables, and workspaces are small tables an operator reads and
 //! edits so the win here is startup rather than throughput. They share the record
 //! path's compiler through their schemas, and differ from it in three ways the record
 //! tables never exercise. Two of them carry composite primary keys, their orderings
@@ -9,7 +9,8 @@
 
 use ceres_entities::{
     Address, Entities, GrantLevel, Group, GroupMembership, GroupPermission, PermissionTargetType,
-    Setting, User, UserPermission, Variable, Workspace, WorkspaceEdit,
+    User, UserInvite, UserPasswordReset, UserPermission, UserVariable, Variable, Workspace,
+    WorkspaceEdit,
 };
 
 use crate::records::{Computed, FieldRead, FromRow, Schema, Shape, decoded};
@@ -20,7 +21,9 @@ use crate::store::Error;
 pub enum EntityTable {
     Users,
     Variables,
-    Settings,
+    UserVariables,
+    UserInvites,
+    UserPasswordResets,
     Workspaces,
     WorkspaceEdits,
     Groups,
@@ -34,10 +37,12 @@ impl EntityTable {
     ///
     /// The order is a deletion contract. Emptying the tables in reverse clears a table
     /// only once nothing points at it, so foreign keys never block the sweep.
-    pub const ALL: [Self; 9] = [
+    pub const ALL: [Self; 11] = [
         Self::Users,
         Self::Variables,
-        Self::Settings,
+        Self::UserVariables,
+        Self::UserInvites,
+        Self::UserPasswordResets,
         Self::Workspaces,
         Self::WorkspaceEdits,
         Self::Groups,
@@ -51,7 +56,9 @@ impl EntityTable {
         match table {
             "users" => Ok(Self::Users),
             "variables" => Ok(Self::Variables),
-            "settings" => Ok(Self::Settings),
+            "user_variables" => Ok(Self::UserVariables),
+            "user_invites" => Ok(Self::UserInvites),
+            "user_password_resets" => Ok(Self::UserPasswordResets),
             "workspaces" => Ok(Self::Workspaces),
             "workspace_edits" => Ok(Self::WorkspaceEdits),
             "groups" => Ok(Self::Groups),
@@ -71,7 +78,9 @@ impl EntityTable {
         match self {
             Self::Users => "users",
             Self::Variables => "variables",
-            Self::Settings => "settings",
+            Self::UserVariables => "user_variables",
+            Self::UserInvites => "user_invites",
+            Self::UserPasswordResets => "user_password_resets",
             Self::Workspaces => "workspaces",
             Self::WorkspaceEdits => "workspace_edits",
             Self::Groups => "groups",
@@ -126,17 +135,43 @@ impl EntityTable {
                           internal and non-internal variables will be matched.",
                 }],
             },
-            Self::Settings => Schema {
+            Self::UserVariables => Schema {
                 name: self.name(),
-                entity: Setting::NAME,
-                python_module: "ceres.setting",
-                fields: Setting::FIELDS,
-                columns: Setting::COLUMNS,
-                doc: Setting::DOC,
+                entity: UserVariable::NAME,
+                python_module: "ceres.user_variable",
+                fields: UserVariable::FIELDS,
+                columns: UserVariable::COLUMNS,
+                doc: UserVariable::DOC,
                 delegated: &[],
                 key: &["user_id", "name"],
                 fixed: &["user_id"],
                 order: &["name"],
+                computed: &[],
+            },
+            Self::UserInvites => Schema {
+                name: self.name(),
+                entity: UserInvite::NAME,
+                python_module: "ceres.user_invite",
+                fields: UserInvite::FIELDS,
+                columns: UserInvite::COLUMNS,
+                doc: UserInvite::DOC,
+                delegated: &[],
+                key: &["user_id"],
+                fixed: &["user_id"],
+                order: &["created"],
+                computed: &[],
+            },
+            Self::UserPasswordResets => Schema {
+                name: self.name(),
+                entity: UserPasswordReset::NAME,
+                python_module: "ceres.user_password_reset",
+                fields: UserPasswordReset::FIELDS,
+                columns: UserPasswordReset::COLUMNS,
+                doc: UserPasswordReset::DOC,
+                delegated: &[],
+                key: &["user_id"],
+                fixed: &["user_id"],
+                order: &["created"],
                 computed: &[],
             },
             Self::Workspaces => Schema {
@@ -154,7 +189,7 @@ impl EntityTable {
                     Computed {
                         key: "placed_on_engine",
                         column: "scope",
-                        shape: Shape::Literal("~"),
+                        shape: Shape::Literal("@"),
                         doc: "Filter by whether the workspace is placed on the engine \
                               root rather than a component.",
                     },
@@ -245,7 +280,9 @@ impl EntityTable {
         match self {
             Self::Users => Entities::Users(Vec::new()),
             Self::Variables => Entities::Variables(Vec::new()),
-            Self::Settings => Entities::Settings(Vec::new()),
+            Self::UserVariables => Entities::UserVariables(Vec::new()),
+            Self::UserInvites => Entities::UserInvites(Vec::new()),
+            Self::UserPasswordResets => Entities::UserPasswordResets(Vec::new()),
             Self::Workspaces => Entities::Workspaces(Vec::new()),
             Self::WorkspaceEdits => Entities::WorkspaceEdits(Vec::new()),
             Self::Groups => Entities::Groups(Vec::new()),
@@ -261,7 +298,9 @@ pub(crate) fn table_of(entities: &Entities) -> EntityTable {
     match entities {
         Entities::Users(_) => EntityTable::Users,
         Entities::Variables(_) => EntityTable::Variables,
-        Entities::Settings(_) => EntityTable::Settings,
+        Entities::UserVariables(_) => EntityTable::UserVariables,
+        Entities::UserInvites(_) => EntityTable::UserInvites,
+        Entities::UserPasswordResets(_) => EntityTable::UserPasswordResets,
         Entities::Workspaces(_) => EntityTable::Workspaces,
         Entities::WorkspaceEdits(_) => EntityTable::WorkspaceEdits,
         Entities::Groups(_) => EntityTable::Groups,
@@ -294,12 +333,37 @@ impl FromRow for Variable {
     }
 }
 
-impl FromRow for Setting {
+impl FromRow for UserVariable {
     fn from_row<R: FieldRead>(row: &R) -> Result<Self, Error> {
-        Ok(Setting {
+        Ok(UserVariable {
             user_id: row.uuid("user_id")?,
             name: row.text("name")?,
             value: row.json("value")?,
+            revision: row.integer("revision")?,
+        })
+    }
+}
+
+impl FromRow for UserInvite {
+    fn from_row<R: FieldRead>(row: &R) -> Result<Self, Error> {
+        Ok(UserInvite {
+            user_id: row.uuid("user_id")?,
+            token: row.text("token")?,
+            expires: row.timestamp("expires")?,
+            created: row.timestamp("created")?,
+            inviter_id: row.optional_uuid("inviter_id")?,
+        })
+    }
+}
+
+impl FromRow for UserPasswordReset {
+    fn from_row<R: FieldRead>(row: &R) -> Result<Self, Error> {
+        Ok(UserPasswordReset {
+            user_id: row.uuid("user_id")?,
+            token: row.text("token")?,
+            expires: row.timestamp("expires")?,
+            created: row.timestamp("created")?,
+            requester_id: row.optional_uuid("requester_id")?,
         })
     }
 }
@@ -314,6 +378,7 @@ impl FromRow for Workspace {
             scope: Address::trusted(row.text("scope")?),
             owner_id: row.optional_uuid("owner_id")?,
             show_when_logged_out: row.boolean("show_when_logged_out")?,
+            global_dashboard: row.boolean("global_dashboard")?,
             data: row.object("data", "a workspace's data")?,
         })
     }
@@ -375,7 +440,9 @@ pub(crate) fn decode<R: FieldRead>(table: EntityTable, rows: Vec<R>) -> Result<E
     match table {
         EntityTable::Users => decoded(&rows).map(Entities::Users),
         EntityTable::Variables => decoded(&rows).map(Entities::Variables),
-        EntityTable::Settings => decoded(&rows).map(Entities::Settings),
+        EntityTable::UserVariables => decoded(&rows).map(Entities::UserVariables),
+        EntityTable::UserInvites => decoded(&rows).map(Entities::UserInvites),
+        EntityTable::UserPasswordResets => decoded(&rows).map(Entities::UserPasswordResets),
         EntityTable::Workspaces => decoded(&rows).map(Entities::Workspaces),
         EntityTable::WorkspaceEdits => decoded(&rows).map(Entities::WorkspaceEdits),
         EntityTable::Groups => decoded(&rows).map(Entities::Groups),
@@ -413,7 +480,10 @@ mod tests {
     #[test]
     fn composite_keys_name_every_key_column() {
         assert_eq!(EntityTable::Variables.schema().key, &["address", "name"]);
-        assert_eq!(EntityTable::Settings.schema().key, &["user_id", "name"]);
+        assert_eq!(
+            EntityTable::UserVariables.schema().key,
+            &["user_id", "name"]
+        );
         assert_eq!(EntityTable::Workspaces.schema().key, &["id"]);
     }
 }

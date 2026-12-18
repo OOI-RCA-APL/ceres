@@ -1,11 +1,6 @@
-from typing import TYPE_CHECKING
-
 from ceres import Variable
 from tests import testing
 from tests.testing import FilterTestGroup, execute_filter_test
-
-if TYPE_CHECKING:
-    from ceres.variable import VariableFilterArgs
 
 
 async def test_variable_address_filtering():
@@ -17,7 +12,7 @@ async def test_variable_name_filtering():
 
 
 async def test_variable_internal_filtering():
-    group: FilterTestGroup[VariableFilterArgs] = {
+    group: FilterTestGroup = {
         "order": "name",
         "entities": {
             "a": {"name": "__enabled__"},
@@ -47,7 +42,7 @@ def test_variable_values_store_as_passed():
 
 
 async def test_variable_value_filtering():
-    group: FilterTestGroup[VariableFilterArgs] = {
+    group: FilterTestGroup = {
         "order": "name",
         "entities": {
             "ab": {"name": "ab", "value": {"a": 1, "b": 2}},

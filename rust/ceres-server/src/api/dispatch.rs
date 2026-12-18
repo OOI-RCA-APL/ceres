@@ -67,7 +67,6 @@ macro_rules! host_routes {
             $(, params($($field:ident => $host:literal: $kind:ident),+))?
             $(, body: $body:literal)?
             $(, status: $status:literal)?
-            $(, scrub: $scrub:literal)?
         ;
     )*) => {
         $(path_struct!($(#[doc = $doc])* $name, $path, [$($($field),+)?]);)*
@@ -99,7 +98,6 @@ macro_rules! host_routes {
                         parameters: vec![$($(($host, path.$field, Kind::$kind)),+)?],
                         body: (false $(|| $body)?).then_some(bytes),
                         status: 200 $(- 200 + $status)?,
-                        scrub: false $(|| $scrub)?,
                     }
                     .respond(&state, &headers, query)
                     .await
@@ -112,8 +110,14 @@ macro_rules! host_routes {
 }
 
 host_routes! {
-    /// Reload the engine's configuration, which returns it and so scrubs it.
-    ReloadEngine: typed_post "/api/reload" => Gate::Admin, "engine.reload", scrub: true;
+    /// Answer the engine's current state, such as its write backlog.
+    EngineMember: typed_get "/api/engine" => Gate::Authenticated, "engine.get";
+    /// Answer the engine's metrics between `after` and `before`, each measurement of the
+    /// last hour and one stored summary per period before it.
+    EngineMetrics: typed_get "/api/engine/metrics" => Gate::Authenticated, "engine.metrics";
+    /// Reload the engine's configuration and answer the changes, or with `dry_run` only plan
+    /// them.
+    ReloadEngine: typed_post "/api/reload" => Gate::Admin, "engine.reload", body: true;
     /// Start matching components.
     StartComponents: typed_post "/api/start" => Gate::Authenticated, "engine.start", body: true;
     /// Stop matching components.
@@ -147,6 +151,18 @@ host_routes! {
     /// Delete a user.
     UsersDelete: typed_delete "/api/users/{id}" => Gate::Admin, "users.delete",
         params(id => "id": Uuid);
+    /// Create a user without a password and issue the invite that lets them set one.
+    UsersInvite: typed_post "/api/users/invite" => Gate::Admin, "users.invite", body: true,
+        status: 201;
+    /// Replace a user's invite with a new one, its token shown once.
+    UsersInviteAgain: typed_post "/api/users/{id}/invite" => Gate::Admin, "users.invite_again",
+        params(id => "id": Uuid);
+    /// Issue a password reset for a user, mailing its link when the engine sends mail, its
+    /// token shown once.
+    UsersReset: typed_post "/api/users/{id}/reset" => Gate::Admin, "users.reset",
+        params(id => "id": Uuid);
+    /// List the invites not yet accepted, without their tokens.
+    UserInvitesCollection: typed_get "/api/user-invites" => Gate::Admin, "user_invites.list";
 
     /// List groups.
     GroupsCollection: typed_get "/api/groups" => Gate::Authenticated, "groups.list";
@@ -242,11 +258,22 @@ host_routes! {
         Gate::SelfOrAdmin("user_id"), "edits.delete",
         params(id => "user_id": Uuid, second => "workspace_id": Uuid);
 
-    /// Fetch one setting, the operation applying its own actor rules.
-    SettingsMember: typed_get "/api/settings/{id}/{second}" => Gate::Open, "settings.get",
-        params(id => "user_id": Raw, second => "name": Raw);
-    /// Assign a setting, the operation applying its own actor rules.
-    SettingsAssign: typed_put "/api/settings" => Gate::Open, "settings.assign", body: true;
+    /// List a user's variables, those whose names start with `prefix` when it is given.
+    UserVariablesCollection: typed_get "/api/users/{id}/variables" =>
+        Gate::SelfOrAdmin("user_id"), "user_variables.list", params(id => "user_id": Uuid);
+    /// Fetch one user variable with its revision. A name holding `/` is percent-encoded.
+    UserVariablesMember: typed_get "/api/users/{id}/variables/{second}" =>
+        Gate::SelfOrAdmin("user_id"), "user_variables.get",
+        params(id => "user_id": Uuid, second => "name": Raw);
+    /// Write a user variable if it is still at the revision the writer read, answering 409
+    /// with the current revision when another write came first.
+    UserVariablesAssign: typed_put "/api/users/{id}/variables/{second}" =>
+        Gate::SelfOrAdmin("user_id"), "user_variables.assign",
+        params(id => "user_id": Uuid, second => "name": Raw), body: true;
+    /// Delete a user variable.
+    UserVariablesDelete: typed_delete "/api/users/{id}/variables/{second}" =>
+        Gate::SelfOrAdmin("user_id"), "user_variables.delete",
+        params(id => "user_id": Uuid, second => "name": Raw);
     /// List alert statistics.
     StatisticsCollection: typed_get "/api/statistics" => Gate::Authenticated, "statistics.list";
     /// Fetch one component's status.
@@ -270,6 +297,10 @@ host_routes! {
     /// List one component's scheduled jobs.
     ComponentsJobs: typed_get "/api/components/{id}/jobs" => Gate::Authenticated,
         "components.jobs", params(id => "address": Raw);
+    /// Answer what one component's connections received and what it ran between `after` and
+    /// `before`, per measurement for the last hour and per stored period before it.
+    ComponentsMetrics: typed_get "/api/components/{id}/metrics" => Gate::Authenticated,
+        "components.metrics", params(id => "address": Raw);
     /// List one component's exporters.
     ExportersCollection: typed_get "/api/components/{id}/exporters" => Gate::Authenticated,
         "exporters.list", params(id => "address": Raw);
@@ -346,8 +377,6 @@ pub(crate) struct Dispatch {
     body: Option<Bytes>,
     /// The success status, 201 on the routes that create.
     status: u16,
-    /// Whether the payload drops credential fields before serving.
-    scrub: bool,
 }
 
 impl Dispatch {
@@ -377,7 +406,6 @@ impl Dispatch {
                 .collect(),
             body: None,
             status: 200,
-            scrub: false,
         }
     }
 
@@ -389,28 +417,15 @@ impl Dispatch {
         query: Option<String>,
     ) -> Result<Response, ApiError> {
         let Self {
-            status,
-            scrub,
-            operation,
-            ..
+            status, operation, ..
         } = self;
         match self.answer(state, headers, query).await? {
-            Answer::Payload(payload) => {
-                // An operation answering with configuration drops its credentials
-                // because reading the configuration is not permission to take the
-                // signing secret.
-                let payload = if scrub {
-                    crate::scrub::scrub_json(&payload)
-                } else {
-                    payload
-                };
-                Ok((
-                    StatusCode::from_u16(status).unwrap_or(StatusCode::OK),
-                    [(header::CONTENT_TYPE, "application/json")],
-                    payload,
-                )
-                    .into_response())
-            }
+            Answer::Payload(payload) => Ok((
+                StatusCode::from_u16(status).unwrap_or(StatusCode::OK),
+                [(header::CONTENT_TYPE, "application/json")],
+                payload,
+            )
+                .into_response()),
             // A described response carries the status the output declared so a route's
             // own created-status override does not apply to it.
             Answer::Served(served) => Ok(served.serve(&state.host).await),

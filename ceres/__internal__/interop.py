@@ -152,3 +152,9 @@ class RustConfigModel:
     def __deepcopy__(self, memo: dict[int, Any]) -> Self:
         """Return the instance itself, configuration values are immutable."""
         return self
+
+    def __replace__(self, **changes: Any) -> Self:
+        """Return a copy with `changes` applied, of this class rather than its native base,
+        whose own `__replace__` would drop the Pydantic wiring."""
+        fields = {key.replace("-", "_"): value for key, value in self.__to_dict__().items()}
+        return type(self)(**(fields | changes))

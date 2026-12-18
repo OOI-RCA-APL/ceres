@@ -3,12 +3,16 @@ from collections import defaultdict, deque
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime
+from time import monotonic
 from typing import TYPE_CHECKING
 from uuid import UUID
 
 from ceres.__internal__.utilities.collections import group_by
 
 if TYPE_CHECKING:
+    from pathlib import Path
+
+    from ceres.__internal__.core import RecordBacklog, RecordBacklogStatus, RecordTable
     from ceres.address import Address
     from ceres.database import Database
     from ceres.entity import Entity, EntityType
@@ -80,12 +84,75 @@ class Flush:
     """Event that is set when this flush completes, allowing waiters to proceed."""
 
 
+@dataclass(slots=True, frozen=True)
+class BacklogSettings:
+    """How much a writer's backlog holds in memory, and where it spools the rest."""
+
+    memory: int
+    """Encoded bytes held in memory before records spill to `directory`."""
+
+    limit: int
+    """Encoded bytes held in memory when the spool fails, past which records drop."""
+
+    directory: Path | None
+    """The spool directory, `None` to hold everything in memory."""
+
+
+@dataclass(slots=True, frozen=True)
+class WriteFailed:
+    """The database stopped being writable."""
+
+    error: BaseException
+
+
+@dataclass(slots=True, frozen=True)
+class WriteRecovered:
+    """The database is writable again after refusing writes."""
+
+    held: int
+    """Records the backlog still holds."""
+
+
+@dataclass(slots=True, frozen=True)
+class BacklogDropped:
+    """Records dropped to keep the backlog's memory under its limit."""
+
+    dropped: Sequence[tuple[str, int]]
+    """Counts by class name."""
+
+
+@dataclass(slots=True, frozen=True)
+class SpoolFailed:
+    """The spool could not take records, which stay in memory."""
+
+    error: str
+
+
+@dataclass(slots=True, frozen=True)
+class SpoolSkipped:
+    """A spool file that could not be read, skipped and left on disk."""
+
+    path: Path
+    error: str
+
+
+type WriterReport = WriteFailed | WriteRecovered | BacklogDropped | SpoolFailed | SpoolSkipped
+"""Something a writer tells its node, which logs it."""
+
+_RETRY_FIRST = 1.0
+"""Seconds before the first retry of a backlog write the database refused."""
+
+_RETRY_MOST = 60.0
+"""The longest wait between retries, which double from `_RETRY_FIRST`."""
+
+
 class Writer:
     """Buffer entity writes and flush them to the database in ordered batches.
 
-    Maintain an internal buffer of entities. When flushed, move the buffered entities into a
-    sequential flush queue so that writes happen in order. On failure, prepend unwritten entities
-    back into the next flush or the buffer so no data is lost.
+    A flush the database refuses moves its records into the backlog, as does every flush while
+    the backlog holds records, so records reach the database in arrival order. The backlog
+    drains one chunk at a time, backing off while the database keeps refusing. A writer without
+    backlog settings puts a refused flush back in its buffer instead.
     """
 
     __slots__ = (
@@ -94,13 +161,27 @@ class Writer:
         "_flushes",
         "_settled",
         "_subscribers",
+        "_settings",
+        "_report",
+        "_backlog",
+        "_failing",
+        "_retry_delay",
+        "_retry_at",
     )
 
-    def __init__(self, database: Callable[[], Database], /) -> None:
-        """Initialize the writer with a factory that provides a database connection.
+    def __init__(
+        self,
+        database: Callable[[], Database],
+        /,
+        settings: Callable[[], BacklogSettings | None] = lambda: None,
+        report: Callable[[WriterReport], None] = lambda report: None,
+    ) -> None:
+        """Initialize the writer.
 
         Args:
             database: A callable that returns the `Database` instance to write to.
+            settings: A callable that returns the backlog's settings, or `None` for no backlog.
+            report: Called with each failure, recovery and loss the writer sees.
         """
         self._database = database
         self._buffer: list[Entity] = []
@@ -108,6 +189,12 @@ class Writer:
         self._settled = AsyncEvent()
         self._settled.set()
         self._subscribers: list[FlushSubscriber] = []
+        self._settings = settings
+        self._report = report
+        self._backlog: RecordBacklog | None = None
+        self._failing = False
+        self._retry_delay = _RETRY_FIRST
+        self._retry_at = 0.0
 
     @property
     def empty(self) -> bool:
@@ -162,12 +249,9 @@ class Writer:
     async def flush(self) -> None:
         """Flush buffered entities to the database.
 
-        Move the current buffer into a flush queue entry and write the entities within a database
-        transaction. Wait for any prior flush to complete before writing. On database error,
-        prepend the unwritten entities to the next pending flush or back into the buffer.
-
-        Raises:
-            DatabaseError: If the database write fails, after requeuing the entities.
+        Move the current buffer into a flush queue entry and write it once any earlier flush
+        completes. A refused write, and every flush while the backlog holds records, goes into
+        the backlog instead.
         """
         # Get the previous flush object if there is one.
         previous = self._flushes[-1] if self._flushes else None
@@ -191,20 +275,21 @@ class Writer:
             if previous:
                 await previous.event.wait()
 
+            backlog = self._open_backlog()
+            if backlog is not None and not backlog.empty:
+                self._defer(flush.entities)
+                return
+
             try:
                 database = self._database()
                 if not await self._write_natively(database, flush.entities):
                     await self._write_entities(database, flush.entities)
-            except write_failures():
-                if len(self._flushes) > 1:
-                    next = self._flushes[1].entities
-                else:
-                    next = self._buffer
-
-                next[0:0] = flush.entities
-                raise
+            except write_failures() as error:
+                self._fail(error)
+                self._defer(flush.entities)
             else:
-                self._notify(flush.entities)
+                self._recover()
+                self._notify(self._summary(flush.entities))
         finally:
             # Notify the flush attempt is over.
             flush.event.set()
@@ -214,6 +299,99 @@ class Writer:
             # the "flushed" event.
             if not self._buffer and not self._flushes:
                 self._settled.set()
+
+    async def drain(self) -> None:
+        """Write the backlog's oldest records once a retry is due.
+
+        A refused write doubles the wait before the next, from one second up to a minute.
+        """
+        backlog = self._open_backlog()
+        if backlog is None or backlog.empty or monotonic() < self._retry_at:
+            return
+
+        try:
+            database = self._database()
+            await database.ready()
+            written = await backlog.drain(database._record_writer())
+        except (*write_failures(), OSError) as error:
+            self._fail(error)
+            self._retry_at = monotonic() + self._retry_delay
+            self._retry_delay = min(self._retry_delay * 2, _RETRY_MOST)
+        else:
+            self._recover()
+            if written:
+                self._notify(self._written_summary(written))
+        finally:
+            for path, error in backlog.take_skipped():
+                self._report(SpoolSkipped(path, error))
+
+    def persist(self) -> None:
+        """Move what the backlog holds in memory to its spool, for a later process to write."""
+        if self._backlog is None:
+            return
+
+        try:
+            self._backlog.persist()
+        except OSError as error:
+            self._report(SpoolFailed(str(error)))
+
+    @property
+    def backlog(self) -> RecordBacklogStatus | None:
+        """The backlog's size, `None` for a writer without one or before it opens."""
+        return self._backlog.status if self._backlog is not None else None
+
+    def _open_backlog(self) -> RecordBacklog | None:
+        """Open the backlog on first use, which reads the spool an earlier process left, and
+        keep its limits current with the settings."""
+        settings = self._settings()
+        if settings is None:
+            return None
+
+        if self._backlog is None:
+            from ceres.__internal__.core import RecordBacklog
+
+            try:
+                self._backlog = RecordBacklog(settings.memory, settings.limit, settings.directory)
+            except OSError as error:
+                # An unreadable spool directory leaves the backlog in memory.
+                self._report(SpoolFailed(str(error)))
+                self._backlog = RecordBacklog(settings.memory, settings.limit)
+        else:
+            self._backlog.set_limits(settings.memory, settings.limit)
+
+        return self._backlog
+
+    def _defer(self, entities: list[Entity]) -> None:
+        """Hold refused entities in the backlog, or in the buffer for what it cannot hold."""
+        backlog = self._open_backlog()
+        groups, others = self._partition(entities)
+        if backlog is None:
+            others = entities
+        elif groups:
+            outcome = backlog.push(list(groups.items()))
+            if outcome.spool_error is not None:
+                self._report(SpoolFailed(outcome.spool_error))
+            if outcome.dropped:
+                self._report(BacklogDropped(outcome.dropped))
+
+        if others:
+            # The next flush writes these first, ahead of what arrived after them.
+            following = self._flushes[1].entities if len(self._flushes) > 1 else self._buffer
+            following[0:0] = others
+            self._settled.clear()
+
+    def _fail(self, error: BaseException) -> None:
+        if not self._failing:
+            self._failing = True
+            self._report(WriteFailed(error))
+
+    def _recover(self) -> None:
+        self._retry_delay = _RETRY_FIRST
+        self._retry_at = 0.0
+        if self._failing:
+            self._failing = False
+            status = self.backlog
+            self._report(WriteRecovered(status.records if status is not None else 0))
 
     async def settle(self) -> None:
         """Wait until all buffered and in-flight entities have been flushed.
@@ -225,15 +403,28 @@ class Writer:
 
         await self._settled.wait()
 
-    def _notify(self, entities: Iterable[Entity]) -> None:
-        """Tell each subscriber which records a flush just wrote."""
-        if not self._subscribers:
+    def _notify(self, summary: FlushSummary) -> None:
+        """Tell each subscriber which records a write just stored."""
+        if not self._subscribers or not summary:
             return
+
+        from ceres.logs import get_logger
+
+        for subscriber in tuple(self._subscribers):
+            try:
+                subscriber(summary)
+            except Exception:
+                get_logger("ceres.database").exception("A flush subscriber failed.")
+
+    def _summary(self, entities: Iterable[Entity]) -> FlushSummary:
+        """Summarize the records among written entities, for subscribers."""
+        if not self._subscribers:
+            return {}
 
         from ceres.__internal__.record import BaseRecord
         from ceres.alert import Alert
         from ceres.entity import EntityType
-        from ceres.logs import LogEntry, get_logger
+        from ceres.logs import LogEntry
         from ceres.message import Message
         from ceres.particle import Particle
 
@@ -254,23 +445,40 @@ class Writer:
             if kind is not None:
                 summary[kind, record.address].append((record.timestamp, record.id))
 
-        if not summary:
-            return
+        return summary
 
-        for subscriber in tuple(self._subscribers):
-            try:
-                subscriber(summary)
-            except Exception:
-                get_logger("ceres.database").exception("A flush subscriber failed.")
+    def _written_summary(
+        self, written: Iterable[tuple[RecordTable, str, datetime, UUID]]
+    ) -> FlushSummary:
+        """Summarize the records a backlog drain wrote, for subscribers."""
+        if not self._subscribers:
+            return {}
 
-    async def _write_natively(self, database: Database, entities: list[Entity]) -> bool:
-        """Write a whole flush through the native engine, or report that it cannot.
+        from ceres.__internal__.core import RecordTable
+        from ceres.address import Address
+        from ceres.entity import EntityType
 
-        A flush is atomic so it only goes native when every entity in it is an exact
-        record type the native engine holds. Anything else sends the entire flush down
-        the query layer path instead. A native execution failure raises because the
-        parity suites hold the two engines to identical semantics and a silent fallback
-        would hide exactly the drift they exist to catch.
+        kinds = {
+            RecordTable.MESSAGES: EntityType.MESSAGE,
+            RecordTable.PARTICLES: EntityType.PARTICLE,
+            RecordTable.ALERTS: EntityType.ALERT,
+            RecordTable.LOGS: EntityType.LOG_ENTRY,
+        }
+
+        summary: defaultdict[tuple[EntityType, Address], list[FlushKey]] = defaultdict(list)
+        for table, address, timestamp, id in written:
+            summary[kinds[table], Address(address)].append((timestamp, id))
+
+        return summary
+
+    @staticmethod
+    def _partition(
+        entities: Iterable[Entity],
+    ) -> tuple[dict[RecordTable, list[Entity]], list[Entity]]:
+        """Split entities into the groups the native record writer takes and the rest.
+
+        The native writer takes the exact record types, except a particle with a typed payload,
+        which serializes through Pydantic and so only through the query layer.
         """
         from ceres.__internal__.core import RecordTable
         from ceres.alert import Alert
@@ -286,16 +494,30 @@ class Writer:
         }
 
         groups: defaultdict[RecordTable, list[Entity]] = defaultdict(list)
+        others: list[Entity] = []
         for entity in entities:
             table = tables.get(type(entity))
-            if table is None:
-                return False
+            if table is None or (
+                isinstance(entity, Particle) and isinstance(entity.data, ParticleData)
+            ):
+                others.append(entity)
+            else:
+                groups[table].append(entity)
 
-            # A typed payload serializes through Pydantic, which only the query layer runs.
-            if isinstance(entity, Particle) and isinstance(entity.data, ParticleData):
-                return False
+        return groups, others
 
-            groups[table].append(entity)
+    async def _write_natively(self, database: Database, entities: list[Entity]) -> bool:
+        """Write a whole flush through the native engine, or report that it cannot.
+
+        A flush is atomic so it only goes native when every entity in it is one the native
+        engine holds. Anything else sends the entire flush down the query layer path instead.
+        A native execution failure raises because the parity suites hold the two engines to
+        identical semantics and a silent fallback would hide exactly the drift they exist to
+        catch.
+        """
+        groups, others = self._partition(entities)
+        if others:
+            return False
 
         # A flush can precede every query, and an unmigrated database has no tables or file.
         await database.ready()

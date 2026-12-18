@@ -436,18 +436,6 @@ VariableEvent: TypeAlias = VariableAssignedEvent
 """Union of variable-related events."""
 
 
-class SettingAssignedEvent(Event, slots=True):
-    """Emitted when a `Setting`'s value is assigned."""
-
-    type: Literal["setting-assigned"] = "setting-assigned"
-    setting: Setting
-    """The setting that was assigned."""
-
-
-SettingEvent: TypeAlias = SettingAssignedEvent
-"""Union of setting-related events."""
-
-
 class RoutineStartedEvent(Event, slots=True):
     """Emitted when a routine begins running."""
 
@@ -1057,7 +1045,6 @@ from ceres.alert import Alert  # noqa: E402
 from ceres.logs import LogEntry  # noqa: E402
 from ceres.message import Message  # noqa: E402
 from ceres.particle import Particle  # noqa: E402
-from ceres.setting import Setting  # noqa: E402
 from ceres.variable import Variable  # noqa: E402
 
 if TYPE_CHECKING:
@@ -1138,9 +1125,9 @@ class EventManager(BaseNodeManager):
         """Return an output channel filtered to events that are instances of any of `classes`."""
         return self._events.every(cls, *classes)
 
-    def where(self, where: Callable[[Event], bool], /) -> OutputChannel[Event]:
-        """Return an output channel filtered by the given predicate."""
-        return self._events.where(where)
+    def keep(self, keep: Callable[[Event], bool], /) -> OutputChannel[Event]:
+        """Return an output channel of the events for which `keep` returns truthy."""
+        return self._events.keep(keep)
 
     def map[O](self, transform: Callable[[Event], O], /) -> OutputChannel[O]:
         """Return an output channel that applies `transform` to every emitted event."""

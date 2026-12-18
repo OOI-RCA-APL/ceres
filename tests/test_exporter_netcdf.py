@@ -257,8 +257,8 @@ async def test_overwrite_writes_the_database_alone(tmp_path: Path) -> None:
     await exported.store(gauge(-60, id=9), lost, gauge(20, id=2))
     await exported.run()
 
-    await exported.component.system.particles.where(id=lost.id).delete()
-    await exported.component.system.particles.where(id=UUID(int=2)).delete()
+    await exported.component.system.particles.where(Particle.id == lost.id).delete()
+    await exported.component.system.particles.where(Particle.id == UUID(int=2)).delete()
     await exported.store(gauge(5, id=3), gauge(20, 9.5, id=2))
     await exported.run()
 

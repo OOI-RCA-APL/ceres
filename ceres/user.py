@@ -1,4 +1,4 @@
-from typing import TYPE_CHECKING, ClassVar, Unpack, override
+from typing import TYPE_CHECKING, ClassVar, override
 
 from ceres.__internal__.entity import (
     BaseEntityManager,
@@ -13,9 +13,9 @@ from ceres.__internal__.models.users import (
     UserCreate,
     UserField,
     UserFilter,
-    UserFilterArgs,
     UserOrder,
     UserUpdate,
+    UserWhere,
 )
 from ceres.data import PasswordHash
 
@@ -23,6 +23,7 @@ if TYPE_CHECKING:
     from uuid import UUID
 
     from ceres.__internal__.protocols import DatabaseSource, NodeSource
+    from ceres.condition import ConditionInput
 
 __all__ = [
     "User",
@@ -42,10 +43,9 @@ class _BaseUserQuery(
     @override
     def where(  # type: ignore
         self,
-        filter: UserFilter | None = None,
-        **kwargs: Unpack[UserFilterArgs],
+        *conditions: ConditionInput[User, UserWhere] | UserFilter,
     ) -> UserQuery:
-        return super().where(filter, **kwargs)
+        return super().where(*conditions)
 
     async def _maybe_hash_password(self, password: str) -> PasswordHash:
         from ceres.__internal__.auth import verify_password_hash
@@ -88,7 +88,6 @@ class UserManager(
         UserCreate,
         UserUpdate,
         UserFilter,
-        UserFilterArgs,
     ],
     _BaseUserQuery,
 ):
@@ -108,7 +107,7 @@ class UserManager(
         Returns:
             The matching user, or `None` if no user with that id exists.
         """
-        return await self.where(id=id).first()
+        return await self.where(User.id == id).first()
 
     @override
     async def _create_transform(self, data: UserCreate) -> User:
@@ -144,7 +143,7 @@ class User(
     Create = UserCreate
     Update = UserUpdate
     Filter = UserFilter
-    FilterArgs = UserFilterArgs
+    Where = UserWhere
     Field = UserField
     Order = UserOrder
 

@@ -11,7 +11,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 
 use crate::cli::{ExportArgs, ExportConflict, ExportRangeMode, PlaybackArgs, RangeArgs};
-use crate::client::{Client, encode};
+use crate::client::{Client, encode, parse};
 use crate::error::{Result, fail, failure};
 use crate::output::{Cell, Output, Table};
 use crate::project::Project;
@@ -613,10 +613,6 @@ pub(crate) fn export_loaded(
     output.write("No engine is running, so the next one to start exports the loaded records.");
 
     Ok(())
-}
-
-fn parse<T: serde::de::DeserializeOwned>(body: &str) -> Result<T> {
-    serde_json::from_str(body).map_err(|error| failure!("Received an invalid response. {error}"))
 }
 
 #[cfg(test)]

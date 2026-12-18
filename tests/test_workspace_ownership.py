@@ -43,7 +43,9 @@ async def test_filter_by_owner_selects_only_that_users_workspaces() -> None:
     theirs = await database.workspaces.create(Workspace.Create(name="theirs", owner_id=second.id))
     shared = await database.workspaces.create(Workspace.Create(name="shared"))
 
-    found = {current.id for current in await database.workspaces.where(owner_id=first.id)}
+    found = {
+        current.id for current in await database.workspaces.where(Workspace.owner_id == first.id)
+    }
     assert found == {mine.id}
     assert theirs.id not in found
     assert shared.id not in found
@@ -59,8 +61,8 @@ async def test_filter_by_owned_separates_owned_from_shared() -> None:
     owned = await database.workspaces.create(Workspace.Create(name="owned", owner_id=user.id))
     shared = await database.workspaces.create(Workspace.Create(name="shared"))
 
-    only_owned = {current.id for current in await database.workspaces.where(owned=True)}
-    only_shared = {current.id for current in await database.workspaces.where(owned=False)}
+    only_owned = {current.id for current in await database.workspaces.where(Workspace.owned)}
+    only_shared = {current.id for current in await database.workspaces.where(~Workspace.owned)}
 
     assert only_owned == {owned.id}
     assert only_shared == {shared.id}
@@ -75,9 +77,12 @@ async def test_filter_by_show_when_logged_out_separates_visible_from_hidden() ->
     )
     hidden = await database.workspaces.create(Workspace.Create(name="hidden"))
 
-    shown = {current.id for current in await database.workspaces.where(show_when_logged_out=True)}
+    shown = {
+        current.id for current in await database.workspaces.where(Workspace.show_when_logged_out)
+    }
     not_shown = {
-        current.id for current in await database.workspaces.where(show_when_logged_out=False)
+        current.id
+        for current in await database.workspaces.where(Workspace.show_when_logged_out == False)  # noqa: E712
     }
 
     assert shown == {visible.id}
@@ -93,8 +98,8 @@ async def test_deleting_a_user_deletes_their_private_workspaces() -> None:
     )
     workspace = await database.workspaces.create(Workspace.Create(name="scratch", owner_id=user.id))
 
-    await database.users.where(id=user.id).delete()
+    await database.users.where(User.id == user.id).delete()
 
-    assert await database.workspaces.where(id=workspace.id).first() is None
+    assert await database.workspaces.where(Workspace.id == workspace.id).first() is None
 
     await database.dispose()

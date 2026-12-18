@@ -9,7 +9,7 @@ const { current = null, disabled = false } = defineProps<{
   disabled?: boolean
 }>()
 
-/** The chosen location, `~` for Global, null before anything is chosen. */
+/** The chosen location, `@` for Global, null before anything is chosen. */
 let value = $(defineModel<string | null>({ default: null }))
 
 const engine = useEngine()
@@ -21,7 +21,7 @@ const options = $computed<Option[]>(() => [
   {
     label: 'Global',
     value: engineRoot,
-    icon: icons.home,
+    icon: icons.global,
     isCurrent: current === engineRoot,
   },
   ...engine.components.all.map((component) => {

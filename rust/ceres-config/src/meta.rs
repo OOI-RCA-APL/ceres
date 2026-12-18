@@ -5,10 +5,14 @@ use std::path::Path;
 use serde::Deserialize;
 
 use crate::database::{DatabaseConfig, RawDatabaseConfig};
+use crate::email::{EmailConfig, RawEmailConfig};
 use crate::error::{Problem, Problems};
 use crate::logging::{LoggingConfig, RawLoggingConfig};
 use crate::server::{RawServerConfig, ServerConfig};
-use crate::types::{ConsoleConfig, RawConsoleConfig, RawServiceConfig, ServiceConfig};
+use crate::types::{
+    ConsoleConfig, EngineConfig, RawConsoleConfig, RawEngineConfig, RawSchedulingConfig,
+    RawServiceConfig, SchedulingConfig, ServiceConfig,
+};
 
 /// The engine-level sections of a project configuration.
 ///
@@ -21,6 +25,10 @@ pub struct ConfigMeta {
     pub server: ServerConfig,
     pub logging: LoggingConfig,
     pub database: DatabaseConfig,
+    pub scheduling: SchedulingConfig,
+    pub engine: EngineConfig,
+    /// Absent when the engine sends no mail.
+    pub email: Option<EmailConfig>,
 }
 
 /// The raw deserialized form of [`ConfigMeta`].
@@ -32,6 +40,9 @@ struct RawConfigMeta {
     server: Option<yaml_serde::Value>,
     logging: Option<yaml_serde::Value>,
     database: Option<yaml_serde::Value>,
+    scheduling: Option<yaml_serde::Value>,
+    engine: Option<yaml_serde::Value>,
+    email: Option<yaml_serde::Value>,
 }
 
 impl ConfigMeta {
@@ -82,6 +93,24 @@ impl ConfigMeta {
             "database",
             &mut problems,
         );
+        let scheduling = validate_section::<RawSchedulingConfig, SchedulingConfig>(
+            raw.scheduling,
+            "scheduling",
+            &mut problems,
+        );
+        let engine =
+            validate_section::<RawEngineConfig, EngineConfig>(raw.engine, "engine", &mut problems);
+        let email = validate_optional_section::<RawEmailConfig, EmailConfig>(
+            raw.email,
+            "email",
+            &mut problems,
+        );
+        if email.is_some() && console.url.is_none() {
+            problems.push(Problem::new(
+                "console.url",
+                "is required with `email` because links in mail point at it.",
+            ));
+        }
 
         problems.into_result(Self {
             service,
@@ -89,6 +118,9 @@ impl ConfigMeta {
             server,
             logging,
             database,
+            scheduling,
+            engine,
+            email,
         })
     }
 }
@@ -106,23 +138,36 @@ where
     Raw: for<'a> Deserialize<'a>,
     Validated: TryFrom<Raw, Error = Problems> + Default,
 {
-    let Some(value) = value else {
-        return Validated::default();
-    };
+    validate_optional_section::<Raw, Validated>(value, section, problems).unwrap_or_default()
+}
 
+/// Deserialize and validate one configuration section that has no default.
+///
+/// Returns `None` when the section is absent or invalid, with any problems recorded under the
+/// section's name.
+fn validate_optional_section<Raw, Validated>(
+    value: Option<yaml_serde::Value>,
+    section: &str,
+    problems: &mut Problems,
+) -> Option<Validated>
+where
+    Raw: for<'a> Deserialize<'a>,
+    Validated: TryFrom<Raw, Error = Problems>,
+{
+    let value = value?;
     let raw: Raw = match yaml_serde::from_value(value) {
         Ok(raw) => raw,
         Err(error) => {
             problems.push(Problem::new(section, error.to_string()));
-            return Validated::default();
+            return None;
         }
     };
 
     match Validated::try_from(raw) {
-        Ok(validated) => validated,
+        Ok(validated) => Some(validated),
         Err(section_problems) => {
             problems.absorb(section_problems, section);
-            Validated::default()
+            None
         }
     }
 }
@@ -142,6 +187,24 @@ mod tests {
         assert_eq!(meta.service.name.unwrap().as_str(), "probe");
         assert_eq!(meta.console.title.as_deref(), Some("Probe"));
         assert_eq!(meta.server.console_listener(), Some(("http", 8080)));
+    }
+
+    #[test]
+    fn email_needs_the_console_address() {
+        let email = "email:\n  host: mail\n  sender: ceres@example.com\n";
+        let problems = ConfigMeta::parse(email).unwrap_err();
+        assert_eq!(problems.0[0].location, "console.url");
+
+        let meta = ConfigMeta::parse(&format!(
+            "{email}console:\n  url: https://ceres.example.com/\n"
+        ))
+        .unwrap();
+        assert_eq!(
+            meta.console.url.as_deref(),
+            Some("https://ceres.example.com")
+        );
+        assert_eq!(meta.email.unwrap().host, "mail");
+        assert!(ConfigMeta::parse("console:\n  url: /relative\n").is_err());
     }
 
     #[test]

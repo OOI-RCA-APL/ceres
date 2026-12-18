@@ -50,7 +50,7 @@ class PendingExport(DataObject):
 class _PendingRun:
     """One exporter's run over every entry it takes with the same modes."""
 
-    system: ComponentSystem
+    owner: Engine | ComponentSystem
     exporter: str
     first: datetime
     last: datetime
@@ -62,30 +62,33 @@ class _PendingRun:
 async def export_pending(engine: Engine, entries: Sequence[PendingExport]) -> None:
     """Run every exporter that exports the entries' records over the times they cover.
 
-    An exporter of an entry's kind on a running component whose address contains the entry's
-    takes it. Each exporter runs once per pair of modes, from the oldest record of the entries
-    it takes to the newest, so a load across many addresses writes each file once. An entry no
-    exporter takes is dropped. Each run logs one line, and so does each dropped entry and each
-    run that fails, with the command that retries it.
+    An exporter of an entry's kind on the engine, or on a running component whose address
+    contains the entry's, takes it. Each exporter runs once per pair of modes, from the oldest
+    record of the entries it takes to the newest, so a load across many addresses writes each
+    file once. An entry no exporter takes is dropped. Each run logs one line, and so does each
+    dropped entry and each run that fails, with the command that retries it.
     """
+    owners: list[Engine | ComponentSystem] = [
+        engine,
+        *(component.system for component in engine.get_components(running=True)),
+    ]
     runs: dict[tuple[Address, str, ExportConflict, ExportRangeMode], _PendingRun] = {}
     for entry in entries:
         taken = False
-        for component in engine.get_components(running=True):
-            system = component.system
-            if not system.address.contains(entry.address):
+        for owner in owners:
+            if not owner.address.contains(entry.address):
                 continue
 
-            for exporter in system.exporters.get_all():
+            for exporter in owner.exporters.get_all():
                 if exporter.exports != entry.kind:
                     continue
 
                 taken = True
-                key = (system.address, exporter.name, entry.on_conflict, entry.range_mode)
+                key = (owner.address, exporter.name, entry.on_conflict, entry.range_mode)
                 run = runs.get(key)
                 if run is None:
                     runs[key] = _PendingRun(
-                        system,
+                        owner,
                         exporter.name,
                         entry.first,
                         entry.last,
@@ -107,11 +110,11 @@ async def export_pending(engine: Engine, entries: Sequence[PendingExport]) -> No
     for run in runs.values():
         addresses = ", ".join(f"'{address}'" for address in run.addresses)
         retry = (
-            f"`ceres export {run.system.address} {run.exporter} --after "
+            f"`ceres export {run.owner.address} {run.exporter} --after "
             f"{run.first.isoformat()} --before {(run.last + TICK).isoformat()}`"
         )
         try:
-            finished = await run.system.exporters.run(
+            finished = await run.owner.exporters.run(
                 run.exporter,
                 run.first,
                 run.last + TICK,
@@ -125,21 +128,21 @@ async def export_pending(engine: Engine, entries: Sequence[PendingExport]) -> No
                 else f"refused the run. {error}"
             )
             engine.log.warning(
-                f"Exporter '{run.exporter}' of '{run.system.address}' {reason}, so it skips the "
+                f"Exporter '{run.exporter}' of '{run.owner.address}' {reason}, so it skips the "
                 f"loaded records of {addresses}. Run {retry} to export them."
             )
             continue
 
         if finished.exception is not None:
             engine.log.warning(
-                f"Exporter '{run.exporter}' of '{run.system.address}' failed to export the "
+                f"Exporter '{run.exporter}' of '{run.owner.address}' failed to export the "
                 f"loaded records of {addresses}: {finished.exception}. Run {retry} to retry."
             )
             continue
 
         engine.log.info(
             f"Exported the loaded records of {addresses} {_span(run.first, run.last)} through "
-            f"'{run.system.address}' '{run.exporter}'"
+            f"'{run.owner.address}' '{run.exporter}'"
         )
 
 

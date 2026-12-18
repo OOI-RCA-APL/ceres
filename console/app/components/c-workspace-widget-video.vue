@@ -1074,7 +1074,7 @@ useEventListener('beforeunload', () => {
     />
     <div
       v-if="reconnect.isReconnecting && !isUnloading"
-      class="bg-default/80 text-muted absolute top-2 right-2 flex items-center gap-1 rounded-md px-2 py-1 text-[11px]"
+      class="bg-default/80 text-muted absolute top-2 right-2 flex items-center gap-1 rounded-md px-2 py-1 text-2xs"
     >
       <c-icon
         v-if="reconnect.countdown == null"

@@ -215,6 +215,22 @@ export function roundTo(number: number, increment: number, offset: number = 0) {
   return Math.round((number - offset) / increment) * increment + offset
 }
 
+/** `size` bytes in the largest binary unit that keeps the number at one or more, or blank. */
+export function formatByteSize(size: number | null): string {
+  if (size == null) {
+    return ''
+  }
+
+  const units = ['B', 'KiB', 'MiB', 'GiB', 'TiB']
+  const power = size < 1 ? 0 : Math.min(Math.floor(Math.log2(size) / 10), units.length - 1)
+  return `${(size / 1024 ** power).toFixed(power === 0 ? 0 : 1)} ${units[power]}`
+}
+
+/** A duration of `seconds`, in whole milliseconds under a second and in seconds above it. */
+export function formatSeconds(seconds: number): string {
+  return seconds < 1 ? `${formatNumber(seconds * 1000, 0)} ms` : `${formatNumber(seconds, 2)} s`
+}
+
 /** Render `value` to at most `decimals` places, grouped, and without trailing zeros.
 
 A reading that lands on a whole number reads as one, so a gauge sitting at 15568 does not pad
@@ -253,8 +269,9 @@ export function getHttpUrl(relative: string) {
   return originUrl(window.location.protocol.startsWith('https') ? 'https' : 'http', relative)
 }
 
+/** `text` as title-cased words, split at `-`, `_`, whitespace and a camelCase hump. */
 export function toTitle(text: string): string {
-  return titleCase(text.replace(/[-_ \t\n\r]+/g, ' '))
+  return titleCase(text.replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/[-_ \t\n\r]+/g, ' '))
 }
 
 /** Put `text` on the clipboard. Call it inside the click that asked, before any `await`, since a

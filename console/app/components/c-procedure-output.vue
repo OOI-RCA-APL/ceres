@@ -50,7 +50,7 @@ const highlighted = $computed(() => highlight(json, 'json'))
     <!-- eslint-disable vue/no-v-html -->
     <!-- prettier-ignore -->
     <pre
-      class="border-default bg-elevated/50 m-0 max-h-80 overflow-auto rounded-md border px-2 py-1.5 text-[12px] leading-normal"
+      class="border-default bg-elevated/50 m-0 max-h-80 overflow-auto rounded-md border px-2 py-1.5 text-xs leading-normal"
     ><code v-html="highlighted" /></pre>
     <!-- eslint-enable vue/no-v-html -->
   </div>

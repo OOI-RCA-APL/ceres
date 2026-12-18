@@ -49,6 +49,28 @@
       "CREATE UNIQUE INDEX pk_alerts ON alerts USING btree (id)"
     ]
   },
+  "engine_metrics": {
+    "columns": [
+      {
+        "default": null,
+        "name": "timestamp",
+        "nullable": false,
+        "type": "timestamp with time zone"
+      },
+      {
+        "default": null,
+        "name": "metrics",
+        "nullable": false,
+        "type": "jsonb"
+      }
+    ],
+    "constraints": [
+      "PRIMARY KEY (\"timestamp\")"
+    ],
+    "indexes": [
+      "CREATE UNIQUE INDEX pk_engine_metrics ON engine_metrics USING btree (\"timestamp\")"
+    ]
+  },
   "group_memberships": {
     "columns": [
       {
@@ -310,7 +332,99 @@
       "CREATE UNIQUE INDEX pk_particles ON particles USING btree (id)"
     ]
   },
-  "settings": {
+  "record_counts": {
+    "columns": [
+      {
+        "default": null,
+        "name": "table_name",
+        "nullable": false,
+        "type": "text"
+      },
+      {
+        "default": null,
+        "name": "hour",
+        "nullable": false,
+        "type": "timestamp without time zone"
+      },
+      {
+        "default": null,
+        "name": "address",
+        "nullable": false,
+        "type": "text"
+      },
+      {
+        "default": null,
+        "name": "connection",
+        "nullable": false,
+        "type": "text"
+      },
+      {
+        "default": null,
+        "name": "direction",
+        "nullable": false,
+        "type": "text"
+      },
+      {
+        "default": null,
+        "name": "level",
+        "nullable": false,
+        "type": "text"
+      },
+      {
+        "default": null,
+        "name": "type",
+        "nullable": false,
+        "type": "text"
+      },
+      {
+        "default": null,
+        "name": "count",
+        "nullable": false,
+        "type": "bigint"
+      },
+      {
+        "default": null,
+        "name": "bytes",
+        "nullable": false,
+        "type": "bigint"
+      }
+    ],
+    "constraints": [
+      "PRIMARY KEY (table_name, hour, address, connection, direction, level, type)"
+    ],
+    "indexes": [
+      "CREATE UNIQUE INDEX pk_record_counts ON record_counts USING btree (table_name, hour, address, connection, direction, level, type)"
+    ]
+  },
+  "record_hours": {
+    "columns": [
+      {
+        "default": null,
+        "name": "table_name",
+        "nullable": false,
+        "type": "text"
+      },
+      {
+        "default": null,
+        "name": "hour",
+        "nullable": false,
+        "type": "timestamp without time zone"
+      },
+      {
+        "default": null,
+        "name": "generation",
+        "nullable": false,
+        "type": "bigint"
+      }
+    ],
+    "constraints": [
+      "PRIMARY KEY (table_name, hour)"
+    ],
+    "indexes": [
+      "CREATE UNIQUE INDEX pk_record_hours ON record_hours USING btree (table_name, hour)"
+    ]
+  },
+  "user_invites": {
     "columns": [
       {
         "default": null,
@@ -320,23 +434,82 @@
       },
       {
         "default": null,
-        "name": "name",
+        "name": "token",
         "nullable": false,
         "type": "text"
       },
       {
         "default": null,
-        "name": "value",
+        "name": "expires",
         "nullable": false,
-        "type": "json"
+        "type": "timestamp with time zone"
+      },
+      {
+        "default": null,
+        "name": "created",
+        "nullable": false,
+        "type": "timestamp with time zone"
+      },
+      {
+        "default": null,
+        "name": "inviter_id",
+        "nullable": true,
+        "type": "uuid"
       }
     ],
     "constraints": [
+      "FOREIGN KEY (inviter_id) REFERENCES users(id) ON UPDATE CASCADE ON DELETE SET NULL",
       "FOREIGN KEY (user_id) REFERENCES users(id) ON UPDATE CASCADE ON DELETE CASCADE",
-      "PRIMARY KEY (user_id, name)"
+      "PRIMARY KEY (user_id)",
+      "UNIQUE (token)"
     ],
     "indexes": [
-      "CREATE UNIQUE INDEX pk_settings ON settings USING btree (user_id, name)"
+      "CREATE UNIQUE INDEX pk_user_invites ON user_invites USING btree (user_id)",
+      "CREATE UNIQUE INDEX uq_user_invites__token ON user_invites USING btree (token)"
+    ]
+  },
+  "user_password_resets": {
+    "columns": [
+      {
+        "default": null,
+        "name": "user_id",
+        "nullable": false,
+        "type": "uuid"
+      },
+      {
+        "default": null,
+        "name": "token",
+        "nullable": false,
+        "type": "text"
+      },
+      {
+        "default": null,
+        "name": "expires",
+        "nullable": false,
+        "type": "timestamp with time zone"
+      },
+      {
+        "default": null,
+        "name": "created",
+        "nullable": false,
+        "type": "timestamp with time zone"
+      },
+      {
+        "default": null,
+        "name": "requester_id",
+        "nullable": true,
+        "type": "uuid"
+      }
+    ],
+    "constraints": [
+      "FOREIGN KEY (requester_id) REFERENCES users(id) ON UPDATE CASCADE ON DELETE SET NULL",
+      "FOREIGN KEY (user_id) REFERENCES users(id) ON UPDATE CASCADE ON DELETE CASCADE",
+      "PRIMARY KEY (user_id)",
+      "UNIQUE (token)"
+    ],
+    "indexes": [
+      "CREATE UNIQUE INDEX pk_user_password_resets ON user_password_resets USING btree (user_id)",
+      "CREATE UNIQUE INDEX uq_user_password_resets__token ON user_password_resets USING btree (token)"
     ]
   },
   "user_permissions": {
@@ -374,6 +547,41 @@
     ],
     "indexes": [
       "CREATE UNIQUE INDEX pk_user_permissions ON user_permissions USING btree (user_id, target_type, target)"
+    ]
+  },
+  "user_variables": {
+    "columns": [
+      {
+        "default": null,
+        "name": "user_id",
+        "nullable": false,
+        "type": "uuid"
+      },
+      {
+        "default": null,
+        "name": "name",
+        "nullable": false,
+        "type": "text"
+      },
+      {
+        "default": null,
+        "name": "value",
+        "nullable": false,
+        "type": "json"
+      },
+      {
+        "default": "1",
+        "name": "revision",
+        "nullable": false,
+        "type": "bigint"
+      }
+    ],
+    "constraints": [
+      "FOREIGN KEY (user_id) REFERENCES users(id) ON UPDATE CASCADE ON DELETE CASCADE",
+      "PRIMARY KEY (user_id, name)"
+    ],
+    "indexes": [
+      "CREATE UNIQUE INDEX pk_user_variables ON user_variables USING btree (user_id, name)"
     ]
   },
   "users": {
@@ -504,7 +712,7 @@
         "type": "json"
       },
       {
-        "default": "'~'::text",
+        "default": "'@'::text",
         "name": "scope",
         "nullable": false,
         "type": "text"
@@ -518,6 +726,12 @@
       {
         "default": "false",
         "name": "show_when_logged_out",
+        "nullable": false,
+        "type": "boolean"
+      },
+      {
+        "default": "false",
+        "name": "global_dashboard",
         "nullable": false,
         "type": "boolean"
       }

@@ -1,0 +1,231 @@
+# Conditions in every written form, each entry with the canonical tree its forms parse to. Every
+# condition parser checks itself against this one file.
+#
+# `values` are structured forms, as configuration and REST JSON hold them. `texts` are what
+# the CLI's `--where` takes: one condition such as `data.depth > 10`, or a flow tree.
+# `canonical` is the form a condition serializes to and parses back from.
+
+- table: particles
+  canonical: {data.depth: {gt: 10}}
+  values:
+    - {data.depth: {gt: 10}}
+    - [{data.depth: {gt: 10}}]
+    - {and: [{data.depth: {gt: 10}}]}
+    - {data: {depth: {gt: 10}}}
+  texts:
+    - data.depth > 10
+    - data.depth gt 10
+    - "{data.depth: {gt: 10}}"
+    - "{data: {depth: {gt: 10}}}"
+
+- table: particles
+  canonical: {and: [{data.depth: {gt: 10}}, {"data.tags[0]": {eq: a}}]}
+  values:
+    - {data: {depth: {gt: 10}, "tags[0]": a}}
+  texts:
+    - "{data: {depth: {gt: 10}, 'tags[0]': a}}"
+
+- table: particles
+  canonical: {data.depth: {eq: 10}}
+  values:
+    - {data.depth: 10}
+    - {data.depth: {eq: 10}}
+    - {data.depth: [10]}
+  texts:
+    - data.depth = 10
+    - data.depth == 10
+    - data.depth eq 10
+
+- table: particles
+  canonical: {data.depth: {eq: "10"}}
+  values:
+    - {data.depth: "10"}
+  texts:
+    - data.depth = "10"
+    - "data.depth = '10'"
+
+- table: particles
+  canonical: {data.depth: {ge: 1, lt: 2}}
+  values:
+    - {data.depth: {ge: 1, lt: 2}}
+    - {data.depth: {and: [{ge: 1}, {lt: 2}]}}
+  texts:
+    - "{data.depth: {ge: 1, lt: 2}}"
+
+- table: particles
+  canonical: {data.depth: {or: [{lt: 0}, {gt: 50}]}}
+  values:
+    - {data.depth: {or: [{lt: 0}, {gt: 50}]}}
+  texts:
+    - "{data.depth: {or: [{lt: 0}, {gt: 50}]}}"
+
+- table: particles
+  canonical: {data.depth: {not: {ge: 0}}}
+  values:
+    - {data.depth: {not: {ge: 0}}}
+  texts:
+    - "{data.depth: {not: {ge: 0}}}"
+
+- table: particles
+  canonical: {not: {data.depth: {ge: 0}}}
+  values:
+    - {not: {data.depth: {ge: 0}}}
+  texts:
+    - "{not: {data.depth: {ge: 0}}}"
+
+- table: particles
+  canonical: {data.alarm: {exists: false}}
+  values:
+    - {data.alarm: {exists: false}}
+  texts:
+    - data.alarm missing
+
+- table: particles
+  canonical: {data.alarm: {exists: true}}
+  values:
+    - {data.alarm: {exists: true}}
+  texts:
+    - data.alarm exists
+
+- table: particles
+  canonical: {type: {eq: [status, reading]}}
+  values:
+    - {type: [status, reading]}
+    - {type: {eq: [status, reading]}}
+  texts:
+    - type = [status, reading]
+
+- table: particles
+  canonical: {type: {ne: [status, reading]}}
+  values:
+    - {type: {ne: [status, reading]}}
+  texts:
+    - type != [status, reading]
+
+- table: particles
+  canonical: {type: {istarts-with: read}}
+  values:
+    - {type: {istarts-with: read}}
+  texts:
+    - type istarts-with read
+
+- table: particles
+  canonical: {data.name: {starts-with: nor}}
+  values:
+    - {data.name: {starts-with: nor}}
+  texts:
+    - data.name starts-with nor
+
+# A position in an array.
+- table: particles
+  canonical: {"data.tags[0]": {eq: a}}
+  values:
+    - {"data.tags[0]": a}
+  texts:
+    - data.tags[0] = a
+
+# A key named "0" in an object, never a position.
+- table: particles
+  canonical: {data.tags.0: {eq: a}}
+  values:
+    - {"data.tags['0']": a}
+    - {data.tags.0: a}
+  texts:
+    - data.tags.0 = a
+
+- table: particles
+  canonical: {"data['odd key']": {eq: here}}
+  values:
+    - {"data['odd key']": here}
+  texts:
+    - "data['odd key'] = here"
+
+# A list inside a list compares the whole array, a bare list is any of its items.
+- table: particles
+  canonical: {data.tags: {eq: [[a, b]]}}
+  values:
+    - {data.tags: [[a, b]]}
+    - {data.tags: {eq: [[a, b]]}}
+  texts:
+    - "{data.tags: [[a, b]]}"
+
+- table: particles
+  canonical: {or: [{data.on: {eq: true}}, {type: {eq: status}}]}
+  values:
+    - {or: [{data.on: true}, {type: status}]}
+  texts:
+    - "{or: [{data.on: true}, {type: status}]}"
+
+- table: particles
+  canonical: {and: [{type: {eq: reading}}, {address: {eq: "@a"}}]}
+  values:
+    - [{type: reading}, {address: "@a"}]
+    - {and: [{type: reading}, {address: "@a"}]}
+  texts:
+    - "[{type: reading}, {address: '@a'}]"
+
+- table: particles
+  canonical: {address: {eq: "@a:all"}}
+  values:
+    - {address: "@a:all"}
+  texts:
+    - address = @a:all
+    - "address = '@a:all'"
+
+- table: particles
+  canonical: {age: {lt: 1h}}
+  values:
+    - {age: {lt: 1h}}
+  texts:
+    - age < 1h
+
+- table: particles
+  canonical: {age: {le: 30m}}
+  values:
+    - {age: {le: 30m}}
+    - {after: 30m}
+  texts:
+    - age <= 30m
+
+- table: particles
+  canonical: {timestamp: {ge: "2026-01-01T00:00:00.000000Z"}}
+  values:
+    - {timestamp: {ge: "2026-01-01T00:00:00Z"}}
+    - {after: "2026-01-01T00:00:00Z"}
+  texts:
+    - timestamp >= 2026-01-01T00:00:00Z
+
+- table: particles
+  canonical: {timestamp.hour: {ge: 6}}
+  values:
+    - {timestamp.hour: {ge: 6}}
+  texts:
+    - timestamp.hour >= 6
+
+- table: logs
+  canonical: {level: {ge: warning}}
+  values:
+    - {level: {ge: warning}}
+  texts:
+    - level >= warning
+
+- table: logs
+  canonical: {content: {icontains: fault}}
+  values:
+    - {content: {icontains: fault}}
+  texts:
+    - content icontains fault
+
+- table: messages
+  canonical: {direction: {eq: receive}}
+  values:
+    - {direction: receive}
+  texts:
+    - direction = receive
+
+- table: messages
+  canonical: {data: {starts-with: P}}
+  values:
+    - {data: {starts-with: P}}
+  texts:
+    - data starts-with P

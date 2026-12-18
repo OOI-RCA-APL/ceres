@@ -17,7 +17,7 @@ const placement = vi.hoisted(() => ({ scope: '@rig' }))
 vi.mock('@/workspace', () => ({
   useWorkspace: () => ({
     scope: Address.parse(placement.scope),
-    isBound: placement.scope !== '~',
+    isBound: placement.scope !== '@',
   }),
 }))
 
@@ -60,7 +60,7 @@ describe('c-workspace-address-select', () => {
   })
 
   it('shows the placeholder at the engine root, where there is no default', () => {
-    expect(render(null, '~').find('.trigger').text()).toBe('Component')
+    expect(render(null, '@').find('.trigger').text()).toBe('Component')
   })
 
   it('unsets the value when the default is picked and sets any other', async () => {

@@ -577,6 +577,7 @@ _DATA_OBJECT_DEFAULT_CONFIG = DataObjectConfigDict(
 
 def _patch_dataclass_fields() -> None:
     import pydantic
+    from pydantic._internal import _fields
     from pydantic._internal._dataclasses import as_dataclass_field
 
     @wraps(as_dataclass_field)
@@ -588,6 +589,32 @@ def _patch_dataclass_fields() -> None:
         return field
 
     pydantic._internal._dataclasses.as_dataclass_field = patched_as_dataclass_field  # type: ignore
+
+    update_fields_from_docstrings = _fields._update_fields_from_docstrings
+
+    # @workaround pydantic 2.12.5 (unfixed on main for 2.14.4), `_update_fields_from_docstrings`
+    # in `pydantic/_internal/_fields.py` reads attribute docstrings from a dataclass's own source
+    # only, so a field declared on a base, or on the origin of a parametrized generic, has no
+    # description in a subclass's schema and the configuration reference.
+    @wraps(update_fields_from_docstrings)
+    def patched_update_fields_from_docstrings(
+        cls: type[Any], fields: dict[str, FieldInfo], use_inspect: bool = False
+    ) -> None:
+        update_fields_from_docstrings(cls, fields, use_inspect=use_inspect)
+        if not dataclasses.is_dataclass(cls):
+            return
+
+        for name, field in fields.items():
+            if field.description is not None:
+                continue
+
+            for base in cls.__mro__[1:]:
+                inherited: FieldInfo | None = getattr(base, "__pydantic_fields__", {}).get(name)
+                if inherited is not None and inherited.description is not None:
+                    field.description = inherited.description
+                    break
+
+    _fields._update_fields_from_docstrings = patched_update_fields_from_docstrings
 
 
 _patch_dataclass_fields()

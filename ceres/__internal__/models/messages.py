@@ -2,16 +2,19 @@
 
 """Generated models for the `messages` table."""
 
-from typing import TYPE_CHECKING, Annotated, ClassVar, Literal
+from collections.abc import Sequence
+from datetime import datetime, timedelta
+from typing import TYPE_CHECKING, Annotated, ClassVar, Literal, TypedDict
+from uuid import UUID
 
 from ceres.__internal__.record import (
     BaseRecordCreate,
     BaseRecordField,
     BaseRecordFilter,
-    BaseRecordFilterArgs,
     BaseRecordOrder,
     BaseRecordUpdate,
 )
+from ceres.condition import Condition, ConditionField, FieldCriteria
 from ceres.data import (
     BytesFromString,
     BytesToString,
@@ -31,9 +34,9 @@ __all__ = [
     "MessageDirectionRaw",
     "MessageField",
     "MessageFilter",
-    "MessageFilterArgs",
     "MessageOrder",
     "MessageUpdate",
+    "MessageWhere",
 ]
 
 
@@ -86,18 +89,25 @@ type MessageOrder = (
 """Ordering keys accepted by `Message` queries."""
 
 
-class MessageFilterArgs(BaseRecordFilterArgs[MessageField, MessageOrder], total=False):
-    """Keyword-argument form of `MessageFilter` for ergonomic call sites."""
-
-    connection: MaybeSequence[str] | None
-    connection_contains: MaybeSequence[str] | None
-    connection_prefix: MaybeSequence[str] | None
-    connection_suffix: MaybeSequence[str] | None
-    direction: MaybeSequence[MessageDirectionInput] | None
-    data: MaybeSequence[MessageData] | None
-    contains: MaybeSequence[MessageData] | None
-    prefix: MaybeSequence[MessageData] | None
-    suffix: MaybeSequence[MessageData] | None
+MessageWhere = TypedDict(
+    "MessageWhere",
+    {
+        "id": FieldCriteria[UUID],
+        "address": FieldCriteria[str],
+        "timestamp": FieldCriteria[datetime],
+        "connection": FieldCriteria[str],
+        "direction": FieldCriteria[MessageDirectionInput],
+        "data": FieldCriteria[MessageData],
+        "after": datetime | timedelta,
+        "before": datetime | timedelta,
+        "age": FieldCriteria[timedelta],
+        "and": Sequence["MessageWhere | Condition | ConditionField"],
+        "or": Sequence["MessageWhere | Condition | ConditionField"],
+        "not": "MessageWhere | Condition | ConditionField",
+    },
+    total=False,
+)
+"""Conditions on `Message` fields, all of which must hold."""
 
 
 class MessageFilter(BaseRecordFilter["Message", MessageField, MessageOrder]):
@@ -107,22 +117,10 @@ class MessageFilter(BaseRecordFilter["Message", MessageField, MessageOrder]):
 
     connection: MaybeSequence[str] | None = None
     """Filter by `connection` being equal to one or more given connections."""
-    connection_contains: MaybeSequence[str] | None = None
-    """Filter by `connection` containing one or more given substrings."""
-    connection_prefix: MaybeSequence[str] | None = None
-    """Filter by `connection` starting with one or more given prefixes."""
-    connection_suffix: MaybeSequence[str] | None = None
-    """Filter by `connection` ending with one or more given suffixes."""
     direction: MaybeSequence[MessageDirection] | None = None
     """Filter by `direction` being equal to one or more given values."""
     data: MaybeSequence[MessageData] | None = None
     """Filter by `data` being equal to one or more given byte sequences."""
-    contains: MaybeSequence[MessageData] | None = None
-    """Filter by `data` containing one or more given byte substrings."""
-    prefix: MaybeSequence[MessageData] | None = None
-    """Filter by `data` starting with one or more given byte prefixes."""
-    suffix: MaybeSequence[MessageData] | None = None
-    """Filter by `data` ending with one or more given byte suffixes."""
 
 
 class MessageCreate(BaseRecordCreate, slots=True):
@@ -145,5 +143,5 @@ class MessageUpdate(BaseRecordUpdate, total=False):
 
 
 # Present the models as part of the public module that re-exports them.
-for _model in (MessageDirection, MessageCreate, MessageFilter, MessageFilterArgs, MessageUpdate):
+for _model in (MessageDirection, MessageCreate, MessageFilter, MessageUpdate, MessageWhere):
     _model.__module__ = "ceres.message"

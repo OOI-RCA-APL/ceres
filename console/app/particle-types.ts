@@ -4,9 +4,10 @@ import type { MaybeRefOrGetter } from 'vue'
 import { Address } from '@/api/address'
 import type { ParticleTypeInfo } from '@/api/components'
 import { useEngine } from '@/api/engine'
+import type { DataEntry, ParticleDataSource } from '@/data-sources'
 import { describeSchemaType, isType } from '@/schema-form'
 import type { Schema } from '@/schema-form'
-import type { ChartWidgetParticle } from '@/workspace'
+import { useWorkspace } from '@/workspace'
 
 /** Declared particle types for one component address, from the store behind `useEngine`.
 
@@ -23,6 +24,41 @@ function declaredParticleTypes(
   } catch {
     return []
   }
+}
+
+/** The component addresses a picker offers: `pinned` alone when given, the component page's case,
+or else every component inside the workspace's scope, all of them for an engine-wide one. A pinned
+value that is not a component address offers none. */
+export function useScopedAddresses(pinned: MaybeRefOrGetter<string | null | undefined>) {
+  const engine = useEngine()
+  // Not called when the address is pinned since the component page hosts a picker outside any
+  // workspace.
+  const workspace = toValue(pinned) == null ? useWorkspace() : null
+
+  const addresses = $computed<Address[]>(() => {
+    const value = toValue(pinned)
+    if (value != null) {
+      try {
+        return [Address.parse(value)]
+      } catch {
+        return []
+      }
+    }
+
+    const all = engine.components.all.map((component) => component.address)
+    const scope = workspace?.scope ?? null
+    if (scope == null || scope.isEngine) {
+      return all
+    }
+
+    const base = scope.toString()
+    return all.filter((address) => {
+      const text = address.toString()
+      return text === base || text.startsWith(`${base}.`)
+    })
+  })
+
+  return { addresses: $$(addresses) }
 }
 
 /** Declared particle types for a component address, read from the components listing. */
@@ -54,28 +90,96 @@ export function useParticleTypesByAddress(addresses: MaybeRefOrGetter<string[]>)
   return { types: $$(types) }
 }
 
-/** Narrow `types` to what a search string matches, case-insensitively.
+/** One entry of a component's data catalog: a declared particle type on one connection.
 
-A type whose own name matches keeps every field, and one matched through its fields keeps
-only those. Fields match on their names and descriptions.
+A type whose records carry several connections becomes one entry per connection, labeled by it,
+so nothing built from an entry mixes two sources. A type one connection produces keeps the
+look of a plain type but still names its connection, and one no connection is known to produce
+reads from every connection, with `connection` null.
 */
-export function filterParticleTypes(types: ParticleTypeInfo[], filter: string): ParticleTypeInfo[] {
-  if (filter === '') {
-    return types
-  }
+export type ParticleTypeEntry = ParticleTypeInfo & {
+  connection: string | null
+  /** The connection's label, set only where the type has several connections to tell apart. */
+  connectionLabel: string | null
+}
 
-  return types.flatMap((type) => {
-    if (type.type.toLowerCase().includes(filter)) {
-      return [type]
+/** The label `address`'s `connection` shows as, its own name when it declares none or the
+component does not list it. */
+export function connectionLabel(
+  engine: ReturnType<typeof useEngine>,
+  address: string,
+  connection: string,
+): string {
+  return engine.components.getConnection(address, connection)?.label ?? connection
+}
+
+/** `types` as catalog entries, in declaration order and each type's connections in the order it
+lists them, labeling a connection through `label`. */
+export function particleTypeEntries(
+  types: ParticleTypeInfo[],
+  label: (connection: string) => string,
+): ParticleTypeEntry[] {
+  return types.flatMap((type): ParticleTypeEntry[] => {
+    if (type.connections.length <= 1) {
+      return [{ ...type, connection: type.connections[0] ?? null, connectionLabel: null }]
     }
 
-    const fields = type.fields.filter(
-      (field) =>
-        field.name.toLowerCase().includes(filter) ||
-        (describeFieldDescription(field.schema) ?? '').toLowerCase().includes(filter),
+    return type.connections.map((connection) => ({
+      ...type,
+      connection,
+      connectionLabel: label(connection),
+    }))
+  })
+}
+
+/** The name an entry shows as, its connection's label leading where it has one. */
+export function describeParticleTypeEntry(entry: ParticleTypeEntry): string {
+  return entry.connectionLabel == null ? entry.type : `${entry.connectionLabel} › ${entry.type}`
+}
+
+/** Narrow `entries` of `address` to what a search string matches, case-insensitively.
+
+Each word of the search must appear somewhere in the text a row composes of its address,
+connection, type and field, so "pres 2" finds the "pressure" field of connection "Pressure 2". An
+entry the search matches without its fields keeps every field, and one matched through its
+fields keeps only those.
+*/
+export function filterParticleEntries(
+  address: string,
+  entries: ParticleTypeEntry[],
+  search: string,
+): ParticleTypeEntry[] {
+  const words = search
+    .toLowerCase()
+    .split(/\s+/)
+    .filter((word) => word !== '')
+  if (words.length === 0) {
+    return entries
+  }
+
+  const matches = (text: string) => words.every((word) => text.includes(word))
+
+  return entries.flatMap((entry) => {
+    const entryText = [
+      address,
+      entry.connectionLabel ?? '',
+      entry.connection ?? '',
+      entry.type,
+      entry.description ?? '',
+    ]
+      .join(' ')
+      .toLowerCase()
+    if (matches(entryText)) {
+      return [entry]
+    }
+
+    const fields = entry.fields.filter((field) =>
+      matches(
+        `${entryText} ${field.name} ${describeFieldDescription(field.schema) ?? ''}`.toLowerCase(),
+      ),
     )
 
-    return fields.length === 0 ? [] : [{ ...type, fields }]
+    return fields.length === 0 ? [] : [{ ...entry, fields }]
   })
 }
 
@@ -99,67 +203,62 @@ export function describeFieldDescription(schema: unknown): string | undefined {
     : undefined
 }
 
-/** The Y axis unit a chart derives when its setting is blank, the units its plotted fields
-declare, joined when they differ. `resolveAddress` maps a particle entry's address selector
-to the concrete address its types are keyed by. */
-function deriveChartUnit(
-  particles: ChartWidgetParticle[],
-  resolveAddress: (address: ChartWidgetParticle['address']) => string | null,
-  typesByAddress: Map<string, ParticleTypeInfo[]>,
-): string {
-  const units = new Set<string>()
-  for (const particle of particles) {
-    const address = resolveAddress(particle.address)
-    const info =
-      address == null
-        ? undefined
-        : typesByAddress.get(address)?.find((type) => type.type === particle.type)
-    if (info == null) {
-      continue
-    }
+/** The unit each particle entry's field declares, by entry ID, which decides the axis a chart
+plots it on and names that axis. An entry declaring none is left out.
 
-    for (const series of particle.series) {
-      const field = info.fields.find((field) => field.name === series.field)
-      const fieldUnit = field == null ? undefined : describeFieldUnit(field.schema)
-      if (fieldUnit != null) {
-        units.add(fieldUnit)
-      }
-    }
-  }
-
-  return [...units].join(', ')
-}
-
-/** The derived Y axis unit for a chart widget, recomputed as its particles change.
-
-Both the chart and its settings dialog show this, so the resolution lives here once.
-`workspace` resolves each particle entry's address selector to the concrete component.
+`workspace` resolves each source's address selector to the concrete component.
 */
-export function useDerivedChartUnit(
-  widget: MaybeRefOrGetter<{ particles?: ChartWidgetParticle[] }>,
+export function useDeclaredUnits(
+  entries: MaybeRefOrGetter<readonly DataEntry[]>,
   workspace: {
     resolveAddress: (
-      value: ChartWidgetParticle['address'],
+      value: ParticleDataSource['address'],
     ) => { toString(): string } | null | undefined
   },
 ) {
-  const particles = $computed(() => toValue(widget).particles ?? [])
-
-  const resolve = (value: ChartWidgetParticle['address']) =>
+  const resolve = (value: ParticleDataSource['address']) =>
     workspace.resolveAddress(value)?.toString() ?? null
 
+  const particles = $computed(() =>
+    toValue(entries).flatMap((entry) =>
+      entry.source.kind === 'particle'
+        ? [{ id: entry.id, source: entry.source, address: resolve(entry.source.address) }]
+        : [],
+    ),
+  )
+
   const addresses = $computed(() =>
-    particles.flatMap((particle) => {
-      const resolved = resolve(particle.address)
-      return resolved == null ? [] : [resolved]
-    }),
+    particles.flatMap(({ address }) => (address == null ? [] : [address])),
   )
 
   const types = $(useParticleTypesByAddress(() => addresses).types)
 
-  const unit = $computed(() => deriveChartUnit(particles, resolve, types))
+  const declared = $computed(() => {
+    const units = new Map<string, string>()
+    for (const { id, source, address } of particles) {
+      const shown = address == null ? [] : (types.get(address) ?? [])
+      const unit = fieldUnit(shown, source.type, source.field)
+      if (unit != null) {
+        units.set(id, unit)
+      }
+    }
 
-  return { unit: $$(unit) }
+    return units as ReadonlyMap<string, string>
+  })
+
+  return { declared: $$(declared) }
+}
+
+/** The unit `type`'s `field` declares among `types`, when it declares one. */
+export function fieldUnit(
+  types: ParticleTypeInfo[],
+  type: string | null | undefined,
+  field: string | null | undefined,
+): string | undefined {
+  const schema = types
+    .find((current) => current.type === type)
+    ?.fields.find((current) => current.name === field)?.schema
+  return schema == null ? undefined : describeFieldUnit(schema)
 }
 
 /** The measurement unit `schema` carries, published by the `Unit()` field marker.

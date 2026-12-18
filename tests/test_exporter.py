@@ -4,7 +4,7 @@ import sys
 from asyncio import Event, sleep
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
-from typing import TYPE_CHECKING, Any, ClassVar, Self, override
+from typing import TYPE_CHECKING, Any, ClassVar, Literal, Self, override
 from uuid import UUID
 
 import pytest
@@ -52,7 +52,7 @@ from ceres.level import Level
 from ceres.logs import LogEntry
 from ceres.message import Message, MessageDirection
 from ceres.mount import Mount
-from ceres.particle import Particle
+from ceres.particle import Particle, ParticleData
 from tests.testing import wait_for_condition
 
 if TYPE_CHECKING:
@@ -137,7 +137,9 @@ class Exported:
                     await system.log._insert(record)
 
     async def delete(self, *records: Message) -> None:
-        await self.component.system.messages.where(id=[record.id for record in records]).delete()
+        await self.component.system.messages.where(
+            Message.id == [record.id for record in records]
+        ).delete()
 
     async def run(
         self,
@@ -277,6 +279,30 @@ def test_fields_are_checked_with_the_config(format: str, fields: str, error: str
     assert error in refusal(format=format, fields=fields)
 
 
+class SoundingData(ParticleData):
+    depth: float
+    note: str = ""
+
+
+class Sounding(Particle[SoundingData]):
+    type: Literal["sounding"] = "sounding"
+
+
+@pytest.mark.parametrize("particle", [Sounding, None])
+def test_fields_take_a_data_path_as_conditions_name_it(
+    particle: type[Sounding] | None,
+) -> None:
+    schema = ExportSchema.create(EntityType.PARTICLE, particle, fields=[("d", "data.depth")])
+
+    assert schema.names == ["d"]
+    assert schema.columns[0].get({"data": {"depth": 3.5, "note": "x"}}) == 3.5
+
+
+def test_a_data_path_the_particle_class_lacks_is_refused() -> None:
+    with pytest.raises(ValueError, match="no field `data.missing`"):
+        ExportSchema.create(EntityType.PARTICLE, Sounding, fields=[("x", "data.missing")])
+
+
 async def test_jsonl_writes_one_object_per_record(tmp_path: Path) -> None:
     exported = Exported.create(tmp_path, format="jsonl")
     await exported.store(message(5, b"a\nb"))
@@ -301,7 +327,9 @@ async def test_overwrite_writes_each_file_from_the_database_alone(tmp_path: Path
     await exported.run()
 
     await exported.delete(lost)
-    await exported.component.system.messages.where(id=UUID(int=2)).update({"data": b"new"})
+    await exported.component.system.messages.where(Message.id == UUID(int=2)).update(
+        {"data": b"new"}
+    )
     run = await exported.run()
 
     lines = exported.files()["2026/01/01/00.csv"].splitlines()
@@ -374,7 +402,9 @@ async def test_skip_leaves_existing_files_and_writes_missing_ones(tmp_path: Path
     await exported.store(oldest(), message(10, b"old", id=1))
     await exported.run()
 
-    await exported.component.system.messages.where(id=UUID(int=1)).update({"data": b"new"})
+    await exported.component.system.messages.where(Message.id == UUID(int=1)).update(
+        {"data": b"new"}
+    )
     await exported.store(message(70, id=2))
     run = await exported.run(on_conflict=ExportConflict.SKIP)
 
@@ -642,8 +672,8 @@ def test_config_refuses_unknown_atoms() -> None:
 
 
 def test_config_refuses_connection_without_a_pinned_connection() -> None:
-    assert "needs a filter that pins one connection" in refusal(path="{connection}/{yyyy}{HH}")
-    config(path="{connection}/{yyyy}/{MM}/{dd}/{HH}", filter={"connection": "a"})
+    assert "needs a `where` that pins one connection" in refusal(path="{connection}/{yyyy}{HH}")
+    config(path="{connection}/{yyyy}/{MM}/{dd}/{HH}", where={"connection": "a"})
 
 
 def test_config_refuses_time_atoms_in_a_whole_period() -> None:
@@ -651,9 +681,8 @@ def test_config_refuses_time_atoms_in_a_whole_period() -> None:
     config(period="all", path="all-100%")
 
 
-def test_config_refuses_filter_order() -> None:
-    assert "cannot set `order`" in refusal(filter={"order": "id"})
-    assert "cannot set `limit`" in refusal(filter={"and": [{"limit": 1}]})
+def test_config_refuses_the_filter_key() -> None:
+    assert "selects records with `where:`" in refusal(filter={"connection": "a"})
 
 
 def test_config_refuses_lookback_without_schedule() -> None:
@@ -718,19 +747,20 @@ async def test_a_whole_period_file_sits_at_the_mount_root(tmp_path: Path) -> Non
 
 
 @pytest.mark.parametrize(
-    "field",
-    ["subsample_every", "subsample", "subsample_select", "timespan", "max_age", "min_age"],
+    "where",
+    [
+        {"age": {"lt": "1h"}},
+        {"after": "1h"},
+        {"before": "1d"},
+        {"or": [{"connection": "a"}, {"not": {"age": {"gt": "1h"}}}]},
+    ],
 )
-def test_config_refuses_filters_that_depend_on_the_query(field: str) -> None:
-    value = {"subsample": 2, "subsample_select": "first"}.get(field, "PT1H")
-    window = {"after": "2026-01-01T00:00:00Z", "before": "2026-01-02T00:00:00Z"}
-    assert f"cannot set `{field}`" in refusal(filter={field: value, **window})
+def test_config_refuses_conditions_that_depend_on_the_time_of_the_run(where: dict) -> None:
+    assert "cannot read `age`" in refusal(where=where)
 
 
-def test_config_refuses_a_nested_filter_that_depends_on_the_query() -> None:
-    assert "cannot set `max_age`" in refusal(
-        filter={"or": [{"connection": "a"}, {"max_age": "PT1H"}]}
-    )
+def test_config_takes_a_window_of_fixed_times() -> None:
+    config(where={"after": "2026-01-01T00:00:00Z", "before": "2026-01-02T00:00:00Z"})
 
 
 def recent(minutes: float, data: bytes = b"ab", id: int = 1) -> Message:
@@ -848,9 +878,7 @@ async def test_a_requeued_batch_reaches_the_file_once_written(
         raise DatabaseUnreachableError(reason="refused")
 
     monkeypatch.setattr(Writer, "_write_natively", unreachable)
-    with pytest.raises(DatabaseUnreachableError):
-        await live.write(recent(10, id=1))
-
+    await live.write(recent(10, id=1))
     await live.write(recent(20, id=2))
 
     assert ids(await live.lines(RECENT_FILE, 2)) == [1, 2]
@@ -1102,6 +1130,18 @@ class Loading:
 
     def get_components(self, **_: Any) -> list[Component]:
         return [self.component]
+
+    @property
+    def address(self) -> Address:
+        return Address.ENGINE
+
+    @property
+    def exporters(self) -> Self:
+        """The engine's own exporters, of which the double has none."""
+        return self
+
+    def get_all(self) -> list[ExporterConfig]:
+        return []
 
     @property
     def log(self) -> Self:

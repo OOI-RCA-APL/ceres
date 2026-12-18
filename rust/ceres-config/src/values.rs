@@ -260,6 +260,30 @@ impl ByteSize {
     }
 }
 
+impl fmt::Display for ByteSize {
+    /// Format in the largest binary unit that keeps the value at least one, such as `1.5 MiB`,
+    /// which [`ByteSize::parse`] reads back.
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        const UNITS: [&str; 5] = ["KiB", "MiB", "GiB", "TiB", "PiB"];
+        if self.0 < 1024 {
+            return write!(formatter, "{} B", self.0);
+        }
+
+        let mut value = self.0 as f64 / 1024.0;
+        let mut unit = UNITS[0];
+        for next in &UNITS[1..] {
+            if value < 1024.0 {
+                break;
+            }
+
+            value /= 1024.0;
+            unit = next;
+        }
+
+        write!(formatter, "{value:.1} {unit}")
+    }
+}
+
 impl Serialize for ByteSize {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         serializer.serialize_u64(self.0)
@@ -436,6 +460,20 @@ mod tests {
         assert_eq!(ByteSize::parse("1KiB").unwrap().bytes(), 1024);
         assert_eq!(ByteSize::parse("2.5MB").unwrap().bytes(), 2_500_000);
         assert!(ByteSize::parse("10 lightyears").is_err());
+    }
+
+    #[test]
+    fn byte_sizes_display_in_binary_units() {
+        assert_eq!(ByteSize::new(500).to_string(), "500 B");
+        assert_eq!(ByteSize::new(1536).to_string(), "1.5 KiB");
+        assert_eq!(ByteSize::new(171 << 20).to_string(), "171.0 MiB");
+        assert_eq!(ByteSize::new(3 << 30).to_string(), "3.0 GiB");
+        assert_eq!(
+            ByteSize::parse(&ByteSize::new(1536).to_string())
+                .unwrap()
+                .bytes(),
+            1536
+        );
     }
 
     #[test]

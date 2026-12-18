@@ -130,7 +130,7 @@ const fieldClass = $computed(() =>
     'font-mono [appearance:textfield]',
     '[&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none',
     form.embedded
-      ? 'text-[10px] md:text-[10px] px-0 py-0 min-w-(--field-columns) [field-sizing:content]'
+      ? 'text-3xs md:text-3xs px-0 py-0 min-w-(--field-columns) [field-sizing:content]'
       : 'text-xs',
   ].join(' '),
 )
@@ -200,7 +200,7 @@ function onInput(value: string | number) {
         autoresize
         :class="form.embedded ? 'w-auto font-mono' : 'w-full font-mono'"
         :model-value="text"
-        :placeholder="format(defaultValue)"
+        :placeholder="form.placeholder ?? format(defaultValue)"
         :rows="1"
         :size="form.embedded ? 'xs' : 'sm'"
         spellcheck="false"
@@ -221,7 +221,7 @@ function onInput(value: string | number) {
     </div>
     <c-description
       v-if="description && !form.embedded"
-      class="mt-1 ml-3 pb-1 text-[11px] text-muted"
+      class="mt-1 ml-3 pb-1 text-2xs text-muted"
       :text="description"
     />
   </div>

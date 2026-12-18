@@ -1,10 +1,13 @@
-import { definitionsFor } from '@/filters/definitions'
 import type { RecordKind } from '@/filters/definitions'
-import { createCondition, isBlock } from '@/filters/model'
-import type { FilterBlock, FilterItem, FilterQuery } from '@/filters/model'
+import { filterQueryModel, isBlock } from '@/filters/model'
+import type { FilterCondition, FilterItem, FilterQuery } from '@/filters/model'
 
-/** A compiled filter, the flat structure the record APIs accept plus `and`/`or` groups. */
+/** A compiled filter: the record APIs' `address` key, which a workspace resolves against its
+placement, and the rest of the query as one `where` condition tree in JSON. */
 export type CompiledFilter = Record<string, unknown>
+
+/** Resolves an address condition's selector, such as a workspace resolving a relative one. */
+export type ConditionAddressResolver = (selector: string) => string
 
 /** Whether a condition value counts as set. Blank text is an unfinished condition, not a
 filter for the empty string. */
@@ -20,80 +23,84 @@ export function hasValue(value: unknown): boolean {
   return true
 }
 
-function compiledItems(items: readonly FilterItem[]): CompiledFilter {
-  const result: CompiledFilter = {}
-  const and: CompiledFilter[] = []
+type ConditionTree = Record<string, unknown>
 
-  for (const item of items) {
-    if (isBlock(item)) {
-      const group = compiledBlock(item)
-      if (group != null) {
-        and.push(group)
-      }
-
-      continue
-    }
-
-    if (!hasValue(item.value)) {
-      continue
-    }
-
-    // A field can only be named once at one level, so a repeat becomes its own and term.
-    if (item.kind in result) {
-      and.push({ [item.kind]: item.value })
-    } else {
-      result[item.kind] = item.value
-    }
+function conditionTree(
+  condition: FilterCondition,
+  resolve: ConditionAddressResolver | undefined,
+): ConditionTree | null {
+  if (!hasValue(condition.value)) {
+    return null
   }
 
-  if (and.length > 0) {
-    result.and = and
+  const value =
+    condition.field === 'address' && resolve != null && typeof condition.value === 'string'
+      ? resolve(condition.value)
+      : condition.value
+
+  return { [condition.field]: { [condition.operator]: value } }
+}
+
+function itemTree(
+  item: FilterItem,
+  resolve: ConditionAddressResolver | undefined,
+): ConditionTree | null {
+  if (!isBlock(item)) {
+    return conditionTree(item, resolve)
+  }
+
+  const children = item.children
+    .map((child) => itemTree(child, resolve))
+    .filter((child) => child != null)
+
+  if (children.length === 0) {
+    return null
+  }
+
+  return children.length === 1 ? children[0]! : { [item.op]: children }
+}
+
+/** Compile the bar's query into the filter the record APIs accept.
+
+Root items are implicitly `and`ed. The first root condition of `address` equal to a selector
+becomes the `address` key, left for the caller to resolve and to default, and every other item
+joins the `where` tree, whose address selectors `resolve` rewrites.
+*/
+export function compileQuery(
+  query: FilterQuery,
+  resolve?: ConditionAddressResolver,
+): CompiledFilter {
+  const lifted = query.find(
+    (item): item is FilterCondition =>
+      !isBlock(item) && item.field === 'address' && item.operator === 'eq' && hasValue(item.value),
+  )
+
+  const trees = query
+    .filter((item) => item !== lifted)
+    .map((item) => itemTree(item, resolve))
+    .filter((tree) => tree != null)
+
+  const result: CompiledFilter = {}
+  if (lifted != null) {
+    result.address = lifted.value
+  }
+
+  if (trees.length > 0) {
+    result.where = JSON.stringify(trees.length === 1 ? trees[0] : { and: trees })
   }
 
   return result
 }
 
-/** A block as one term of its parent's `and` group, or null when it compiles to nothing.
-
-An `or` block's children are alternatives to each other: the engine ORs a node's own
-conditions with each of its `or` children, so the first child stands as the node (through an
-`and` group, which the engine hoists into the node's conditions) and the rest as `or` terms.
-*/
-function compiledBlock(block: FilterBlock): CompiledFilter | null {
-  const children = block.children
-    .map((child) => (isBlock(child) ? compiledBlock(child) : compiledItems([child])))
-    .filter((child): child is CompiledFilter => child != null && Object.keys(child).length > 0)
-
-  if (children.length === 0) {
-    return null
-  }
-  if (children.length === 1) {
-    return children[0]!
-  }
-
-  if (block.op === 'and') {
-    return { and: children }
-  }
-
-  return { and: [children[0]!], or: children.slice(1) }
-}
-
-/** Compile the bar's query into the filter structure the record APIs accept.
-
-Root items are implicitly `and`ed: conditions merge into the top-level fields and blocks
-join as `and` group terms.
-*/
-export function compileQuery(query: FilterQuery): CompiledFilter {
-  return compiledItems(query)
-}
-
 /** Seed a query from a widget's stored flat filter, the migration for workspaces saved
-before the bar existed. Only fields the record kind's registry knows become conditions. */
+before the bar existed. Only fields with a condition counterpart become conditions. */
 export function seedQueryFromFilter(
   filter: Record<string, unknown>,
   recordKind: RecordKind,
 ): FilterQuery {
-  return definitionsFor(recordKind)
-    .filter((definition) => hasValue(filter[definition.kind]))
-    .map((definition) => createCondition(definition.kind, filter[definition.kind]))
+  const stored = Object.entries(filter)
+    .filter(([, value]) => hasValue(value))
+    .map(([kind, value]) => ({ kind, value }))
+
+  return filterQueryModel(recordKind).parse(stored)
 }

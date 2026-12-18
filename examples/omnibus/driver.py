@@ -7,21 +7,29 @@ send commands, and write data to files.
 """
 
 from datetime import timedelta
+from random import random
 from re import compile
-from typing import Literal, override
+from tempfile import NamedTemporaryFile
+from typing import Annotated, Literal, override
 
 from ceres import (
+    BinaryParticle,
     Bound,
+    CancelledError,
     Component,
     Connection,
+    Event,
+    FileOutput,
     Level,
     Message,
     Mount,
     ParseFailed,
     ParticleData,
     GroupedRegexParticle,
+    SplitByChunk,
     SplitByLine,
     StreamingOutput,
+    Unit,
     action,
     listener,
     query,
@@ -30,7 +38,7 @@ from ceres import (
     utc,
 )
 from ceres.concurrency import sleep
-from ceres.data import DataObject, Number, PositiveTimeDelta
+from ceres.data import DataObject, Field, Float32, Number, PositiveTimeDelta, UInt8
 from ceres.event import ConnectedEvent, DisconnectedEvent, ParticleEvent
 from ceres.rtsp import rtsp
 
@@ -38,21 +46,33 @@ from ceres.rtsp import rtsp
 # `ParticleData` defines the structured fields extracted from raw instrument
 # messages. Each field uses the `Number` type, which accepts any numeric value
 # and prefers `int` when the value is integer-valued, falling back to `float`.
+# `Unit` records the unit a field is measured in, which the console shows beside
+# the field and on chart axes and meters.
 
 
 class NavigationData(ParticleData):
-    latitude: Number
-    longitude: Number
-    depth: Number  # Meters
-    heading: Number  # Degrees
-    speed: Number  # Knots
+    latitude: Annotated[Number, Unit("deg")]
+    longitude: Annotated[Number, Unit("deg")]
+    depth: Annotated[Number, Unit("m")]
+    heading: Annotated[Number, Unit("deg")]
+    speed: Annotated[Number, Unit("kn")]
 
 
 class EnvironmentData(ParticleData):
-    temperature: Number  # Degrees Celsius
-    salinity: Number  # PSU
-    pressure: Number  # Decibars
-    dissolved_oxygen: Number  # mL/L
+    temperature: Annotated[Number, Unit("°C")]
+    salinity: Annotated[Number, Unit("PSU")]
+    pressure: Annotated[Number, Unit("dbar")]
+    dissolved_oxygen: Annotated[Number, Unit("mL/L")]
+
+
+# Binary fields use packed types such as `Float32` and `UInt8`, read in
+# declaration order, little-endian unless told otherwise.
+
+
+class PowerData(ParticleData):
+    voltage: Annotated[Float32, Unit("V")]
+    current: Annotated[Float32, Unit("A")]
+    charge: Annotated[UInt8, Unit("%")]
 
 
 # `GroupedRegexParticle` connects a regex pattern to a `ParticleData` class.
@@ -87,6 +107,10 @@ class EnvironmentParticle(GroupedRegexParticle[EnvironmentData]):
     )
 
 
+class PowerParticle(BinaryParticle[PowerData]):
+    type: Literal["sub/power"] = "sub/power"
+
+
 # `DataObject` subclasses are used for structured configuration that can be set
 # in `ceres.yaml`. Ceres automatically converts kebab-case YAML keys to
 # snake_case Python attributes.
@@ -111,6 +135,29 @@ class SubmarineStatus(DataObject):
     latest_speed: float | None = None
 
 
+class Waypoint(DataObject):
+    """A position to steer through on a route."""
+
+    latitude: float = Field(ge=-90, le=90)
+    """Degrees north, negative for south."""
+
+    longitude: float = Field(ge=-180, le=180)
+    """Degrees east, negative for west."""
+
+    hold_seconds: int = Field(default=0, ge=0)
+    """How long to hold position on arrival."""
+
+
+# A custom event, emitted through `self.system.events` and seen by listeners and
+# the console's event stream like any standard one.
+
+
+class NavigationCommandEvent(Event):
+    type: Literal["sub/navigation-command"] = "sub/navigation-command"
+    command: Literal["navigate", "stop", "route"]
+    waypoints: list[Waypoint] = Field(default_factory=list)
+
+
 class OmnibusDriver(Component):
     # Connection fields declare managed connections whose transport source
     # (host/port) is configured in `ceres.yaml`, not in code. This lets the same
@@ -130,9 +177,37 @@ class OmnibusDriver(Component):
         receive_timeout=15,
     )
 
-    # `Mount` is a directory the component writes files into. The path is set in
-    # `ceres.yaml`.
-    output: Mount
+    # A second environment sensor produces the same particle type, so the
+    # console keeps its particles apart from the first's by connection.
+    backup_environment: Bound[Connection] | None = Connection.Field(
+        name="backup-environment",
+        label="Backup Environment",
+        splitter=SplitByLine(),
+        receive_timeout=15,
+    )
+    """The spare environment sensor, whose simulator drops its link now and then."""
+
+    # Binary frames over a UNIX socket, each write one message.
+    power: Bound[Connection] | None = Connection.Field(splitter=SplitByChunk())
+    """The battery monitor."""
+
+    # `Mount` is a directory the component writes files into, listed in the
+    # console's "Files" page. Its path is set in `ceres.yaml`.
+    output: Bound[Mount] = Mount.Field(..., title="Output")
+
+    # The exporters in `ceres.yaml` write here, one folder per day, so the
+    # "Files" page browses the archive by date.
+    archive: Bound[Mount] = Mount.Field(
+        "./local/archive",
+        title="Archive",
+        layout="{yyyy}/{MM}/{dd}",
+        files={"note": "notes/{HH}{mm}{ss}_{sequence}.txt"},
+        atoms=["sequence"],
+    )
+
+    # Shipped with the example and never written, so the console offers it for
+    # viewing only.
+    calibration: Bound[Mount] = Mount.Field("./calibration", writable=False)
 
     # Typed configuration objects populated from `ceres.yaml` arguments.
     depth_limits: DepthLimits
@@ -147,6 +222,7 @@ class OmnibusDriver(Component):
     def __setup__(self) -> None:
         """Initialize mutable state after the component is constructed."""
         self._status = SubmarineStatus()
+        self._notes = 0
 
     # `@sieve(connection)` registers a method as a data parser for a specific
     # connection. Each message received on that connection is passed through
@@ -161,10 +237,28 @@ class OmnibusDriver(Component):
             self.system.log.warning(exception)
             return None
 
-    @sieve(environment)
-    async def parse_environment(self, message: Message) -> EnvironmentParticle | None:
+    def _environment_particle(self, message: Message) -> EnvironmentParticle | None:
         try:
             return EnvironmentParticle.from_message(message)
+        except ParseFailed as exception:
+            self.system.log.warning(exception)
+            return None
+
+    @sieve(environment)
+    async def parse_environment(self, message: Message) -> EnvironmentParticle | None:
+        return self._environment_particle(message)
+
+    # Separate sieves preserve the source connection on each particle.
+    @sieve(backup_environment)
+    async def parse_backup_environment(
+        self, message: Message
+    ) -> EnvironmentParticle | None:
+        return self._environment_particle(message)
+
+    @sieve(power)
+    async def parse_power(self, message: Message) -> PowerParticle | None:
+        try:
+            return PowerParticle.from_message(message)
         except ParseFailed as exception:
             self.system.log.warning(exception)
             return None
@@ -251,7 +345,7 @@ class OmnibusDriver(Component):
                 )
 
             recent_count = await self.system.particles.where(
-                timespan=self.health_check_interval,
+                after=self.health_check_interval,
             ).count()
             self.system.log.info(
                 f"Health check: {recent_count} particles in the last "
@@ -274,10 +368,11 @@ class OmnibusDriver(Component):
 
     @query
     async def recent_navigation(self, limit: int = 10) -> list[dict]:
-        particles = await self.system.particles.where(
-            cls=NavigationData,
-            order="timestamp:desc",
-        ).limit(limit)
+        particles = (
+            await self.system.particles.of(NavigationParticle)
+            .order_by("timestamp:desc")
+            .limit(limit)
+        )
         return [
             {
                 "timestamp": particle.timestamp.isoformat(),
@@ -297,6 +392,50 @@ class OmnibusDriver(Component):
     async def video(self) -> StreamingOutput:
         return await rtsp(self.stream)
 
+    @query(media="text/csv")
+    async def navigation_track(self, limit: int = 1000) -> FileOutput:
+        """Download the most recent navigation fixes as a CSV file.
+
+        Args:
+            limit: How many fixes to include, newest first.
+        """
+        particles = (
+            await self.system.particles.of(NavigationParticle)
+            .order_by("timestamp:desc")
+            .limit(limit)
+        )
+        with NamedTemporaryFile("w", suffix=".csv", delete=False) as file:
+            file.write("timestamp,latitude,longitude,depth\n")
+            for particle in particles:
+                navigation = particle.data
+                file.write(
+                    f"{particle.timestamp.isoformat()},{navigation.latitude},"
+                    f"{navigation.longitude},{navigation.depth}\n"
+                )
+
+        return FileOutput(file.name, http_filename="navigation-track.csv")
+
+    # Each restart policy, beside `health_check` restarting always.
+
+    @routine
+    async def announce(self) -> None:
+        """Run once at start, never restarted."""
+        self.system.log.info("Omnibus submarine online.")
+
+    @routine(restart="on-completed", restart_delay=timedelta(minutes=5))
+    async def report(self) -> None:
+        """Log a status summary and return, restarted every five minutes."""
+        status = await self.status()
+        self.system.log.info(f"Status report: {status}.")
+
+    @routine(restart="on-exception", restart_delay=30)
+    async def watchdog(self) -> None:
+        """Watch the links, crashing now and then to show a routine restarting after an error."""
+        while True:
+            await sleep(60)
+            if random() < 0.1:
+                raise RuntimeError("The watchdog lost track of the links.")
+
     # `@action` exposes a mutating RPC endpoint. Actions can modify state, send
     # commands to instruments, or perform side effects. Like queries, they are
     # accessible from the CLI, web console, and REST API.
@@ -309,6 +448,11 @@ class OmnibusDriver(Component):
 
         command = f"NAV_TO {latitude:.6f} {longitude:.6f}".encode()
         await connection.send(command)
+        self.system.events.emit(
+            NavigationCommandEvent,
+            command="navigate",
+            waypoints=[Waypoint(latitude=latitude, longitude=longitude)],
+        )
         self.system.log.info(
             f"Navigation command sent: heading to ({latitude:.6f}, {longitude:.6f})."
         )
@@ -321,8 +465,110 @@ class OmnibusDriver(Component):
             return {"status": "error", "reason": "Navigation link is not configured."}
 
         await connection.send(b"NAV_STOP")
+        self.system.events.emit(NavigationCommandEvent, command="stop")
         self.system.log.info("Navigation stop command sent.")
         return {"status": "ok"}
+
+    @action
+    async def follow_route(self, waypoints: list[Waypoint], speed: float = 4.0) -> dict:
+        """Steer through each waypoint in turn, holding at each as long as it asks.
+
+        Args:
+            waypoints: The positions to pass, in order.
+            speed: The speed to hold between waypoints, in knots.
+
+        Returns:
+            How many waypoints were reached.
+
+        Raises:
+            ValueError: If the route is empty.
+        """
+        if not waypoints:
+            raise ValueError("A route needs at least one waypoint.")
+
+        self.system.events.emit(
+            NavigationCommandEvent, command="route", waypoints=waypoints
+        )
+        for index, waypoint in enumerate(waypoints, start=1):
+            await self.navigate_to(waypoint.latitude, waypoint.longitude)
+            self.system.log.info(f"Waypoint {index} of {len(waypoints)} at {speed} kn.")
+            await sleep(waypoint.hold_seconds)
+
+        return {"reached": len(waypoints)}
+
+    @action
+    async def survey(self, minutes: int = 2) -> dict:
+        """Sample the water column for a while, reporting progress each ten seconds.
+
+        Cancelling the call from the console stops the survey early and logs where it stopped.
+
+        Args:
+            minutes: How long to survey.
+        """
+        steps = minutes * 6
+        try:
+            for step in range(1, steps + 1):
+                await sleep(10)
+                self.system.log.info(f"Survey {step} of {steps} samples taken.")
+        except CancelledError:
+            self.system.log.warning("Survey cancelled before it finished.")
+            raise
+
+        return {"samples": steps}
+
+    @action
+    async def raise_alarm(
+        self, level: Level, reason: str = "Raised from the console."
+    ) -> dict:
+        """Emit an alert and a log entry at `level`, to see how each level shows.
+
+        Args:
+            level: How severe the alarm is.
+            reason: What the alarm says.
+        """
+        self.system.alerts.emit(level, "sub/manual-alarm", {"reason": reason})
+        match level:
+            case Level.DEBUG:
+                self.system.log.debug(reason)
+            case Level.INFO:
+                self.system.log.info(reason)
+            case Level.WARNING:
+                self.system.log.warning(reason)
+            case Level.ERROR:
+                self.system.log.error(reason)
+            case Level.CRITICAL:
+                self.system.log.critical(reason)
+
+        return {"level": level}
+
+    @action
+    async def write_note(self, text: str) -> dict:
+        """Keep a note in today's archive folder, named by the time and a sequence number.
+
+        Args:
+            text: What the note says.
+        """
+        self._notes += 1
+        path = self.archive.file("note", utc(), {"sequence": self._notes})
+        path.write_text(text + "\n")
+        return {"name": path.name}
+
+    @query
+    async def calibration_coefficients(self) -> str:
+        """Read the instrument coefficients shipped in the read-only calibration mount."""
+        return (self.calibration / "coefficients.yaml").read_text()
+
+    @action
+    async def synchronize_clock(self) -> dict:
+        """Synchronize the instrument clock, failing a third of the time.
+
+        The `synchronize-clock` job in `ceres.yaml` calls it on a schedule with retries, so its
+        failures show retried runs.
+        """
+        if random() < 1 / 3:
+            raise TimeoutError("The instrument clock did not answer.")
+
+        return {"synchronized": utc().isoformat()}
 
     @action
     async def clear_alerts(self, before_seconds: int = 3600) -> dict:

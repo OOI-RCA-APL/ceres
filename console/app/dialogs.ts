@@ -1,6 +1,11 @@
 import { defineStore } from 'pinia'
 
+import type { ReloadPlan } from '@/api/reload'
+import type { IssuedUserInvite, IssuedUserPasswordReset } from '@/api/users'
 import CConfirmDialog, { type ConfirmDialogProps } from '@/components/base/c-confirm-dialog.vue'
+import CAddToWorkspaceDialog, {
+  type AddToWorkspaceDialogProps,
+} from '@/components/c-add-to-workspace-dialog.vue'
 import CChangePasswordDialog from '@/components/c-change-password-dialog.vue'
 import CExportRunDialog, { type ExportRunDialogProps } from '@/components/c-export-run-dialog.vue'
 import CFileInfoDialog, { type FileInfoDialogProps } from '@/components/c-file-info-dialog.vue'
@@ -8,6 +13,9 @@ import CFileNameDialog, { type FileNameDialogProps } from '@/components/c-file-n
 import CFilePlaceDialog, { type FilePlaceDialogProps } from '@/components/c-file-place-dialog.vue'
 import CFilterGroupDialog from '@/components/c-filter-group-dialog.vue'
 import CPlaybackDialog, { type PlaybackDialogProps } from '@/components/c-playback-dialog.vue'
+import CReloadDialog from '@/components/c-reload-dialog.vue'
+import CUserInviteDialog from '@/components/c-user-invite-dialog.vue'
+import CUserResetDialog from '@/components/c-user-reset-dialog.vue'
 import CWorkspaceDialog from '@/components/c-workspace-dialog.vue'
 import CWorkspaceMoveDialog, {
   type WorkspaceMove,
@@ -43,6 +51,10 @@ export const useDialogs = defineStore('dialogs', () => {
   const filePlaceDialog = overlay.create(CFilePlaceDialog)
   const exportRunDialog = overlay.create(CExportRunDialog)
   const playbackDialog = overlay.create(CPlaybackDialog)
+  const reloadDialog = overlay.create(CReloadDialog)
+  const addToWorkspaceDialog = overlay.create(CAddToWorkspaceDialog)
+  const userInviteDialog = overlay.create(CUserInviteDialog)
+  const userResetDialog = overlay.create(CUserResetDialog)
 
   function handleOf<TPayload>(result: Promise<TPayload>): DialogHandle<TPayload> {
     const handle: DialogHandle<TPayload> = {
@@ -86,7 +98,16 @@ export const useDialogs = defineStore('dialogs', () => {
     /** Ask for a range and level and start a playback of a component. Resolves with its ID. */
     playBack: (props: PlaybackDialogProps) =>
       handleOf(playbackDialog.open(props).result) as DialogHandle<string | false>,
+    /** Preview a reload of the configuration file, apply it on confirmation and show what it
+    did. Resolves with the applied plan. */
+    reload: () => handleOf(reloadDialog.open().result) as DialogHandle<ReloadPlan | false>,
     changePassword: (userId: string) => handleOf(changePasswordDialog.open({ userId }).result),
+    /** Invite a new user and show their link, or show the link of an invite already issued.
+    Resolves once a user was invited. */
+    inviteUser: (issued?: IssuedUserInvite) => handleOf(userInviteDialog.open({ issued }).result),
+    /** Show the link of a password reset just issued. */
+    showPasswordReset: (issued: IssuedUserPasswordReset) =>
+      handleOf(userResetDialog.open({ issued }).result),
     /** Ask how two filter chips dropped onto each other should be joined. Resolves with the
     operator.
     */
@@ -117,6 +138,9 @@ export const useDialogs = defineStore('dialogs', () => {
     /** Ask where a workspace goes and whether it moves there or is copied. */
     moveWorkspace: (props: WorkspaceMoveDialogProps) =>
       handleOf(workspaceMoveDialog.open(props).result) as DialogHandle<WorkspaceMove | false>,
+    /** Ask which workspace the given widgets go into. Resolves with it. */
+    addToWorkspace: (widgets: AddToWorkspaceDialogProps['widgets']) =>
+      handleOf(addToWorkspaceDialog.open({ widgets }).result) as DialogHandle<Workspace | false>,
     workspaceSettings: (workspaceId: string) =>
       handleOf(workspaceDialog.open({ workspaceId, action: 'view' }).result),
     duplicateWorkspace: (workspaceId: string, data?: WorkspaceData) =>

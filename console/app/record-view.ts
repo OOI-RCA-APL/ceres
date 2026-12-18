@@ -1,6 +1,7 @@
 import { computed, inject, nextTick, onMounted, onUnmounted, provide, reactive, watch } from 'vue'
 
 import { recordViewContextInjectionKey } from '@/symbols'
+import { cssPixels } from '@/zoom'
 
 export type RecordViewContext = ReturnType<typeof createRecordViewContext>
 
@@ -58,8 +59,8 @@ function createRecordViewContext(hiddenColumns: () => readonly string[]) {
       return
     }
 
-    columnWidths = Array.from(referenceRecord.querySelectorAll('td')).map(
-      (td) => td.getBoundingClientRect().width,
+    columnWidths = Array.from(referenceRecord.querySelectorAll('td')).map((td) =>
+      cssPixels(td.getBoundingClientRect().width),
     )
   }
 

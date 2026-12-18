@@ -49,6 +49,28 @@
     ],
     "statement": "CREATE TABLE alerts ( id CHAR(32) NOT NULL, address TEXT NOT NULL, timestamp TIMESTAMP DEFAULT CURRENT_TIMESTAMP NOT NULL, level VARCHAR NOT NULL, type TEXT NOT NULL, data JSON DEFAULT '{}' NOT NULL, CONSTRAINT pk_alerts PRIMARY KEY (id), CONSTRAINT ck_alerts__level CHECK (level IN ('debug', 'info', 'warning', 'error', 'critical')) )"
   },
+  "engine_metrics": {
+    "columns": [
+      {
+        "default": null,
+        "name": "timestamp",
+        "nullable": false,
+        "type": "TIMESTAMP"
+      },
+      {
+        "default": null,
+        "name": "metrics",
+        "nullable": false,
+        "type": "TEXT"
+      }
+    ],
+    "foreign_keys": [],
+    "indexes": [],
+    "primary_key": [
+      "timestamp"
+    ],
+    "statement": "CREATE TABLE engine_metrics ( timestamp TIMESTAMP NOT NULL, metrics TEXT NOT NULL, CONSTRAINT pk_engine_metrics PRIMARY KEY (timestamp) )"
+  },
   "group_memberships": {
     "columns": [
       {
@@ -312,7 +334,106 @@
     ],
     "statement": "CREATE TABLE \"particles\" ( id CHAR(32) NOT NULL, address TEXT NOT NULL, timestamp TIMESTAMP DEFAULT CURRENT_TIMESTAMP NOT NULL, connection TEXT DEFAULT NULL, type TEXT NOT NULL, data JSON NOT NULL, CONSTRAINT pk_particles PRIMARY KEY (id) )"
   },
-  "settings": {
+  "record_counts": {
+    "columns": [
+      {
+        "default": null,
+        "name": "table_name",
+        "nullable": false,
+        "type": "TEXT"
+      },
+      {
+        "default": null,
+        "name": "hour",
+        "nullable": false,
+        "type": "TEXT"
+      },
+      {
+        "default": null,
+        "name": "address",
+        "nullable": false,
+        "type": "TEXT"
+      },
+      {
+        "default": null,
+        "name": "connection",
+        "nullable": false,
+        "type": "TEXT"
+      },
+      {
+        "default": null,
+        "name": "direction",
+        "nullable": false,
+        "type": "TEXT"
+      },
+      {
+        "default": null,
+        "name": "level",
+        "nullable": false,
+        "type": "TEXT"
+      },
+      {
+        "default": null,
+        "name": "type",
+        "nullable": false,
+        "type": "TEXT"
+      },
+      {
+        "default": null,
+        "name": "count",
+        "nullable": false,
+        "type": "INTEGER"
+      },
+      {
+        "default": null,
+        "name": "bytes",
+        "nullable": false,
+        "type": "INTEGER"
+      }
+    ],
+    "foreign_keys": [],
+    "indexes": [],
+    "primary_key": [
+      "table_name",
+      "hour",
+      "address",
+      "connection",
+      "direction",
+      "level",
+      "type"
+    ],
+    "statement": "CREATE TABLE record_counts ( table_name TEXT NOT NULL, hour TEXT NOT NULL, address TEXT NOT NULL, connection TEXT NOT NULL, direction TEXT NOT NULL, level TEXT NOT NULL, type TEXT NOT NULL, count INTEGER NOT NULL, bytes INTEGER NOT NULL, CONSTRAINT pk_record_counts PRIMARY KEY (table_name, hour, address, connection, direction, level, type) )"
+  },
+  "record_hours": {
+    "columns": [
+      {
+        "default": null,
+        "name": "table_name",
+        "nullable": false,
+        "type": "TEXT"
+      },
+      {
+        "default": null,
+        "name": "hour",
+        "nullable": false,
+        "type": "TEXT"
+      },
+      {
+        "default": null,
+        "name": "generation",
+        "nullable": false,
+        "type": "INTEGER"
+      }
+    ],
+    "foreign_keys": [],
+    "indexes": [],
+    "primary_key": [
+      "table_name",
+      "hour"
+    ],
+    "statement": "CREATE TABLE record_hours ( table_name TEXT NOT NULL, hour TEXT NOT NULL, generation INTEGER NOT NULL, CONSTRAINT pk_record_hours PRIMARY KEY (table_name, hour) )"
+  },
+  "user_invites": {
     "columns": [
       {
         "default": null,
@@ -322,26 +443,81 @@
       },
       {
         "default": null,
-        "name": "name",
+        "name": "token",
         "nullable": false,
         "type": "TEXT"
       },
       {
         "default": null,
-        "name": "value",
+        "name": "expires",
         "nullable": false,
-        "type": "JSON"
+        "type": "TIMESTAMP"
+      },
+      {
+        "default": null,
+        "name": "created",
+        "nullable": false,
+        "type": "TIMESTAMP"
+      },
+      {
+        "default": null,
+        "name": "inviter_id",
+        "nullable": true,
+        "type": "CHAR(32)"
       }
     ],
     "foreign_keys": [
+      "inviter_id -> users.id on_delete=SET NULL on_update=CASCADE",
       "user_id -> users.id on_delete=CASCADE on_update=CASCADE"
     ],
     "indexes": [],
     "primary_key": [
-      "user_id",
-      "name"
+      "user_id"
     ],
-    "statement": "CREATE TABLE settings ( user_id CHAR(32) NOT NULL, name TEXT NOT NULL, value JSON NOT NULL, CONSTRAINT pk_settings PRIMARY KEY (user_id, name), CONSTRAINT fk_settings__user_id__users__id FOREIGN KEY(user_id) REFERENCES users (id) ON DELETE CASCADE ON UPDATE CASCADE )"
+    "statement": "CREATE TABLE user_invites ( user_id CHAR(32) NOT NULL, token TEXT NOT NULL, expires TIMESTAMP NOT NULL, created TIMESTAMP NOT NULL, inviter_id CHAR(32), CONSTRAINT pk_user_invites PRIMARY KEY (user_id), CONSTRAINT uq_user_invites__token UNIQUE (token), CONSTRAINT fk_user_invites__user_id__users__id FOREIGN KEY(user_id) REFERENCES users (id) ON DELETE CASCADE ON UPDATE CASCADE, CONSTRAINT fk_user_invites__inviter_id__users__id FOREIGN KEY(inviter_id) REFERENCES users (id) ON DELETE SET NULL ON UPDATE CASCADE )"
+  },
+  "user_password_resets": {
+    "columns": [
+      {
+        "default": null,
+        "name": "user_id",
+        "nullable": false,
+        "type": "CHAR(32)"
+      },
+      {
+        "default": null,
+        "name": "token",
+        "nullable": false,
+        "type": "TEXT"
+      },
+      {
+        "default": null,
+        "name": "expires",
+        "nullable": false,
+        "type": "TIMESTAMP"
+      },
+      {
+        "default": null,
+        "name": "created",
+        "nullable": false,
+        "type": "TIMESTAMP"
+      },
+      {
+        "default": null,
+        "name": "requester_id",
+        "nullable": true,
+        "type": "CHAR(32)"
+      }
+    ],
+    "foreign_keys": [
+      "requester_id -> users.id on_delete=SET NULL on_update=CASCADE",
+      "user_id -> users.id on_delete=CASCADE on_update=CASCADE"
+    ],
+    "indexes": [],
+    "primary_key": [
+      "user_id"
+    ],
+    "statement": "CREATE TABLE user_password_resets ( user_id CHAR(32) NOT NULL, token TEXT NOT NULL, expires TIMESTAMP NOT NULL, created TIMESTAMP NOT NULL, requester_id CHAR(32), CONSTRAINT pk_user_password_resets PRIMARY KEY (user_id), CONSTRAINT uq_user_password_resets__token UNIQUE (token), CONSTRAINT fk_user_password_resets__user_id__users__id FOREIGN KEY(user_id) REFERENCES users (id) ON DELETE CASCADE ON UPDATE CASCADE, CONSTRAINT fk_user_password_resets__requester_id__users__id FOREIGN KEY(requester_id) REFERENCES users (id) ON DELETE SET NULL ON UPDATE CASCADE )"
   },
   "user_permissions": {
     "columns": [
@@ -380,6 +556,43 @@
       "target"
     ],
     "statement": "CREATE TABLE \"user_permissions\" ( user_id CHAR(32) NOT NULL, target_type VARCHAR NOT NULL, target TEXT NOT NULL, level VARCHAR NOT NULL, CONSTRAINT pk_user_permissions PRIMARY KEY (user_id, target_type, target), CONSTRAINT fk_user_permissions__user_id__users__id FOREIGN KEY(user_id) REFERENCES users (id) ON DELETE CASCADE ON UPDATE CASCADE, CONSTRAINT ck_user_permissions__target_type CHECK (target_type IN ('component', 'tag', 'all')), CONSTRAINT ck_user_permissions__level CHECK (level IN ('view', 'operate', 'manage')) )"
+  },
+  "user_variables": {
+    "columns": [
+      {
+        "default": null,
+        "name": "user_id",
+        "nullable": false,
+        "type": "CHAR(32)"
+      },
+      {
+        "default": null,
+        "name": "name",
+        "nullable": false,
+        "type": "TEXT"
+      },
+      {
+        "default": null,
+        "name": "value",
+        "nullable": false,
+        "type": "JSON"
+      },
+      {
+        "default": "1",
+        "name": "revision",
+        "nullable": false,
+        "type": "INTEGER"
+      }
+    ],
+    "foreign_keys": [
+      "user_id -> users.id on_delete=CASCADE on_update=CASCADE"
+    ],
+    "indexes": [],
+    "primary_key": [
+      "user_id",
+      "name"
+    ],
+    "statement": "CREATE TABLE user_variables ( user_id CHAR(32) NOT NULL, name TEXT NOT NULL, value JSON NOT NULL, revision INTEGER NOT NULL DEFAULT 1, CONSTRAINT pk_user_variables PRIMARY KEY (user_id, name), CONSTRAINT fk_user_variables__user_id__users__id FOREIGN KEY(user_id) REFERENCES users (id) ON DELETE CASCADE ON UPDATE CASCADE )"
   },
   "users": {
     "columns": [
@@ -505,7 +718,7 @@
         "type": "TEXT"
       },
       {
-        "default": "'~'",
+        "default": "'@'",
         "name": "scope",
         "nullable": false,
         "type": "TEXT"
@@ -527,6 +740,12 @@
         "name": "data",
         "nullable": false,
         "type": "JSON"
+      },
+      {
+        "default": "0",
+        "name": "global_dashboard",
+        "nullable": false,
+        "type": "BOOLEAN"
       }
     ],
     "foreign_keys": [
@@ -536,6 +755,6 @@
     "primary_key": [
       "id"
     ],
-    "statement": "CREATE TABLE \"workspaces\" ( id CHAR(32) NOT NULL, name TEXT NOT NULL, scope TEXT DEFAULT '~' NOT NULL, owner_id CHAR(32), show_when_logged_out BOOLEAN DEFAULT 0 NOT NULL, data JSON DEFAULT '{}' NOT NULL, CONSTRAINT pk_workspaces PRIMARY KEY (id), CONSTRAINT fk_workspaces__owner_id__users__id FOREIGN KEY(owner_id) REFERENCES users (id) ON DELETE CASCADE ON UPDATE CASCADE )"
+    "statement": "CREATE TABLE \"workspaces\" ( id CHAR(32) NOT NULL, name TEXT NOT NULL, scope TEXT DEFAULT '@' NOT NULL, owner_id CHAR(32), show_when_logged_out BOOLEAN DEFAULT 0 NOT NULL, data JSON DEFAULT '{}' NOT NULL, global_dashboard BOOLEAN DEFAULT 0 NOT NULL, CONSTRAINT pk_workspaces PRIMARY KEY (id), CONSTRAINT fk_workspaces__owner_id__users__id FOREIGN KEY(owner_id) REFERENCES users (id) ON DELETE CASCADE ON UPDATE CASCADE )"
   }
 }

@@ -24,6 +24,7 @@ caller themselves against the resource they name.
 | Method | Path | Token | Description |
 | --- | --- | --- | --- |
 | `GET` | `/api/alerts` | required | List alerts, or stream them. |
+| `GET` | `/api/alerts/aggregate` | required | Total alerts per calendar bucket and dimension. |
 | `GET` | `/api/alerts/count` | required | Count alerts. |
 | `GET` | `/api/alerts/{id}` | required | Fetch one of the alerts. |
 
@@ -34,10 +35,16 @@ caller themselves against the resource they name.
 | `POST` | `/api/auth/change-password` | required | Change the caller's password. |
 | `GET` | `/api/auth/features` | optional | Report optional behavior the console adapts to. |
 | `POST` | `/api/auth/impersonate` | optional | Take on another user's identity. |
+| `POST` | `/api/auth/invite` | optional | Accept an invite by setting a password. |
+| `POST` | `/api/auth/invite/check` | optional | Name the user an invite token belongs to. |
 | `POST` | `/api/auth/login` | optional | Authenticate and receive an identity. |
 | `POST` | `/api/auth/logout` | optional | Delete the authorization cookie. |
 | `GET` | `/api/auth/me` | optional | Return the caller's identity. |
 | `POST` | `/api/auth/refresh` | optional | Reissue the caller's identity. |
+| `POST` | `/api/auth/reset` | optional | Set a new password with a password reset token. |
+| `POST` | `/api/auth/reset/check` | optional | Name the user a password reset token belongs to. |
+| `POST` | `/api/auth/reset/request` | optional | Mail a password reset link to the user a username or email address names. |
+| `POST` | `/api/auth/setup` | optional | Create the first account while no user exists. |
 
 ## Components
 
@@ -49,6 +56,7 @@ caller themselves against the resource they name.
 | `GET` | `/api/components/{id}/connections` | required | List one component's connections with their connectivity. |
 | `POST` | `/api/components/{id}/connections/{second}/send` | required | Send data over one component connection. |
 | `GET` | `/api/components/{id}/jobs` | required | List one component's scheduled jobs. |
+| `GET` | `/api/components/{id}/metrics` | required | Answer what one component's connections received and what it ran between `after` and `before`, per measurement for the last hour and per stored period before it. |
 
 ## Config
 
@@ -79,8 +87,10 @@ caller themselves against the resource they name.
 | `POST` | `/api/disable` | required | Disable matching components. |
 | `POST` | `/api/down` | required | Disable and stop matching components. |
 | `POST` | `/api/enable` | required | Enable matching components. |
+| `GET` | `/api/engine` | required | Answer the engine's current state, such as its write backlog. |
+| `GET` | `/api/engine/metrics` | required | Answer the engine's metrics between `after` and `before`, each measurement of the last hour and one stored summary per period before it. |
 | `GET` | `/api/openapi.json` | optional | Serve the OpenAPI document. |
-| `POST` | `/api/reload` | required | Reload the engine's configuration, which returns it and so scrubs it. |
+| `POST` | `/api/reload` | required | Reload the engine's configuration and answer the changes, or with `dry_run` only plan them. |
 | `POST` | `/api/start` | required | Start matching components. |
 | `POST` | `/api/stop` | required | Stop matching components. |
 | `POST` | `/api/up` | required | Enable and start matching components. |
@@ -129,6 +139,7 @@ caller themselves against the resource they name.
 | Method | Path | Token | Description |
 | --- | --- | --- | --- |
 | `GET` | `/api/logs` | required | List logs, or stream them. |
+| `GET` | `/api/logs/aggregate` | required | Total logs per calendar bucket and dimension. |
 | `GET` | `/api/logs/count` | required | Count logs. |
 | `GET` | `/api/logs/{id}` | required | Fetch one of the logs. |
 
@@ -145,6 +156,7 @@ caller themselves against the resource they name.
 | Method | Path | Token | Description |
 | --- | --- | --- | --- |
 | `GET` | `/api/messages` | required | List messages, or stream them. |
+| `GET` | `/api/messages/aggregate` | required | Total messages per calendar bucket and dimension. |
 | `GET` | `/api/messages/count` | required | Count messages. |
 | `GET` | `/api/messages/{id}` | required | Fetch one of the messages. |
 
@@ -153,6 +165,7 @@ caller themselves against the resource they name.
 | Method | Path | Token | Description |
 | --- | --- | --- | --- |
 | `GET` | `/api/particles` | required | List particles, or stream them. |
+| `GET` | `/api/particles/aggregate` | required | Total particles per calendar bucket and dimension. |
 | `GET` | `/api/particles/count` | required | Count particles. |
 | `GET` | `/api/particles/{id}` | required | Fetch one of the particles. |
 
@@ -198,13 +211,6 @@ caller themselves against the resource they name.
 | `GET` | `/api/components/{id}/queries/{second}/call` | optional | Call a query with query arguments, access checked by the operation. |
 | `POST` | `/api/components/{id}/queries/{second}/call` | optional | Call a query with body arguments, access checked by the operation. |
 
-## Settings
-
-| Method | Path | Token | Description |
-| --- | --- | --- | --- |
-| `PUT` | `/api/settings` | optional | Assign a setting, the operation applying its own actor rules. |
-| `GET` | `/api/settings/{id}/{second}` | optional | Fetch one setting, the operation applying its own actor rules. |
-
 ## Statistics
 
 | Method | Path | Token | Description |
@@ -218,6 +224,21 @@ caller themselves against the resource they name.
 | `GET` | `/api/statuses` | required | List component statuses, or stream them. |
 | `GET` | `/api/statuses/{id}` | required | Fetch one component's status. |
 
+## User_Invites
+
+| Method | Path | Token | Description |
+| --- | --- | --- | --- |
+| `GET` | `/api/user-invites` | required | List the invites not yet accepted, without their tokens. |
+
+## User_Variables
+
+| Method | Path | Token | Description |
+| --- | --- | --- | --- |
+| `GET` | `/api/users/{id}/variables` | required | List a user's variables, those whose names start with `prefix` when it is given. |
+| `GET` | `/api/users/{id}/variables/{second}` | required | Fetch one user variable with its revision. A name holding `/` is percent-encoded. |
+| `PUT` | `/api/users/{id}/variables/{second}` | required | Write a user variable if it is still at the revision the writer read, answering 409 with the current revision when another write came first. |
+| `DELETE` | `/api/users/{id}/variables/{second}` | required | Delete a user variable. |
+
 ## Users
 
 | Method | Path | Token | Description |
@@ -225,9 +246,12 @@ caller themselves against the resource they name.
 | `GET` | `/api/users` | required | List users. |
 | `POST` | `/api/users` | required | Create a user. |
 | `GET` | `/api/users/count` | required | Count users. |
+| `POST` | `/api/users/invite` | required | Create a user without a password and issue the invite that lets them set one. |
 | `GET` | `/api/users/{id}` | required | Fetch one user. |
 | `DELETE` | `/api/users/{id}` | required | Delete a user. |
 | `PATCH` | `/api/users/{id}` | required | Update a user. |
+| `POST` | `/api/users/{id}/invite` | required | Replace a user's invite with a new one, its token shown once. |
+| `POST` | `/api/users/{id}/reset` | required | Issue a password reset for a user, mailing its link when the engine sends mail, its token shown once. |
 
 ## Workspaces
 

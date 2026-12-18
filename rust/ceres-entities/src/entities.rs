@@ -1,6 +1,6 @@
 //! The non-record entities the CLI manages.
 //!
-//! Users, variables, settings, and workspaces are small tables an operator reads and
+//! Users, variables, user variables, and workspaces are small tables an operator reads and
 //! edits directly, unlike the record tables components fill. Each struct's serialized
 //! form is the wire format for it, field order included so a native dump and a
 //! materialized one render the same bytes.
@@ -18,6 +18,7 @@ use uuid::Uuid;
 
 use crate::address::Address;
 use crate::records::RenderRows;
+use crate::timestamp::Timestamp;
 
 /// Discriminator for the kind of target a permission grant applies to.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, FilterValues)]
@@ -89,19 +90,70 @@ pub struct Variable {
     pub value: Value,
 }
 
-/// A named value owned by a user.
+/// A named value owned by a user, its name namespaced with `/` such as `console/workspaces/open`.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Filterable)]
-pub struct Setting {
-    /// Identifier of the user that owns this setting.
+pub struct UserVariable {
+    /// Identifier of the user that owns this variable.
     pub user_id: Uuid,
-    /// Name of the setting, unique per user.
+    /// Name of the variable, unique per user, its namespaces separated by `/`.
     pub name: String,
-    /// Arbitrary JSON-serializable value stored for this setting.
+    /// Arbitrary JSON-serializable value stored for this variable.
     ///
     /// It is stored like a variable's value but is not filterable, the Python filter
     /// exposing only the owner and the name.
     #[filterable(skip)]
     pub value: Value,
+    /// Counts the writes to this variable, so a writer can replace it only if nobody wrote it
+    /// since it was read. The database sets it, any value written being replaced.
+    #[serde(default = "UserVariable::first_revision")]
+    pub revision: i64,
+}
+
+/// A single-use invitation for a user an administrator created to set their own password.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Filterable)]
+pub struct UserInvite {
+    /// Identifier of the invited user, who holds at most one invite.
+    pub user_id: Uuid,
+    /// SHA-256 of the invite's token as lowercase hex.
+    ///
+    /// The token itself is shown once, when the invite is issued, so the stored hash cannot
+    /// be turned back into a working link.
+    #[filterable(hidden)]
+    pub token: String,
+    /// When the invite stops being accepted.
+    pub expires: Timestamp,
+    /// When the invite was issued.
+    pub created: Timestamp,
+    /// Identifier of the administrator who issued the invite, unset once they are deleted.
+    pub inviter_id: Option<Uuid>,
+}
+
+/// A single-use link for a user to set a new password in place of a forgotten one.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Filterable)]
+pub struct UserPasswordReset {
+    /// Identifier of the user, who holds at most one reset.
+    pub user_id: Uuid,
+    /// SHA-256 of the reset's token as lowercase hex.
+    ///
+    /// The token itself goes out once, by mail or to the administrator who issued it, so
+    /// the stored hash cannot be turned back into a working link.
+    #[filterable(hidden)]
+    pub token: String,
+    /// When the reset stops being accepted.
+    pub expires: Timestamp,
+    /// When the reset was issued.
+    pub created: Timestamp,
+    /// Identifier of the administrator who issued the reset, unset when the user asked for
+    /// it or once the administrator is deleted.
+    pub requester_id: Option<Uuid>,
+}
+
+impl UserVariable {
+    /// The revision a variable starts at, which a create or a dump written before revisions
+    /// leaves out.
+    fn first_revision() -> i64 {
+        1
+    }
 }
 
 /// A console layout owned by a user or shared.
@@ -111,14 +163,15 @@ pub struct Workspace {
     /// Human-readable name of the workspace.
     #[filterable(python = "NonEmptyStr")]
     pub name: String,
-    /// Address this workspace is placed on. `~` is the engine root, anything else a
-    /// component.
+    /// Address this workspace is placed on. `@` is the engine, anything else a component.
     #[filterable(plain)]
     pub scope: Address,
     /// Owning user when this workspace is private, `None` when it is shared.
     pub owner_id: Option<Uuid>,
     /// Whether this workspace is part of the set an unauthenticated visitor sees.
     pub show_when_logged_out: bool,
+    /// Whether this workspace is one of the global dashboards every user gets on Home.
+    pub global_dashboard: bool,
     /// Free-form structured payload attached to the workspace.
     #[filterable(skip)]
     pub data: Map<String, Value>,
@@ -248,7 +301,9 @@ impl GrantLevel {
 pub enum Entities {
     Users(Vec<User>),
     Variables(Vec<Variable>),
-    Settings(Vec<Setting>),
+    UserVariables(Vec<UserVariable>),
+    UserInvites(Vec<UserInvite>),
+    UserPasswordResets(Vec<UserPasswordReset>),
     Workspaces(Vec<Workspace>),
     WorkspaceEdits(Vec<WorkspaceEdit>),
     Groups(Vec<Group>),
@@ -324,10 +379,17 @@ mod tests {
             keys::<User>(),
             vec!["id", "username", "email", "admin", "disabled"]
         );
-        assert_eq!(keys::<Setting>(), vec!["user_id", "name"]);
+        assert_eq!(keys::<UserVariable>(), vec!["user_id", "name"]);
         assert_eq!(
             keys::<Workspace>(),
-            vec!["id", "name", "scope", "owner_id", "show_when_logged_out"]
+            vec![
+                "id",
+                "name",
+                "scope",
+                "owner_id",
+                "show_when_logged_out",
+                "global_dashboard"
+            ]
         );
     }
 
@@ -408,22 +470,24 @@ mod tests {
         let workspace = Workspace {
             id: "0198c0de-0000-7000-8000-000000000001".parse().unwrap(),
             name: "console".to_string(),
-            scope: Address::parse("~").unwrap(),
+            scope: Address::parse("@").unwrap(),
             owner_id: None,
             show_when_logged_out: false,
+            global_dashboard: false,
             data: Map::new(),
         };
         assert_eq!(
             serde_json::to_string(&workspace).unwrap(),
             "{\"id\":\"0198c0de-0000-7000-8000-000000000001\",\"name\":\"console\",\
-             \"scope\":\"~\",\"owner_id\":null,\"show_when_logged_out\":false,\"data\":{}}"
+             \"scope\":\"@\",\"owner_id\":null,\"show_when_logged_out\":false,\
+             \"global_dashboard\":false,\"data\":{}}"
         );
         // A null owner renders as an empty cell, a boolean as its JSON text, and the
         // payload as its own JSON.
         assert_eq!(
             crate::records::to_csv_lines(&[workspace], true).unwrap(),
-            "id,name,scope,owner_id,show_when_logged_out,data\n\
-             0198c0de-0000-7000-8000-000000000001,console,~,,false,{}\n"
+            "id,name,scope,owner_id,show_when_logged_out,global_dashboard,data\n\
+             0198c0de-0000-7000-8000-000000000001,console,@,,false,false,{}\n"
         );
     }
 

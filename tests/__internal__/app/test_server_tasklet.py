@@ -162,7 +162,7 @@ async def test_startup_issues_a_managed_certificate_clients_can_trust(
     """
     monkeypatch.chdir(tmp_path)
     # The engine's logger keeps its records from the root logger `caplog` reads.
-    monkeypatch.setattr(get_logger("~"), "propagate", True)
+    monkeypatch.setattr(get_logger("@"), "propagate", True)
     caplog.set_level(logging.INFO)
     failures: list[BaseException] = []
     engine = await _load(

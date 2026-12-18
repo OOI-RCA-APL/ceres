@@ -9,50 +9,31 @@ import { usePersisted } from '@/persistence'
 const positionLimit = 100
 
 // How long to keep trying to restore. A workspace loads its data and lays out its widgets after
-// the switch, and widgets that stream their rows keep growing for a while after that so the page
-// is too short to scroll all the way back for some time. Giving up eventually is what stops the
-// page jumping once the user has started reading somewhere else.
+// the switch, and widgets that stream their rows keep growing for a while after that so the
+// element is too short to scroll all the way back for some time. Giving up eventually is what
+// stops it jumping once the user has started reading somewhere else.
 const restoreTimeout = 3000
 
-/** How much of the content below a peek is brought on screen. Enough to read as having started
-rather than as a sliver, and short enough to leave what sits above it worth looking at. */
-const peekReveal = 160
+/** Remember an element's scroll position for each key, and restore it when a key comes back.
 
-/** Where a peek lands, which is the least scrolling that brings `contentTop` into view.
+`key` names whatever the element is switched between, such as the workspace a canvas shows, and
+a null key is nothing to remember. The position is restored once the new content is tall enough
+to hold it, which is not the same frame the key changes on.
 
-Never past `pin`, so a peek carries the content up to meet whatever is above it rather than
-taking its place, and never above the top of the page.
-*/
-export function peekAt(contentTop: number, pin: number): number {
-  return Math.max(0, Math.min(pin, contentTop + peekReveal - window.innerHeight))
-}
-
-/** Remember the window's scroll position for each key, and restore it when a key comes back.
-
-`key` names whatever is being switched between, and a null key is nothing to remember. The
-position is recorded as the key leaves and restored once the new content is tall enough to hold
-it, which is not the same frame the key changes on.
-
-`settled` says whether moving the page right now would be welcome. Switching between keys while
-the page is somewhere the user is still reading moves the ground under them so a caller that has
-such a place says so and the position is neither taken nor put back until they are past it.
-
-Positions are only put back on a switch. Arriving is a different act from switching, and a page
-that has just been navigated to starts at the top with whatever it leads with in view rather than
-several hundred pixels below it with no sign that anything was skipped.
+Positions are only put back on a switch. Arriving is a different act from switching, and content
+that has just been navigated to starts at the top.
 
 Positions are kept per device since where you were a moment ago belongs to this browser rather
 than to the account.
 */
 export function useScrollMemory(
+  element: MaybeRefOrGetter<HTMLElement | null>,
   key: MaybeRefOrGetter<string | null>,
-  settled?: MaybeRefOrGetter<boolean>,
-  floor?: MaybeRefOrGetter<number>,
 ) {
   const state = usePersisted({
     schema: ({ object, record, string, number }) =>
       object({ positions: record(string(), number()).default({}) }),
-    methods: [{ type: 'local-storage', key: ['workspace-scroll'] }],
+    methods: [{ type: 'local-storage', key: ['workspace-canvas-scroll'] }],
   })
 
   let restoring: string | null = null
@@ -67,66 +48,53 @@ export function useScrollMemory(
   }
 
   function restore(target: string) {
-    // Never above the floor so whatever the caller has pinned to the top of the window stays
-    // pinned rather than dropping back down the page as the switch lands.
-    const position = Math.max(state.positions[target] ?? 0, toValue(floor) ?? 0)
+    const position = state.positions[target] ?? 0
     const deadline = performance.now() + restoreTimeout
     restoring = target
 
     function attempt() {
       // Another switch has started, and it owns the scroll position now.
-      if (restoring !== target) {
+      const scroller = toValue(element)
+      if (restoring !== target || scroller == null) {
         return
       }
 
-      // Scroll as far as the page currently reaches on every attempt rather than waiting for it
-      // to grow all the way. A page that never gets tall enough then still lands as close as it
-      // can, instead of sitting at the top having silently given up.
-      const reachable = Math.max(0, document.documentElement.scrollHeight - window.innerHeight)
-      window.scrollTo({ top: Math.min(position, reachable) })
+      // Scroll as far as the content currently reaches on every attempt rather than waiting for
+      // it to grow all the way, so content that never gets tall enough still lands as close as
+      // it can.
+      const reachable = Math.max(0, scroller.scrollHeight - scroller.clientHeight)
+      scroller.scrollTop = Math.min(position, reachable)
 
-      if (reachable >= position) {
+      if (reachable >= position || performance.now() >= deadline) {
         restoring = null
         return
       }
 
-      if (performance.now() < deadline) {
-        requestAnimationFrame(attempt)
-      } else {
-        restoring = null
-      }
+      requestAnimationFrame(attempt)
     }
 
     requestAnimationFrame(attempt)
   }
 
-  // A page that cannot scroll has no position worth keeping. Recording a zero from one would wipe
-  // where the user actually was, which is exactly the state a page is in while its content is
-  // still arriving or has just been torn down.
-  function isMeasurable(): boolean {
-    return document.documentElement.scrollHeight - window.innerHeight > 0
+  // Content that cannot scroll has no position worth keeping. Recording a zero from it would wipe
+  // where the user actually was, which is the state content is in while it is still arriving.
+  function measurable(): HTMLElement | null {
+    const scroller = toValue(element)
+    return scroller != null && scroller.scrollHeight - scroller.clientHeight > 0 ? scroller : null
   }
 
-  function isSettled(): boolean {
-    return toValue(settled) ?? true
-  }
-
+  // Run before the DOM updates, so the leaving key's position is read off its own content.
   watch(
     () => toValue(key),
     (next, previous) => {
-      // Arriving is not a switch, whether the key was unset or merely absent. A page decides what
-      // to show after it mounts so the first real key arrives as a change from nothing, and
-      // treating that as a switch would put back a position the user never left.
+      // Arriving is not a switch, whether the key was unset or merely absent.
       if (previous == null) {
         return
       }
 
-      if (!isSettled()) {
-        return
-      }
-
-      if (isMeasurable()) {
-        remember(previous, window.scrollY)
+      const scroller = measurable()
+      if (scroller != null) {
+        remember(previous, scroller.scrollTop)
       }
 
       if (next == null) {
@@ -136,20 +104,19 @@ export function useScrollMemory(
 
       restore(next)
     },
-    // Run for the first key as well so that arriving is seen and taken as the starting point the
-    // switches after it are measured against.
     { immediate: true },
   )
 
-  // Recorded as the page is scrolled rather than only when a tab is left because a reload or a
-  // closed browser never gets to leave. Writes are debounced, and skipped while a restore is
-  // still working, which would otherwise record the top of a page that has not grown yet.
+  // Recorded as the element scrolls rather than only when a key is left because a reload or a
+  // closed browser never gets to leave. Skipped while a restore is still working, which would
+  // otherwise record the top of content that has not grown yet.
   const record = debounce(() => {
     const current = toValue(key)
-    if (current != null && restoring == null && isMeasurable() && isSettled()) {
-      remember(current, window.scrollY)
+    const scroller = measurable()
+    if (current != null && restoring == null && scroller != null) {
+      remember(current, scroller.scrollTop)
     }
   }, 200)
 
-  useEventListener(window, 'scroll', record, { passive: true })
+  useEventListener(element, 'scroll', record, { passive: true })
 }

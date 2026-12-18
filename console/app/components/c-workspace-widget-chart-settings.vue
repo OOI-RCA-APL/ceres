@@ -1,92 +1,83 @@
 <script lang="ts" setup>
-import { useDerivedChartUnit } from '@/particle-types'
-import { ChartWidgetFitModel, useWorkspace } from '@/workspace'
+import { chartAccepts, chartUnitGroups } from '@/chart-entries'
+import type { ParticleManualEntry } from '@/components/c-particle-manual-entry.vue'
+import type { DataSource } from '@/data-sources'
+import { particleEntry } from '@/particle-series'
+import { useDeclaredUnits } from '@/particle-types'
+import { storedFields, storedRange, type TimeRange } from '@/time-range'
+import { ChartWidgetFitModel, useMixedFields, useWorkspace } from '@/workspace'
 import type { ChartWidget } from '@/workspace'
 
 const { widget } = defineProps<{
   widget: ChartWidget
 }>()
 
-const workspace = useWorkspace()
+// Fields several edited widgets disagree on show as mixed.
+const isMixed = useMixedFields()
 
-// Offered as the unit input's placeholder so a blank setting says what the chart will show.
-const derivedUnit = $(useDerivedChartUnit(() => widget, workspace).unit)
+const storedDefault = $computed<TimeRange>({
+  get: () => storedRange(widget.after, widget.timespan),
+  set: (range) => {
+    const { after, timespan } = storedFields(range)
+    widget.after = after
+    widget.timespan = timespan
+  },
+})
+
+function addEntry(entry: ParticleManualEntry) {
+  widget.entries = [...widget.entries, particleEntry(entry, entry.label ?? null)]
+}
+
+const workspace = useWorkspace()
+const declared = $(useDeclaredUnits(() => widget.entries, workspace).declared)
+
+const hasSecondAxis = $computed(() => chartUnitGroups(widget.entries, declared).length > 1)
+
+/** Why the chart cannot take `source`, its axes being full with other units. */
+function chartRefusal(source: DataSource): string | null {
+  return chartAccepts(widget.entries, [source])
+    ? null
+    : 'A chart plots at most two units, one per axis.'
+}
 </script>
 
 <template>
   <c-workspace-widget-settings :widget>
-    <c-text class="mb-2" variant="title2">Particles</c-text>
-    <!-- The selector's own "Manual Entry" section carries the margin under it. -->
-    <c-particle-series-selector v-model="widget.particles" collapse-unselected show-selected />
-    <c-text class="mb-2" variant="title2">Time Range</c-text>
-    <div class="mb-4 grid grid-cols-2 gap-x-2">
-      <c-schema-form-value
-        v-model="widget.after"
-        :schema="{ type: 'string', format: 'date-time', title: 'After', optional: true }"
-      />
-      <c-schema-form-value
-        v-model="widget.timespan"
-        :schema="{
-          type: 'string',
-          format: 'duration',
-          title: 'Timespan',
-          optional: true,
-          default: '1h',
-        }"
-      />
+    <!-- The chart itself, so every change below shows as it is made. -->
+    <div class="border-default mb-4 h-48 overflow-hidden rounded-md border p-2">
+      <c-workspace-widget-chart preview :widget="widget" />
     </div>
+    <c-text class="mb-2" variant="title2">Data</c-text>
+    <c-data-picker
+      v-model:entries="widget.entries"
+      :accepts="chartRefusal"
+      class="mb-2"
+      collapse-unselected
+      :focus-search="widget.entries.length === 0"
+    />
+    <c-particle-manual-entry class="mb-2" labeled @choose="addEntry" />
+    <c-data-entry-list class="mb-4" :widget />
+    <c-text class="mb-2" variant="title2">Range</c-text>
+    <!-- The range the chart opens with, which each viewer then moves on the chart itself. -->
+    <c-time-range v-model="storedDefault" class="mb-4" />
     <c-text class="mb-2" variant="title2">Display</c-text>
-    <div class="flex flex-col gap-1">
-      <div class="grid grid-cols-2 gap-x-2">
-        <c-schema-form-value
-          v-model="widget.unit"
-          :schema="{
-            type: 'string',
-            title: 'Unit (Y Axis)',
-            optional: true,
-            default: derivedUnit || undefined,
-          }"
-        />
-        <c-schema-form-value
-          v-model="widget.decimals"
-          :schema="{
-            type: 'integer',
-            title: 'Decimals',
-            minimum: 0,
-            maximum: 10,
-            default: 2,
-          }"
-        />
-      </div>
-      <div class="grid grid-cols-4 gap-x-2">
-        <c-schema-form-value
-          v-model="widget.fit"
-          class="col-span-2"
-          :schema="{
-            type: 'string',
-            title: 'Fit To (Y Axis)',
-            enum: ChartWidgetFitModel.options,
-          }"
-        />
-        <c-schema-form-value
-          v-model="widget.fromZero"
-          align="center"
-          :schema="{
-            type: 'boolean',
-            title: 'From Zero',
-          }"
-          :show-type="false"
-        />
-        <c-schema-form-value
-          v-model="widget.flipY"
-          align="center"
-          :schema="{
-            type: 'boolean',
-            title: 'Flip Y Axis',
-          }"
-          :show-type="false"
-        />
-      </div>
-    </div>
+    <c-schema-form-value
+      v-model="widget.fit"
+      class="mb-2"
+      :mixed="isMixed('fit')"
+      :schema="{
+        type: 'string',
+        title: 'Fit To (Y Axis)',
+        enum: ChartWidgetFitModel.options,
+      }"
+    />
+    <c-chart-axis-settings v-model="widget.axis" :entries="widget.entries" :index="0" />
+    <c-chart-axis-settings
+      v-if="hasSecondAxis"
+      v-model="widget.secondAxis"
+      class="mt-2"
+      :entries="widget.entries"
+      :index="1"
+    />
   </c-workspace-widget-settings>
 </template>

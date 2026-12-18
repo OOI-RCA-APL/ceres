@@ -16,19 +16,24 @@ mod filterable;
 // first, so the `Entities` implementation lands in `entities`, where those names
 // resolve.
 mod entities;
+mod path;
 mod records;
 mod timestamp;
 
 pub use address::Address;
 pub use ceres_config::Level;
 pub use entities::{
-    Entities, GrantLevel, Group, GroupMembership, GroupPermission, PermissionTargetType, Setting,
-    User, UserPermission, Variable, Workspace, WorkspaceEdit,
+    Entities, GrantLevel, Group, GroupMembership, GroupPermission, PermissionTargetType, User,
+    UserInvite, UserPasswordReset, UserPermission, UserVariable, Variable, Workspace,
+    WorkspaceEdit,
 };
 pub use filterable::{
     FieldFamily, FieldOperation, FilterField, FilterValues, Filterable, OperationKind,
 };
+pub use path::{PathStep, split_field_name};
 pub use records::{
-    Alert, LogEntry, Message, MessageDirection, Particle, Records, RenderRows, latin1,
+    Alert, FieldStatistics, LIST_QUERY_KEYS, LogEntry, Message, MessageDirection, Particle,
+    RecordAggregate, RecordAggregateBucket, RecordAggregateRequest, RecordCount, RecordCountBucket,
+    RecordDimension, RecordTotals, Records, RenderRows, latin1,
 };
 pub use timestamp::Timestamp;

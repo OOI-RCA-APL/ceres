@@ -7,6 +7,7 @@ from typing import (
     TYPE_CHECKING,
     Annotated,
     Any,
+    Final,
     Literal,
     Self,
     TypeAlias,
@@ -34,9 +35,14 @@ from pydantic import (
 from ceres.__internal__.core import Argon2HashingConfig as _CoreArgon2HashingConfig
 from ceres.__internal__.core import BCryptHashingConfig as _CoreBCryptHashingConfig
 from ceres.__internal__.core import ConsoleConfig as _CoreConsoleConfig
+from ceres.__internal__.core import DatabaseBacklogConfig as _CoreDatabaseBacklogConfig
 from ceres.__internal__.core import DatabaseConfigHooks as _CoreDatabaseConfigHooks
+from ceres.__internal__.core import EmailConfig as _CoreEmailConfig
+from ceres.__internal__.core import EngineConfig as _CoreEngineConfig
+from ceres.__internal__.core import EngineMetricsConfig as _CoreEngineMetricsConfig
 from ceres.__internal__.core import LoggingConfig as _CoreLoggingConfig
 from ceres.__internal__.core import PostgresDatabaseConfig as _CorePostgresDatabaseConfig
+from ceres.__internal__.core import SchedulingConfig as _CoreSchedulingConfig
 from ceres.__internal__.core import ServerAuthenticationConfig as _CoreServerAuthenticationConfig
 from ceres.__internal__.core import ServerCompressionConfig as _CoreServerCompressionConfig
 from ceres.__internal__.core import ServerConfig as _CoreServerConfig
@@ -49,10 +55,11 @@ from ceres.__internal__.core import ServiceConfig as _CoreServiceConfig
 from ceres.__internal__.core import SQLiteDatabaseConfig as _CoreSQLiteDatabaseConfig
 from ceres.__internal__.core import TursoDatabaseConfig as _CoreTursoDatabaseConfig
 from ceres.__internal__.interop import RustConfigModel
-from ceres.__internal__.utilities.collections import group_by, seq, uniq
+from ceres.__internal__.utilities.collections import group_by, uniq
 from ceres.__internal__.utilities.typing import as_component_system, as_engine
 from ceres.address import Address, AddressSelector, DynamicAddress
 from ceres.alert import AlertFilter
+from ceres.condition import Condition
 from ceres.constants import DEFAULT_BUFFER_DROP, DEFAULT_BUFFER_SIZE
 from ceres.data import (
     DataObject,
@@ -175,42 +182,81 @@ class LoggingConfig(RustConfigModel, _CoreLoggingConfig):
         return type(self)(**{**self.provided(), **other.provided()})
 
 
-class JobConfig(DataObject):
-    """Configuration for a scheduled job that invokes a component action.
+class SchedulingConfig(RustConfigModel, _CoreSchedulingConfig):
+    """How late the scheduled jobs, pruners and exporter runs of a component tree may start.
 
-    A job names the action to call, the schedule on which to call it, and how many
-    retries to attempt on failure. Jobs are typically declared inline in a component's
-    configuration but can also be added at runtime via `system.jobs.add`.
+    The fields and their validation live in the native `ceres.__internal__.core.SchedulingConfig`,
+    this subclass only wires the class into Pydantic.
+    """
+
+
+class EngineMetricsConfig(RustConfigModel, _CoreEngineMetricsConfig):
+    """How often the engine measures the resources it uses and how long it keeps their metrics.
+
+    The fields and their validation live in the native
+    `ceres.__internal__.core.EngineMetricsConfig`, this subclass only wires the class into
+    Pydantic.
+    """
+
+
+class EngineConfig(RustConfigModel, _CoreEngineConfig):
+    """Settings for the engine itself rather than its components.
+
+    The fields and their validation live in the native `ceres.__internal__.core.EngineConfig`,
+    this subclass only wires the class into Pydantic.
+    """
+
+
+class JobConfig(DataObject):
+    """Configuration for a scheduled job that calls a component's procedure.
+
+    A job names the procedure to call, the component to call it on, the schedule on which to
+    call it, and how many retries to attempt on failure. A component's jobs call its own
+    procedures unless they name another component, and an engine's jobs always name one.
     """
 
     name: Name
-    """Unique job name within the owning component."""
+    """Unique job name within its component or engine, the procedure's name when omitted."""
 
-    action: Name
-    """Name of the action to invoke on the component."""
+    component: DynamicAddress | None = None
+    """Component the job calls, resolved under the job's own component when relative.
+
+    The job's own component when omitted, which an engine job cannot omit.
+    """
+
+    call: Name
+    """Name of the procedure to call, a query or an action."""
 
     arguments: Mapping[Name, Any] | None = None
-    """Keyword arguments passed to the action when it is invoked."""
+    """Keyword arguments passed to the procedure when it is called."""
 
     schedule: ScheduleExpr
     """Schedule controlling when the job runs."""
 
     retries: NonNegativeInt = 0
-    """Number of additional attempts if the action raises."""
+    """Number of additional attempts if the procedure raises."""
 
     retry_delay: PositiveTimeDelta = timedelta(seconds=5)
     """Delay between retry attempts."""
 
+    grace: PositiveTimeDelta | None = None
+    """How late a scheduled run may start, the component's `scheduling.grace` when omitted."""
+
     @model_validator(mode="before")
     @to_kwargs
     @classmethod
-    def _validate_name_as_action(cls, data: Any) -> Any:
-        # Allow `name` to be omitted when `action` is given, the action name is a sensible
-        # default identifier for a job that targets it.
+    def _validate_name_as_call(cls, data: Any) -> Any:
         if isinstance(data, Mapping):
-            if "action" in data and "name" not in data:
+            if "action" in data:
+                raise ValueError(
+                    "a job names the procedure it calls with `call:`, such as "
+                    f"`call: {data['action']}`, not with `action:`"
+                )
+
+            # The procedure's name is a sensible default identifier for a job that calls it.
+            if "call" in data and "name" not in data:
                 data = {**data}
-                data["name"] = data["action"]
+                data["name"] = data["call"]
 
         return data
 
@@ -267,11 +313,52 @@ class ConnectionConfig(DataObject):
         return validate(self.cls, self.arguments)
 
 
+_RECORD_FILTERS: Final[Mapping[EntityType, type[Any]]] = {
+    EntityType.MESSAGE: MessageFilter,
+    EntityType.PARTICLE: ParticleFilter,
+    EntityType.ALERT: AlertFilter,
+    EntityType.LOG_ENTRY: LogEntryFilter,
+}
+"""The filter class of each record kind a pruner or exporter selects from."""
+
+
+def _refuse_filter_key(data: object, owner: str) -> object:
+    """Refuse the `filter:` key with the `where:` that replaces it, before pydantic reports it
+    as merely unknown."""
+    if isinstance(data, Mapping) and "filter" in data:
+        raise ValueError(
+            f"a {owner} selects records with `where:` and its conditions, such as "
+            "`where: {connection: navigation}`, not with `filter:`"
+        )
+
+    return data
+
+
 class _PrunerConfig[TFilter](DataObject):
     name: Name
     prunes: EntityType
     schedule: ScheduleExpr
-    filter: TFilter
+    where: Condition
+    """Records to delete. A component's pruner deletes only its own unless the condition names an
+    address."""
+
+    grace: PositiveTimeDelta | None = None
+    """How late a scheduled run may start, the component's `scheduling.grace` when omitted."""
+
+    @property
+    def filter(self) -> TFilter:
+        """The filter of the records the pruner deletes."""
+        return cast("TFilter", _RECORD_FILTERS[self.prunes](where=[self.where.to_json()]))
+
+    @model_validator(mode="before")
+    @classmethod
+    def _refuse_filter(cls, data: object) -> object:
+        return _refuse_filter_key(data, "pruner")
+
+    @model_validator(mode="after")
+    def _validate_where(self) -> Self:
+        self.where.canonical(_RECORD_FILTERS[self.prunes].__table__)
+        return self
 
 
 class MessagePrunerConfig(_PrunerConfig[MessageFilter]):
@@ -302,17 +389,6 @@ PrunerConfig: TypeAlias = (
     MessagePrunerConfig | ParticlePrunerConfig | AlertPrunerConfig | LogEntryPrunerConfig
 )
 """Discriminated union of pruner configurations, dispatched by the `prunes` field."""
-
-
-_EXPORTER_UNSTABLE_FILTERS = (
-    "subsample_every",
-    "subsample",
-    "subsample_select",
-    "timespan",
-    "max_age",
-    "min_age",
-)
-"""Record filter fields that select by the query's window or the current time."""
 
 
 class ExporterPeriod(StrEnum):
@@ -371,7 +447,7 @@ class _ExporterConfig[TFilter: MessageFilter | ParticleFilter | AlertFilter | Lo
     exports: EntityType
     """Record kind the exporter writes."""
 
-    filter: TFilter | None = None
+    where: Condition | None = None
     """Records to export, every record of the kind at the component when omitted."""
 
     format: Literal["csv", "jsonl", "netcdf", "raw"] | ExporterFormatConfig
@@ -409,18 +485,23 @@ class _ExporterConfig[TFilter: MessageFilter | ParticleFilter | AlertFilter | Lo
     schedule: ScheduleExpr | None = None
     """When to write the recent periods' files from the database, never when omitted."""
 
+    grace: PositiveTimeDelta | None = None
+    """How late a scheduled run may start, the component's `scheduling.grace` when omitted."""
+
     lookback: PositiveInt | None = None
     """Periods before the current one each scheduled run covers, 1 when omitted."""
 
     def filter_class(self) -> type[TFilter]:
         """Return the filter class of the exported kind."""
-        filters: dict[EntityType, type[Any]] = {
-            EntityType.MESSAGE: MessageFilter,
-            EntityType.PARTICLE: ParticleFilter,
-            EntityType.ALERT: AlertFilter,
-            EntityType.LOG_ENTRY: LogEntryFilter,
-        }
-        return filters[self.exports]
+        return cast("type[TFilter]", _RECORD_FILTERS[self.exports])
+
+    @property
+    def filter(self) -> TFilter | None:
+        """The filter of the records the exporter writes, `None` for every record."""
+        if self.where is None:
+            return None
+
+        return self.filter_class()(where=[self.where.to_json()])
 
     def particle_class(self) -> type[Particle[Any]] | None:
         """Return the particle class whose data fields become columns, `None` for none."""
@@ -507,13 +588,16 @@ class _ExporterConfig[TFilter: MessageFilter | ParticleFilter | AlertFilter | Lo
         return self.live if self.live is not None else self.create_writer().appendable
 
     def __pinned_connection(self) -> str | None:
-        connection = getattr(self.filter, "connection", None)
-        if isinstance(connection, str):
-            return connection
-        if isinstance(connection, Sequence) and len(connection) == 1:
-            return str(cast("Sequence[str]", connection)[0])
+        pinned = None if self.where is None else self.where.pinned("connection")
+        if pinned is not None and len(pinned) == 1:
+            return str(pinned[0])
 
         return None
+
+    @model_validator(mode="before")
+    @classmethod
+    def _refuse_filter(cls, data: object) -> object:
+        return _refuse_filter_key(data, "exporter")
 
     @model_validator(mode="after")
     def _validate_exporter(self) -> Self:
@@ -521,26 +605,15 @@ class _ExporterConfig[TFilter: MessageFilter | ParticleFilter | AlertFilter | Lo
         if format.exports is not None and self.exports not in format.exports:
             raise ValueError(f"format `{self.format_name}` cannot export {self.exports} records")
 
-        if self.filter is not None:
-            # The exporter orders and bounds its own queries, so the filter only selects.
-            for field in ("order", "limit", "offset"):
-                if getattr(self.filter, field) is not None:
-                    raise ValueError(f"an exporter filter cannot set `{field}`")
-
-            # A live wake and a later re-run query different windows at different times, so
-            # a field that depends on either would make them select different rows.
-            filters: list[Any] = [self.filter]
-            while filters:
-                filter = filters.pop()
-                for field in _EXPORTER_UNSTABLE_FILTERS:
-                    if getattr(filter, field, None) is not None:
-                        raise ValueError(
-                            f"an exporter filter cannot set `{field}`, since it must select "
-                            "the same rows whenever it runs"
-                        )
-
-                for nested in ("and__", "or__"):
-                    filters.extend(seq(getattr(filter, nested, None) or ()))
+        # A live wake and a later re-run query at different times, so a condition on a record's
+        # age, which `after` and `before` durations become, would select different rows.
+        if self.where is not None and self.where.canonical(self.filter_class().__table__).mentions(
+            "age"
+        ):
+            raise ValueError(
+                "an exporter's `where` cannot read `age` or take a duration in `after` or "
+                "`before`, since it must select the same rows whenever it runs"
+            )
 
         self.create_path()
         if self.fields is not None and not format.selects:
@@ -610,8 +683,6 @@ class ParticleExporterConfig(_ExporterConfig[ParticleFilter]):
 
     @model_validator(mode="after")
     def _validate_particle(self) -> Self:
-        if self.filter is not None and self.filter.cls is not None:
-            raise ValueError("name the particle class with the exporter's `type`")
         if self.type is None and self.create_writer().schema_bound:
             raise ValueError(
                 f"format `{self.format_name}` has fixed columns, so exporter '{self.name}' "
@@ -645,9 +716,31 @@ class _SieveConfig(DataObject):
     stored: bool = True
     retries: NonNegativeInt | None = None
     retry_delay: PositiveTimeDelta = timedelta(seconds=5)
-    filter: MessageFilter | None = None
+    where: Condition | None = None
+    """Messages the sieve reads, every message of the component when omitted."""
+
     buffer_size: ByteSize | None = Field(default=None, gt=0)
     buffer_drop: ByteSize | None = Field(default=None, gt=0)
+
+    @property
+    def filter(self) -> MessageFilter | None:
+        """The filter of the messages the sieve reads, `None` for every message."""
+        if self.where is None:
+            return None
+
+        return MessageFilter(where=[self.where.to_json()])
+
+    @model_validator(mode="before")
+    @classmethod
+    def _refuse_filter(cls, data: object) -> object:
+        return _refuse_filter_key(data, "sieve")
+
+    @model_validator(mode="after")
+    def _validate_where(self) -> Self:
+        if self.where is not None:
+            self.where.canonical(MessageFilter.__table__)
+
+        return self
 
     @abstractmethod
     def create(self, component: Component) -> Sieve:
@@ -730,11 +823,11 @@ class MethodSieveConfig(_SieveConfig):
         applied_buffer_size = self.buffer_size
         applied_buffer_drop = self.buffer_drop
 
-        # Combine explicitly listed connections with any connection referenced by the
-        # filter, the sieve's effective buffer settings derive from the union.
+        # Combine explicitly listed connections with any connection the condition pins, the
+        # sieve's effective buffer settings derive from the union.
         connection_names: list[str] = list(self.connections or ())
-        if self.filter and self.filter.connection:
-            connection_names.extend(seq(self.filter.connection))
+        if self.where is not None:
+            connection_names.extend(str(name) for name in self.where.pinned("connection") or ())
 
         # When buffer sizes are not pinned on the sieve, scale them up to the largest
         # buffer of any associated connection so that bursts from a fast connection do
@@ -860,6 +953,9 @@ class ComponentConfig(DataObject):
 
     logging: LoggingConfig | None = None
     """Per-component logging overrides, falls back to the engine config when omitted."""
+
+    scheduling: SchedulingConfig | None = None
+    """Scheduling options of this component and its children, the container's when omitted."""
 
     tags: list[str] = Field(default_factory=list)
     """Arbitrary labels for cross-cutting permission grants."""
@@ -1245,11 +1341,28 @@ class ConsoleConfig(RustConfigModel, _CoreConsoleConfig):
     """
 
 
+class EmailConfig(RustConfigModel, _CoreEmailConfig):
+    """The mail server the engine sends password reset and invitation mail through.
+
+    The fields and their validation live in the native `ceres.__internal__.core.EmailConfig`, this
+    subclass only wires the class into Pydantic.
+    """
+
+
 class DatabaseConfigHooks(RustConfigModel, _CoreDatabaseConfigHooks):
     """SQL statements executed at well-known points in the database lifecycle.
 
     The fields and their validation live in the native
     `ceres.__internal__.core.DatabaseConfigHooks`, this subclass only wires the class into
+    Pydantic.
+    """
+
+
+class DatabaseBacklogConfig(RustConfigModel, _CoreDatabaseBacklogConfig):
+    """How many unwritten records the engine holds while the database refuses writes.
+
+    The fields and their validation live in the native
+    `ceres.__internal__.core.DatabaseBacklogConfig`, this subclass only wires the class into
     Pydantic.
     """
 
@@ -1413,6 +1526,10 @@ class ConfigCheckType(StrEnum):
     """Verify the HTTPS listener's certificate and key load, or for a managed certificate, that
     its authority can sign one."""
 
+    EMAIL = "email"
+    """Verify the mail server accepts a connection and the sign-in. The engine skips it when
+    starting so a mail outage cannot stop it."""
+
     @classmethod
     def all(cls) -> tuple[ConfigCheckType, ...]:
         """Return every defined check, useful as the default for `Config.load`."""
@@ -1438,6 +1555,19 @@ class ConfigMeta(DataObject, config=ConfigDict(extra="allow")):
         Discriminator(_database_config_type),
     ] = Field(default_factory=SQLiteDatabaseConfig)
     logging: LoggingConfig = Field(default_factory=LoggingConfig)
+    scheduling: SchedulingConfig = Field(default_factory=SchedulingConfig)
+    engine: EngineConfig = Field(default_factory=EngineConfig)
+    email: EmailConfig | None = None
+    """The mail server the engine sends mail through, absent when it sends none."""
+
+    @model_validator(mode="after")
+    def _validate_email_address(self) -> Self:
+        if self.email is not None and self.console.url is None:
+            raise ValueError(
+                "`console.url` is required with `email` because links in mail point at it."
+            )
+
+        return self
 
     @field_validator("server")
     def _validate_mount_layouts(cls, server: ServerConfig) -> ServerConfig:
@@ -1554,6 +1684,8 @@ class ConfigMeta(DataObject, config=ConfigDict(extra="allow")):
             errors.extend(await config._check_components())
         if ConfigCheckType.SERVER in checks:
             errors.extend(config._check_server())
+        if ConfigCheckType.EMAIL in checks:
+            errors.extend(await config._check_email())
 
         if errors:
             raise ConfigCombinedError(errors=errors)
@@ -1592,6 +1724,20 @@ class ConfigMeta(DataObject, config=ConfigDict(extra="allow")):
 
         return []
 
+    async def _check_email(self) -> list[ConfigValidationError]:
+        from ceres.__internal__.core import Mailer
+
+        if self.email is None:
+            return []
+
+        try:
+            await Mailer(self.email).test()
+        except (ConnectionError, ValueError) as error:
+            problem = ValidationProblem(type="value_error", location=["email"], message=str(error))
+            return [ConfigValidationError(problems=[problem])]
+
+        return []
+
 
 class Config(ConfigMeta, config={"extra": "forbid"}):
     """Top-level Ceres configuration, including the component tree.
@@ -1610,6 +1756,21 @@ class Config(ConfigMeta, config={"extra": "forbid"}):
     access: ComponentAccessLevel | None = None
     """Default access level for components with none declared in their ancestor chain."""
 
+    pruners: list[Annotated[PrunerConfig, Field(discriminator="prunes")]] = Field(
+        default_factory=list
+    )
+    """Pruners for the whole engine, deleting from every record unless their `where` names an
+    address."""
+
+    jobs: list[JobConfig] = Field(default_factory=list)
+    """Jobs for the whole engine, each naming the `component` it calls."""
+
+    exporters: list[Annotated[ExporterConfig, Field(discriminator="exports")]] = Field(
+        default_factory=list
+    )
+    """Exporters for the whole engine, exporting every record unless their `where` names an
+    address, into a mount of `server.files.mounts`."""
+
     @field_validator("components")
     def _validate_components(cls, components: list[ComponentConfig]) -> list[ComponentConfig]:
         for component_name, group in group_by(components, lambda current: current.name):
@@ -1617,6 +1778,49 @@ class Config(ConfigMeta, config={"extra": "forbid"}):
                 raise ValueError(f"duplicate top-level component name '{component_name}'")
 
         return components
+
+    @field_validator("pruners")
+    def _validate_pruners(cls, pruners: list[PrunerConfig]) -> list[PrunerConfig]:
+        for name, group in group_by(pruners, lambda current: current.name):
+            if len(list(group)) > 1:
+                raise ValueError(f"duplicate engine pruner name '{name}'")
+
+        return pruners
+
+    @field_validator("jobs")
+    def _validate_jobs(cls, jobs: list[JobConfig]) -> list[JobConfig]:
+        for name, group in group_by(jobs, lambda current: current.name):
+            if len(list(group)) > 1:
+                raise ValueError(f"duplicate engine job name '{name}'")
+
+        for job in jobs:
+            if job.component is None:
+                raise ValueError(f"engine job '{job.name}' needs the `component` it calls")
+
+        return jobs
+
+    @model_validator(mode="after")
+    def _validate_exporters(self) -> Self:
+        for name, group in group_by(self.exporters, lambda current: current.name):
+            if len(list(group)) > 1:
+                raise ValueError(f"duplicate engine exporter name '{name}'")
+
+        mounts = self.server.files.mounts
+        for exporter in self.exporters:
+            setting = mounts.get(exporter.mount)
+            if setting is None:
+                raise ValueError(
+                    f"engine exporter '{exporter.name}' writes to mount '{exporter.mount}', "
+                    "which `server.files.mounts` does not list"
+                )
+
+            if setting["access"] in ("view", "none"):
+                raise ValueError(
+                    f"engine exporter '{exporter.name}' writes to mount '{exporter.mount}', "
+                    "which is read-only"
+                )
+
+        return self
 
     @override
     async def _check_components(self) -> list[ComponentError]:

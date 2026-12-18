@@ -1,6 +1,5 @@
 <script lang="ts" setup>
 import { upperFirst } from 'lodash-es'
-import { watchEffect } from 'vue'
 
 import { Address } from '@/api/address'
 import { useEngine } from '@/api/engine'
@@ -32,13 +31,14 @@ const procedures = $computed(
     ) ?? [],
 )
 
-const selected = $computed(() => {
-  if (widget.procedureName == null) {
-    return null
-  }
-
-  return procedures.find((procedure) => procedure.name === widget.procedureName) ?? null
-})
+// The chosen procedure, or the first one listed while none is chosen or the chosen one is gone.
+// Shown rather than stored so opening the workspace writes nothing.
+const selected = $computed(
+  () =>
+    procedures.find((procedure) => procedure.name === widget.procedureName) ??
+    procedures[0] ??
+    null,
+)
 
 const typePlural = $computed(() => {
   switch (widget.procedureType) {
@@ -48,12 +48,6 @@ const typePlural = $computed(() => {
       return 'queries'
     default:
       return 'procedures'
-  }
-})
-
-watchEffect(() => {
-  if (selected == null && procedures.length > 0) {
-    widget.procedureName = procedures[0]?.name ?? null
   }
 })
 </script>
@@ -83,13 +77,16 @@ watchEffect(() => {
       />
       <c-schema-form-value
         v-if="procedures.length > 0"
-        v-model="widget.procedureName"
         class="min-w-[240px] flex-[2]"
+        :model-value="selected?.name ?? null"
         :schema="{
           type: 'string',
           title: upperFirst(widget.procedureType ?? 'procedure'),
           enum: procedures.map((procedure) => procedure.name),
         }"
+        @update:model-value="
+          (value) => (widget.procedureName = typeof value === 'string' ? value : null)
+        "
       />
     </div>
     <c-separator class="my-2" />

@@ -52,8 +52,8 @@ async def test_temporary_databases_are_isolated_from_each_other():
             User.Create(username="alice", email="alice@test.com", password="hashed")
         )
 
-        assert await first.users.where(username="alice").first() is not None
-        assert await second.users.where(username="alice").first() is None
+        assert await first.users.where(User.username == "alice").first() is not None
+        assert await second.users.where(User.username == "alice").first() is None
     finally:
         await first.dispose()
         await second.dispose()

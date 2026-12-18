@@ -32,7 +32,6 @@ import {
   findFileMount,
   filePlace,
   filterEntries,
-  formatFileSize,
   formatFileTime,
   fileNameStemEnd,
   fileStatQueryKey,
@@ -51,7 +50,13 @@ import { useNavigation } from '@/navigation'
 import { useNotify } from '@/notify'
 import { usePersisted } from '@/persistence'
 import { clearOnOutsidePress, createRowSelection } from '@/row-selection'
-import { afterMenuCloses, copyText, downloadFrom, openContextMenu } from '@/utilities'
+import {
+  afterMenuCloses,
+  copyText,
+  downloadFrom,
+  formatByteSize,
+  openContextMenu,
+} from '@/utilities'
 
 const {
   mount,
@@ -157,7 +162,7 @@ const columnClasses: Record<FileColumn, string> = {
 const shownColumns = $computed(() => fileColumns.filter(({ column }) => columns[column]))
 
 function cellText(current: FileEntry, column: FileColumn) {
-  return column === 'size' ? formatFileSize(current.size) : formatFileTime(current[column])
+  return column === 'size' ? formatByteSize(current.size) : formatFileTime(current[column])
 }
 
 /** The header's menu, one checkbox per optional column. */
@@ -1033,23 +1038,15 @@ function onListContext(event: MouseEvent) {
       class="flex shrink-0 flex-wrap items-center gap-x-2 gap-y-1"
       :style="side ? { width: `${listingWidth}px` } : undefined"
     >
-      <c-input
+      <c-file-filter
         v-if="view === 'listing'"
         v-model="filter"
-        aria-label="Filter"
-        class="min-w-32 flex-1"
-        :icon="icons.search"
+        :count="entries.length"
         :loading="listingQuery.isFetching.value"
-        size="sm"
-        :spellcheck="false"
-      >
-        <template #trailing>
-          <c-badge color="neutral" size="sm" variant="outline">{{ entries.length }}</c-badge>
-        </template>
-      </c-input>
+      />
       <template v-else-if="view === 'file' && entry != null">
         <c-text class="text-muted" variant="body3">
-          {{ formatFileSize(entry.size) }} &middot; {{ formatFileTime(entry.modified) }}
+          {{ formatByteSize(entry.size) }} &middot; {{ formatFileTime(entry.modified) }}
         </c-text>
       </template>
       <c-text v-else-if="view === 'failure'" class="text-muted" variant="body3">
@@ -1267,12 +1264,12 @@ function onListContext(event: MouseEvent) {
         <c-resize-handle
           v-if="rootWidth > 0"
           v-model="listingWidth"
-          class="absolute top-0 z-10"
+          class="absolute inset-y-0 z-10"
           direction="horizontal"
+          label="Listing Width"
           :max="rootWidth - PREVIEW_MIN_WIDTH"
           :min="LISTING_MIN_WIDTH"
           :style="{ left: `${listingWidth + 6}px` }"
-          visibility="hover"
         />
         <div
           class="border-default ml-3 flex min-h-0 min-w-0 flex-1 flex-col overflow-auto rounded-md border p-3"

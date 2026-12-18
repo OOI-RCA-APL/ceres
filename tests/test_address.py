@@ -114,8 +114,12 @@ class TestAddressSelector:
         assert first is second
 
     def test_engine_selector(self) -> None:
-        selector = AddressSelector("~")
-        assert selector.text == "~"
+        selector = AddressSelector("@")
+        assert selector.text == "@"
+
+    def test_tilde_names_the_engine_address(self) -> None:
+        with pytest.raises(ValueError, match="the engine's address is `@`"):
+            AddressSelector("~:all")
 
     def test_modifier_all(self) -> None:
         selector = AddressSelector("@sensor:all")
@@ -192,34 +196,27 @@ class TestAddressSelectorMatching:
         assert not selector.matches(Address("@parent.child.grandchild"), None)
 
     def test_engine_all_matches_everything(self) -> None:
-        selector = AddressSelector("~:all")
-        assert selector.matches(Address("~"), None)
-        assert selector.matches(Address("@sensor"), None)
-        assert selector.matches(Address("@sensor.child"), None)
-
-    def test_engine_descendants_excludes_engine(self) -> None:
-        selector = AddressSelector("~:descendants")
-        assert not selector.matches(Address("~"), None)
-        assert selector.matches(Address("@sensor"), None)
-
-    def test_root_all_matches_all_except_engine(self) -> None:
         selector = AddressSelector("@:all")
-        assert not selector.matches(Address("~"), None)
+        assert selector.matches(Address("@"), None)
         assert selector.matches(Address("@sensor"), None)
         assert selector.matches(Address("@sensor.child"), None)
 
-    def test_root_descendants_matches_all_components(self) -> None:
-        # `@:descendants` aliases `@:all` now that bare `@` cannot be matched or constructed.
+    def test_engine_descendants_matches_every_component(self) -> None:
         selector = AddressSelector("@:descendants")
-        assert not selector.matches(Address("~"), None)
+        assert not selector.matches(Address("@"), None)
         assert selector.matches(Address("@sensor"), None)
         assert selector.matches(Address("@sensor.child"), None)
 
-    def test_root_children_matches_only_top_level_components(self) -> None:
+    def test_engine_children_matches_only_top_level_components(self) -> None:
         selector = AddressSelector("@:children")
-        assert not selector.matches(Address("~"), None)
+        assert not selector.matches(Address("@"), None)
         assert selector.matches(Address("@sensor"), None)
         assert not selector.matches(Address("@sensor.child"), None)
+
+    def test_engine_matches_only_itself(self) -> None:
+        selector = AddressSelector("@")
+        assert selector.matches(Address("@"), None)
+        assert not selector.matches(Address("@sensor"), None)
 
     def test_pipe_separated_matches_any_segment(self) -> None:
         selector = AddressSelector("@sensor|@motor")
@@ -233,9 +230,9 @@ class TestAddressSelectorMatching:
         assert not selector.matches(Address("@parent"), Address("@parent"))
 
     def test_relative_selector_resolves_against_engine(self) -> None:
-        # When root is the engine (or None), the selector resolves against `@` instead.
+        # When root is the engine (or None), the selector resolves to a top-level component.
         selector = AddressSelector("child")
-        assert selector.matches(Address("@child"), Address("~"))
+        assert selector.matches(Address("@child"), Address("@"))
         assert selector.matches(Address("@child"), None)
 
     def test_modifier_relative_to_root(self) -> None:
@@ -260,9 +257,9 @@ class TestAddressSelectorAsAbsolute:
         assert absolute.text == "@sensor"
 
     def test_engine_segment_left_unchanged(self) -> None:
-        selector = AddressSelector("~")
+        selector = AddressSelector("@")
         absolute = selector.as_absolute(None)
-        assert absolute.text == "~"
+        assert absolute.text == "@"
 
     def test_modifier_segment_prefixed_with_root(self) -> None:
         selector = AddressSelector(":children")
@@ -300,8 +297,8 @@ class TestDynamicAddress:
         assert str(address) == "@sensor"
 
     def test_construct_engine(self) -> None:
-        address = DynamicAddress("~")
-        assert str(address) == "~"
+        address = DynamicAddress("@")
+        assert str(address) == "@"
 
     def test_all_keyword_rejected(self) -> None:
         with pytest.raises(ValueError, match="cannot be used as an address"):
@@ -321,12 +318,12 @@ class TestDynamicAddress:
             DynamicAddress(42)  # type: ignore[arg-type]
 
     def test_is_engine(self) -> None:
-        assert DynamicAddress("~").is_engine
+        assert DynamicAddress("@").is_engine
         assert not DynamicAddress("@sensor").is_engine
         assert not DynamicAddress("sensor").is_engine
 
     def test_is_absolute(self) -> None:
-        assert DynamicAddress("~").is_absolute
+        assert DynamicAddress("@").is_absolute
         assert DynamicAddress("@sensor").is_absolute
         assert not DynamicAddress("sensor").is_absolute
 
@@ -334,7 +331,7 @@ class TestDynamicAddress:
         assert DynamicAddress("sensor").is_relative
         assert DynamicAddress("parent.child").is_relative
         assert not DynamicAddress("@sensor").is_relative
-        assert not DynamicAddress("~").is_relative
+        assert not DynamicAddress("@").is_relative
 
 
 class TestDynamicAddressName:
@@ -351,7 +348,7 @@ class TestDynamicAddressName:
         assert DynamicAddress("@parent.child.grandchild").name == "grandchild"
 
     def test_name_of_engine_is_none(self) -> None:
-        assert DynamicAddress("~").name is None
+        assert DynamicAddress("@").name is None
 
 
 class TestDynamicAddressParent:
@@ -370,7 +367,7 @@ class TestDynamicAddressParent:
         assert address.parent is None
 
     def test_parent_of_engine_is_none(self) -> None:
-        assert DynamicAddress("~").parent is None
+        assert DynamicAddress("@").parent is None
 
     def test_parent_of_relative_bare_name_is_none(self) -> None:
         assert DynamicAddress("sensor").parent is None
@@ -388,20 +385,20 @@ class TestDynamicAddressContainer:
 
     def test_container_of_bare_name_is_engine(self) -> None:
         address = DynamicAddress("sensor")
-        assert str(address.container) == "~"
+        assert str(address.container) == "@"
 
     def test_container_of_engine_is_engine(self) -> None:
-        address = DynamicAddress("~")
-        assert str(address.container) == "~"
+        address = DynamicAddress("@")
+        assert str(address.container) == "@"
 
     def test_container_of_top_level_component_is_engine(self) -> None:
         address = DynamicAddress("@sensor")
-        assert str(address.container) == "~"
+        assert str(address.container) == "@"
 
 
 class TestDynamicAddressDepth:
     def test_engine_depth_is_zero(self) -> None:
-        assert DynamicAddress("~").depth == 0
+        assert DynamicAddress("@").depth == 0
 
     def test_top_level_component_depth(self) -> None:
         assert DynamicAddress("@sensor").depth == 1
@@ -416,9 +413,9 @@ class TestDynamicAddressDepth:
 
 class TestDynamicAddressPath:
     def test_engine_path(self) -> None:
-        path = DynamicAddress("~").path
+        path = DynamicAddress("@").path
         assert len(path) == 1
-        assert str(path[0]) == "~"
+        assert str(path[0]) == "@"
 
     def test_nested_path(self) -> None:
         path = DynamicAddress("@parent.child.grandchild").path
@@ -435,7 +432,7 @@ class TestDynamicAddressPath:
 
 class TestDynamicAddressAncestors:
     def test_engine_has_no_ancestors(self) -> None:
-        assert DynamicAddress("~").ancestors == []
+        assert DynamicAddress("@").ancestors == []
 
     def test_top_level_has_no_ancestors(self) -> None:
         assert DynamicAddress("@sensor").ancestors == []
@@ -447,7 +444,7 @@ class TestDynamicAddressAncestors:
 
 class TestDynamicAddressNames:
     def test_engine_has_no_names(self) -> None:
-        assert DynamicAddress("~").names == []
+        assert DynamicAddress("@").names == []
 
     def test_simple_name(self) -> None:
         assert list(DynamicAddress("@sensor").names) == ["sensor"]
@@ -468,9 +465,9 @@ class TestDynamicAddressDivision:
         address = DynamicAddress("@parent") / "child"
         assert str(address) == "@parent.child"
 
-    def test_join_engine_returns_engine(self) -> None:
-        address = DynamicAddress("~") / "anything"
-        assert str(address) == "~"
+    def test_join_onto_engine_makes_top_level_address(self) -> None:
+        address = DynamicAddress("@") / "sensor"
+        assert str(address) == "@sensor"
 
     def test_chain_joins(self) -> None:
         address = DynamicAddress("@parent") / "child" / "grandchild"
@@ -498,14 +495,14 @@ class TestDynamicAddressAsAbsolute:
         assert str(absolute) == "@child"
 
     def test_engine_returned_as_is(self) -> None:
-        address = DynamicAddress("~")
+        address = DynamicAddress("@")
         absolute = address.as_absolute(None)
-        assert str(absolute) == "~"
+        assert str(absolute) == "@"
 
 
 class TestDynamicAddressAsRelative:
     def test_engine_returns_none(self) -> None:
-        assert DynamicAddress("~").as_relative() is None
+        assert DynamicAddress("@").as_relative() is None
 
     def test_absolute_address_strips_at(self) -> None:
         relative = DynamicAddress("@sensor").as_relative()
@@ -549,8 +546,8 @@ class TestAddress:
         assert str(address) == "@sensor"
 
     def test_construct_engine(self) -> None:
-        address = Address("~")
-        assert str(address) == "~"
+        address = Address("@")
+        assert str(address) == "@"
 
     def test_construct_dotted_path(self) -> None:
         address = Address("@parent.child.grandchild")
@@ -561,7 +558,7 @@ class TestAddress:
             Address("sensor")
 
     def test_engine_constant(self) -> None:
-        assert str(Address.ENGINE) == "~"
+        assert str(Address.ENGINE) == "@"
         assert Address.ENGINE.is_engine
 
     def test_engine_classmethod(self) -> None:
@@ -662,58 +659,45 @@ class TestAddressAllSelector:
         assert selector.matches(Address("@sensor"), None)
 
 
-class TestAddressGrammarTightening:
-    """Bare `@` is not a constructible address, only a base that requires a modifier."""
+class TestAddressGrammar:
+    """The engine is `@`, the top of the address tree, and `~` names nothing."""
 
-    def test_bare_root_address_is_invalid(self) -> None:
-        with pytest.raises(ValueError):
-            Address("@")
-
-        with pytest.raises(ValueError):
-            DynamicAddress("@")
-
-        with pytest.raises(ValueError):
-            AddressSelector("@")
+    def test_engine_is_constructible_everywhere(self) -> None:
+        assert Address("@").is_engine
+        assert DynamicAddress("@").is_engine
+        assert AddressSelector("@").text == "@"
 
     def test_top_level_address_has_no_parent(self) -> None:
         assert Address("@sensor").parent is None
-        assert Address("@sensor").container == Address("~")
-
-    def test_engine_children_selector_is_invalid(self) -> None:
-        with pytest.raises(ValueError):
-            AddressSelector("~:children")
+        assert Address("@sensor").container == Address("@")
 
     def test_forest_selectors(self) -> None:
         selector = AddressSelector("@:all")
-        assert selector.matches(Address("@sensor"), None)
+        assert selector.matches(Address("@"), None)
         assert selector.matches(Address("@sensor.motor"), None)
-        assert not selector.matches(Address("~"), None)
 
         descendants = AddressSelector("@:descendants")
         assert descendants.matches(Address("@sensor"), None)
+        assert not descendants.matches(Address("@"), None)
 
         children = AddressSelector("@:children")
         assert children.matches(Address("@sensor"), None)
         assert not children.matches(Address("@sensor.motor"), None)
 
-        engine_all = AddressSelector("~:all")
-        assert engine_all.matches(Address("~"), None)
-        assert engine_all.matches(Address("@sensor"), None)
-
     def test_truediv_joins_names(self) -> None:
         assert Address("@a") / "b" == Address("@a.b")
 
-    def test_tilde_prefixed_garbage_address_is_invalid(self) -> None:
-        with pytest.raises(ValueError):
-            Address("~garbage")
-
-        with pytest.raises(ValueError):
-            Address("~x")
+    def test_tilde_addresses_are_invalid(self) -> None:
+        for text in ["~", "~:all", "~garbage", "~x"]:
+            with pytest.raises(ValueError):
+                Address(text)
 
         with pytest.raises(ValueError):
             DynamicAddress("~garbage")
 
-        assert Address("~") == Address("~")
+    def test_doubled_at_is_invalid(self) -> None:
+        with pytest.raises(ValueError):
+            Address("@@a")
 
     def test_as_relative_strips_leading_at(self) -> None:
         assert Address("@a").as_relative() == DynamicAddress("a")
@@ -744,7 +728,7 @@ async def _assert_selects_what_it_matches(
 
         selected = {
             str(particle.address)
-            for particle in await database.particles.where(address=selector, root=root)
+            for particle in await database.particles.where(Particle.address == selector, root=root)
         }
     finally:
         await database.dispose()
@@ -757,7 +741,7 @@ class TestAddressSelectsWhatItMatches:
     """A selector picks the same addresses out of a database as it does out of memory."""
 
     CANDIDATES = [
-        "~",
+        "@",
         "@sensor",
         "@sensor.motor",
         "@sensor.motor.encoder",
@@ -779,15 +763,15 @@ class TestAddressSelectsWhatItMatches:
         await _assert_selects_what_it_matches(AddressSelector("@:children"), None, self.CANDIDATES)
 
     @pytest.mark.databases()
-    async def test_engine_all(self) -> None:
-        await _assert_selects_what_it_matches(AddressSelector("~:all"), None, self.CANDIDATES)
+    async def test_engine(self) -> None:
+        await _assert_selects_what_it_matches(AddressSelector("@"), None, self.CANDIDATES)
 
     @pytest.mark.databases()
     async def test_piped_children_selector_falls_through(self) -> None:
         await _assert_selects_what_it_matches(
             AddressSelector("@:children|@a.b"),
             None,
-            ["@a", "@a.b", "@x.y.z", "~"],
+            ["@a", "@a.b", "@x.y.z", "@"],
         )
 
     def test_piped_children_selector_matches_second_segment(self) -> None:

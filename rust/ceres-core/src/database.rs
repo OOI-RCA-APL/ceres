@@ -28,6 +28,19 @@ python_config! {
         close: Option<Vec<String>>,
     }
 
+    /// How many unwritten records the engine holds while the database refuses writes.
+    DatabaseBacklogConfig(
+        ceres_config::DatabaseBacklogConfig,
+        ceres_config::RawDatabaseBacklogConfig
+    ) {
+        /// Encoded bytes of unwritten records held in memory before the rest spills to files
+        /// under `.ceres/backlog`.
+        memory: ceres_config::ByteSize,
+        /// Encoded bytes held in memory when the spill files cannot be written. Past it the
+        /// oldest records drop, debug and info log entries first and alerts last.
+        limit: ceres_config::ByteSize,
+    }
+
     /// Configuration for the bcrypt password hashing algorithm.
     #[python(serialize_as = ceres_config::HashingConfig::Bcrypt)]
     BCryptHashingConfig(
@@ -80,6 +93,9 @@ python_config! {
         /// Optional database-specific connection string query parameters.
         #[python(shared, any = "dict[str, str | list[str]] | None")]
         query: Option<std::collections::BTreeMap<String, ceres_config::MaybeSequence<String>>>,
+        /// How many unwritten records the engine holds while the database refuses writes.
+        #[python(shared, nested = DatabaseBacklogConfig)]
+        backlog: ceres_config::DatabaseBacklogConfig,
     }
 
     /// Configuration for a Turso-backed database, a SQLite-compatible file that allows
@@ -107,6 +123,9 @@ python_config! {
         /// Optional database-specific connection string query parameters.
         #[python(shared, any = "dict[str, str | list[str]] | None")]
         query: Option<std::collections::BTreeMap<String, ceres_config::MaybeSequence<String>>>,
+        /// How many unwritten records the engine holds while the database refuses writes.
+        #[python(shared, nested = DatabaseBacklogConfig)]
+        backlog: ceres_config::DatabaseBacklogConfig,
     }
 
     /// Configuration for a PostgreSQL-backed database.
@@ -138,6 +157,9 @@ python_config! {
         /// Optional database-specific connection string query parameters.
         #[python(shared, any = "dict[str, str | list[str]] | None")]
         query: Option<std::collections::BTreeMap<String, ceres_config::MaybeSequence<String>>>,
+        /// How many unwritten records the engine holds while the database refuses writes.
+        #[python(shared, nested = DatabaseBacklogConfig)]
+        backlog: ceres_config::DatabaseBacklogConfig,
     }
 }
 

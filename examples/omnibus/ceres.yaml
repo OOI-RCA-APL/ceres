@@ -10,16 +10,59 @@ server:
     secret: omnibus-example-secret
   # Plays live video over WebRTC on UDP port 8189, falling back to MP4 over HTTP.
   webrtc: {}
+  # Directories that belong to no component, browsable on the "Files" page. The
+  # engine exporter below writes into `logs`.
+  files:
+    mounts:
+      logs: ./local/logs
 
 # SQLite database for storing messages, particles, logs, and alerts.
 database:
   type: sqlite
   path: ./local/database.sqlite
 
+# Where the console is reached, which links in mail point at.
+console:
+  url: http://localhost:8080
+
+# Invite and password reset mail goes to a Postfix-style relay on port 25. Without one there, each
+# mail fails with a warning while the console still shows its link.
+email:
+  host: 127.0.0.1
+  port: 25
+  security: none
+  sender: Omnibus <omnibus@example.com>
+
 # Log INFO and above to stdout, and log component lifecycle events.
 logging:
   output: info
   events: true
+
+# Maintenance for the whole engine, across every component's records. The
+# Engine page lists these jobs and exporters under "Maintenance".
+pruners:
+  - name: prune-chatter
+    prunes: log-entry
+    schedule: "30 * * * *"
+    where:
+      level: {le: info}
+      age: {gt: 7d}
+
+exporters:
+  - name: warnings
+    exports: log-entry
+    format: jsonl
+    mount: logs
+    period: day
+    where:
+      level: {ge: warning}
+
+jobs:
+  # A job calls a query as well as an action, on the component it names.
+  - name: check-status
+    component: omnibus
+    call: status
+    schedule: 10m
 
 components:
   # The main driver component. Connection transport sources are configured
@@ -40,6 +83,18 @@ components:
           arguments:
             host: localhost
             port: 5101
+      backup-environment:
+        source:
+          class: ceres.connection.TCPSource
+          arguments:
+            host: localhost
+            port: 5102
+        reconnect-schedule: 5s
+      power:
+        source:
+          class: ceres.connection.UNIXSocketSource
+          arguments:
+            socket: ./local/power.sock
       output: ./local/data
       depth-limits:
         warning: 400
@@ -52,29 +107,93 @@ components:
       # `cargo run --manifest-path ../../rust/Cargo.toml -p ceres-rtsp-server`.
       stream: rtsp://127.0.0.1:8554/stream
 
-    # Pruners automatically delete old records on a cron schedule. Uncomment
-    # to enable periodic cleanup.
-    # pruners:
-    #   - name: prune-old-logs
-    #     prunes: log-entry
-    #     schedule: "0 0 * * *"
-    #     filter:
-    #       max-age: 7d
-    #   - name: prune-old-messages
-    #     prunes: message
-    #     schedule: "0 0 * * *"
-    #     filter:
-    #       max-age: 3d
+    # Jobs call a procedure on a schedule, a duration or a crontab, retrying a run
+    # that raises. The clock synchronization fails now and then to show retries.
+    jobs:
+      - call: synchronize-clock
+        schedule: 2m
+        retries: 2
+        retry-delay: 10s
 
-  # TCP server simulators that mimic instrument feeds for local development.
-  - name: navigation-simulator
-    class: simulator.NavigationSimulator
-    arguments:
-      port: 5100
-      interval: 1s
+    # Exporters write records to files in the `archive` mount, one file per
+    # period. Live ones append records as they are stored, and scheduled runs
+    # rewrite recent periods from the database. See docs/exporters.md.
+    exporters:
+      - name: messages
+        exports: message
+        format: csv
+        mount: archive
+        period: hour
+        schedule: "5 * * * *"
+      - name: navigation
+        exports: particle
+        type: driver.NavigationParticle
+        where: {connection: navigation}
+        format: {class: csv, arguments: {header: true}}
+        fields: time:timestamp, id, latitude, longitude, depth
+        mount: archive
+        period: day
+      - name: environment
+        exports: particle
+        type: driver.EnvironmentParticle
+        format:
+          class: netcdf
+          arguments:
+            global_attributes: {title: Omnibus submarine environment}
+        mount: archive
+        period: day
+        schedule: 15m
+      - name: power
+        exports: particle
+        type: driver.PowerParticle
+        format: {class: exporters.TabWriter, arguments: {header-line: true}}
+        mount: archive
+        period: day
+      - name: alerts
+        exports: alert
+        format: jsonl
+        mount: archive
+        period: day
 
-  - name: environment-simulator
-    class: simulator.EnvironmentSimulator
-    arguments:
-      port: 5101
-      interval: 2s
+    # Pruners delete old records from the database on a schedule. The exported
+    # files keep them.
+    pruners:
+      - name: prune-old-logs
+        prunes: log-entry
+        schedule: "0 * * * *"
+        where:
+          age: {gt: 14d}
+      - name: prune-old-messages
+        prunes: message
+        schedule: "0 0 * * *"
+        where:
+          age: {gt: 30d}
+
+  # Server simulators that mimic instrument feeds for local development,
+  # grouped under one node with no class of its own.
+  - name: simulator
+    components:
+      - name: navigation
+        class: simulator.NavigationSimulator
+        arguments:
+          port: 5100
+          interval: 1s
+
+      - name: environment
+        class: simulator.EnvironmentSimulator
+        arguments:
+          port: 5101
+          interval: 2s
+
+      - name: backup-environment
+        class: simulator.EnvironmentSimulator
+        arguments:
+          port: 5102
+          interval: 5s
+          drop-after: 3m
+
+      - name: power
+        class: simulator.PowerSimulator
+        arguments:
+          socket: ./local/power.sock
+          interval: 5s

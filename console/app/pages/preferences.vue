@@ -1,10 +1,20 @@
 <script lang="ts" setup>
 import { computed } from 'vue'
 
-import { usePreferences } from '@/preferences'
+import { colorModeOptions, usePreferences } from '@/preferences'
 import { displayDuration, duration } from '@/time'
 
 const preferences = usePreferences()
+
+// The trigger shows the chosen mode's icon beside its label.
+const colorModeIcon = $computed(
+  () => colorModeOptions.find((option) => option.value === preferences.colorMode)?.icon,
+)
+
+const zoomItems = [0.8, 0.9, 1, 1.1, 1.25, 1.5].map((zoom) => ({
+  label: `${Math.round(zoom * 100)}%`,
+  value: zoom,
+}))
 const isDevelopment = import.meta.dev
 
 // Carried as seconds because the select matches an item by value, and two `Duration` objects
@@ -22,18 +32,33 @@ const statisticsSeconds = computed({
 
 <template>
   <c-card-page title="Preferences">
-    <template #subtitle>
-      <c-text class="mx-4 mb-2 block" variant="description">
-        Saved in this browser, so each browser keeps its own.
-      </c-text>
-    </template>
-
-    <c-preference-row description="Use the dark theme across the console." label="Dark Mode">
-      <c-switch v-model="preferences.isDarkModeEnabled" aria-label="Dark Mode" />
-    </c-preference-row>
-
     <template #sections>
-      <c-card-page-section title="Workspaces">
+      <c-panel divided title="Theme">
+        <c-preference-row
+          description="System follows the operating system's light or dark setting."
+          label="Color Mode"
+        >
+          <c-select
+            v-model="preferences.colorMode"
+            aria-label="Color Mode"
+            class="w-32"
+            :icon="colorModeIcon"
+            :items="colorModeOptions"
+            size="sm"
+          />
+        </c-preference-row>
+        <c-preference-row description="How large the console draws in this browser." label="Zoom">
+          <c-select
+            v-model="preferences.zoom"
+            aria-label="Zoom"
+            class="w-32"
+            :items="zoomItems"
+            size="sm"
+          />
+        </c-preference-row>
+      </c-panel>
+
+      <c-panel divided title="Workspaces">
         <c-preference-row
           description="Ask before committing changes to a private workspace. Shared workspaces always ask, since everyone with access sees the commit."
           label="Confirm Private Commits"
@@ -43,9 +68,9 @@ const statisticsSeconds = computed({
             aria-label="Confirm Private Commits"
           />
         </c-preference-row>
-      </c-card-page-section>
+      </c-panel>
 
-      <c-card-page-section title="Statistics">
+      <c-panel divided title="Statistics">
         <c-preference-row
           description="The time over which statistics, like alert counts, are calculated."
           label="Duration"
@@ -55,18 +80,19 @@ const statisticsSeconds = computed({
             aria-label="Statistics Duration"
             class="w-32"
             :items="statisticsDurationItems"
+            size="sm"
           />
         </c-preference-row>
-      </c-card-page-section>
+      </c-panel>
 
-      <c-card-page-section v-if="isDevelopment" title="Development">
+      <c-panel v-if="isDevelopment" divided title="Development">
         <c-preference-row
           description="Show the developer tools at the foot of the drawer."
           label="Developer Mode"
         >
           <c-switch v-model="preferences.isDeveloperModeEnabled" aria-label="Developer Mode" />
         </c-preference-row>
-      </c-card-page-section>
+      </c-panel>
     </template>
   </c-card-page>
 </template>

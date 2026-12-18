@@ -28,14 +28,14 @@ async def get_user_permissions(
     engine: Engine,
     user_id: UUID,
 ) -> list[UserPermission]:
-    return await engine.database.user_permissions.where(user_id=user_id)
+    return await engine.database.user_permissions.where(UserPermission.user_id == user_id)
 
 
 async def get_group_permissions(
     engine: Engine,
     group_id: UUID,
 ) -> list[GroupPermission]:
-    return await engine.database.group_permissions.where(group_id=group_id)
+    return await engine.database.group_permissions.where(GroupPermission.group_id == group_id)
 
 
 class PermissionTargetData(DataObject):
@@ -48,7 +48,8 @@ class PermissionTargetData(DataObject):
             if self.target:
                 raise ValueError("target must be empty for 'all' permissions")
         elif self.target_type == PermissionTargetType.COMPONENT:
-            Address(self.target)
+            if Address(self.target).is_engine:
+                raise ValueError("a 'component' grant cannot target the engine, use 'all'")
         elif not self.target:
             raise ValueError("target must not be empty for 'tag' permissions")
 
@@ -85,9 +86,9 @@ async def delete_user_permission(
     data: DeletePermissionData,
 ) -> int:
     return await engine.database.user_permissions.where(
-        user_id=user_id,
-        target_type=data.target_type,
-        target=data.target,
+        UserPermission.user_id == user_id,
+        UserPermission.target_type == data.target_type,
+        UserPermission.target == data.target,
     ).delete()
 
 
@@ -117,9 +118,9 @@ async def delete_group_permission(
     data: DeletePermissionData,
 ) -> int:
     return await engine.database.group_permissions.where(
-        group_id=group_id,
-        target_type=data.target_type,
-        target=data.target,
+        GroupPermission.group_id == group_id,
+        GroupPermission.target_type == data.target_type,
+        GroupPermission.target == data.target,
     ).delete()
 
 

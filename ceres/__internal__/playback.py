@@ -29,6 +29,7 @@ from ceres.event import (
 from ceres.exporter import ExportConflict, ExportPlan, ExportRangeMode, ExportSpan, span_files
 from ceres.level import Level
 from ceres.logs import LogEntry, capture_logs
+from ceres.message import Message
 from ceres.particle import Particle, ParticleFilter, _get_cls_particle_type
 from ceres.timing import set_fake_now
 
@@ -36,7 +37,6 @@ if TYPE_CHECKING:
     from ceres.__internal__.protocols import ComponentSource
     from ceres.component import Component
     from ceres.config import SieveConfig
-    from ceres.message import Message
 
 __all__ = [
     "PlaybackLevel",
@@ -445,8 +445,10 @@ class PlaybackManager(BaseComponentManager):
         deleted = 0
         if replaying:
             deleted = await system.particles.where(
-                ParticleFilter(type=types, after=range.after, before=range.before),
-                address=system.address,
+                Particle.type == types,
+                Particle.address == system.address,
+                after=range.after,
+                before=range.before,
             ).count()
 
         exporters = system.exporters
@@ -581,14 +583,25 @@ class PlaybackManager(BaseComponentManager):
 
         return sieves
 
-    def __messages(self, config: SieveConfig, order: Sequence[Any] = _ORDER, **bounds: Any) -> Any:
-        from ceres.__internal__.models.messages import MessageFilter
+    def __messages(
+        self,
+        config: SieveConfig,
+        order: Sequence[str] = _ORDER,
+        *,
+        after: datetime | None = None,
+        before: datetime | None = None,
+    ) -> Any:
+        query = self.__system__.messages.where(Message.address == self.__system__.address)
+        if config.filter is not None:
+            query = query.where(config.filter)
 
-        # Range keywords would override the sieve filter's own bounds, so the range is a filter
-        # of its own, joined with `&`.
-        range: Any = MessageFilter(order=order, **bounds)
-        filter: Any = range if config.filter is None else range & config.filter
-        return self.__system__.messages.where(filter, address=self.__system__.address)
+        # Keep the replay window independent of the sieve's own time bounds.
+        if after is not None:
+            query = query.where({"after": after})
+        if before is not None:
+            query = query.where({"before": before})
+
+        return query.order_by(*order)
 
     async def __range(
         self,
@@ -678,8 +691,10 @@ class PlaybackManager(BaseComponentManager):
             # Every live write for the range commits before the delete, so none outlives it.
             await system.flush()
             deleted = await system.particles.where(
-                ParticleFilter(type=types, after=run.after, before=run.before),
-                address=system.address,
+                Particle.type == types,
+                Particle.address == system.address,
+                after=run.after,
+                before=run.before,
             ).delete()
             run = self.__update(run, deleted=deleted)
             for config, _ in sieves:

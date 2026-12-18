@@ -1,4 +1,3 @@
-from collections.abc import Callable
 from typing import TYPE_CHECKING, Any, ClassVar, Unpack, overload, override
 
 from pydantic import ValidationError
@@ -11,21 +10,24 @@ from ceres.__internal__.entity import (
     EntityNaming,
     EntityOutputChannel,
     EntityQuery,
+    WhereAddressKeys,
 )
 from ceres.__internal__.manager import BaseNodeManager
 from ceres.__internal__.models.variables import (
     VariableCreate,
     VariableField,
     VariableFilter,
-    VariableFilterArgs,
     VariableOrder,
     VariableUpdate,
+    VariableWhere,
 )
+from ceres.condition import ConditionField
 from ceres.data import StrEnum, validate
 
 if TYPE_CHECKING:
     from ceres.__internal__.protocols import DatabaseSource, NodeSource
     from ceres.address import Address
+    from ceres.condition import ConditionInput
 
 __all__ = [
     "Variable",
@@ -49,10 +51,10 @@ class _BaseVariableQuery(
     @override
     def where(  # type: ignore
         self,
-        filter: VariableFilter | None = None,
-        **kwargs: Unpack[VariableFilterArgs],
+        *conditions: ConditionInput[Variable, VariableWhere] | VariableFilter,
+        **keys: Unpack[WhereAddressKeys],
     ) -> VariableQuery:
-        return super().where(filter, **kwargs)
+        return super().where(*conditions, **keys)
 
 
 class VariableQuery(
@@ -74,7 +76,6 @@ class VariableManager(
         VariableCreate,
         VariableUpdate,
         VariableFilter,
-        VariableFilterArgs,
     ],
     _BaseVariableQuery,
 ):
@@ -95,7 +96,7 @@ class VariableManager(
         Returns:
             The matching variable, or `None` if no variable with that key exists.
         """
-        return await self.where(address=address, name=name).first()
+        return await self.where(Variable.address == address, Variable.name == name).first()
 
 
 class BoundVariableManager(VariableManager, BaseNodeManager):
@@ -118,7 +119,7 @@ class BoundVariableManager(VariableManager, BaseNodeManager):
         return VariableOutputChannel(
             self.__node__.events.stream.every(VariableAssignedEvent)
             .map(lambda event: event.variable)
-            .where(lambda variable: self._get_resolved_filter().matches(variable))
+            .keep(lambda variable: self._get_resolved_filter().matches(variable))
         )
 
     def assign(self, name: str, value: Any) -> Variable:
@@ -198,7 +199,9 @@ class BoundVariableManager(VariableManager, BaseNodeManager):
             the variable is missing or cannot be parsed.
         """
         address = address or self.__node__.address
-        variable = await self.where(address=address, name=name, limit=1).first()
+        variable = await (
+            self.where(Variable.address == address, Variable.name == name).limit(1).first()
+        )
         if variable is None:
             return default
 
@@ -215,7 +218,6 @@ class VariableOutputChannel(
     EntityOutputChannel[
         "Variable",
         VariableFilter,
-        VariableFilterArgs,
     ]
 ):
     """Output channel for streaming `Variable` instances with filtering helpers."""
@@ -227,23 +229,25 @@ class VariableOutputChannel(
         return VariableFilter
 
     @override
+    def _get_entity_class(self) -> type[Variable]:
+        return Variable
+
+    @override
     def where(  # type: ignore
         self,
-        filter: VariableFilter | Callable[[Variable], bool] | None = None,
-        /,
-        **kwargs: Unpack[VariableFilterArgs],
+        *conditions: ConditionInput[Variable, VariableWhere] | VariableFilter,
+        **keys: Unpack[WhereAddressKeys],
     ) -> VariableOutputChannel:
         """Return a new channel that only yields variables matching the given filter.
 
         Args:
-            filter: A `VariableFilter`, a callable predicate, or `None` to filter by keyword
-                arguments only.
-            **kwargs: Additional filter fields forwarded to `VariableFilter`.
+            *conditions: Conditions in any form `.where(...)` takes, all of which hold.
+            **keys: The `root` of relative selectors.
 
         Returns:
             A filtered `VariableOutputChannel`.
         """
-        return super().where(filter, **kwargs)
+        return super().where(*conditions, **keys)
 
 
 class Variable(
@@ -264,11 +268,14 @@ class Variable(
     Create = VariableCreate
     Update = VariableUpdate
     Filter = VariableFilter
-    FilterArgs = VariableFilterArgs
+    Where = VariableWhere
     Field = VariableField
     Order = VariableOrder
 
     __entity_naming__: ClassVar[EntityNaming] = EntityNaming("variable")
+
+    internal: ClassVar[ConditionField] = ConditionField("internal")
+    """Whether a variable's name marks it internal to Ceres, for conditions."""
 
 
 class InternalVariableName(StrEnum):

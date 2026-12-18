@@ -12,8 +12,8 @@ use std::io::BufRead;
 
 use ceres_entities::{
     Alert, Entities, FieldFamily, Group, GroupMembership, GroupPermission, LogEntry, Message,
-    Particle, Records, Setting, Timestamp, User, UserPermission, Variable, Workspace,
-    WorkspaceEdit,
+    Particle, Records, Timestamp, User, UserInvite, UserPasswordReset, UserPermission,
+    UserVariable, Variable, Workspace, WorkspaceEdit,
 };
 use serde_json::{Map, Value};
 
@@ -441,7 +441,11 @@ impl EntityTable {
         Ok(match self {
             Self::Users => Entities::Users(convert::<User>(rows)?),
             Self::Variables => Entities::Variables(convert::<Variable>(rows)?),
-            Self::Settings => Entities::Settings(convert::<Setting>(rows)?),
+            Self::UserVariables => Entities::UserVariables(convert::<UserVariable>(rows)?),
+            Self::UserInvites => Entities::UserInvites(convert::<UserInvite>(rows)?),
+            Self::UserPasswordResets => {
+                Entities::UserPasswordResets(convert::<UserPasswordReset>(rows)?)
+            }
             Self::Workspaces => Entities::Workspaces(convert::<Workspace>(rows)?),
             Self::WorkspaceEdits => Entities::WorkspaceEdits(convert::<WorkspaceEdit>(rows)?),
             Self::Groups => Entities::Groups(convert::<Group>(rows)?),
@@ -461,14 +465,18 @@ impl EntityTable {
             (Self::Workspaces | Self::Users | Self::Groups, "id") => {
                 Some(ColumnDefault::GeneratedUuid)
             }
-            (Self::Workspaces, "scope") => Some(ColumnDefault::Literal("~".into())),
+            (Self::Workspaces, "scope") => Some(ColumnDefault::Literal("@".into())),
             (Self::Workspaces, "owner_id") => Some(ColumnDefault::Literal(Value::Null)),
-            (Self::Workspaces, "show_when_logged_out") => {
+            (Self::Workspaces, "show_when_logged_out" | "global_dashboard") => {
                 Some(ColumnDefault::Literal(false.into()))
             }
             (Self::Workspaces, "data") => Some(ColumnDefault::Literal(Value::Object(Map::new()))),
             (Self::Users, "admin" | "disabled") => Some(ColumnDefault::Literal(false.into())),
             (Self::Groups, "description") => Some(ColumnDefault::Literal("".into())),
+            // A write never sets a revision, the database's update trigger counting them.
+            (Self::UserVariables, "revision") => Some(ColumnDefault::Literal(1.into())),
+            (Self::UserInvites, "inviter_id") => Some(ColumnDefault::Literal(Value::Null)),
+            (Self::UserPasswordResets, "requester_id") => Some(ColumnDefault::Literal(Value::Null)),
             // A permission and a membership name every one of their columns, and an
             // edit carries the draft it exists to hold so none of them default.
             _ => None,
@@ -823,7 +831,7 @@ mod tests {
         };
         let create = |value: &str| {
             build_entity(
-                EntityTable::Settings,
+                EntityTable::UserVariables,
                 &pairs(&[
                     ("user_id", "0198c0de-0000-7000-8000-000000000001"),
                     ("name", "x"),
@@ -835,15 +843,15 @@ mod tests {
 
         // A quoted string keeps its parsed string form. A second parse would read the
         // contents as YAML again and turn it into the boolean.
-        let Ok(Entities::Settings(settings)) = create("\"true\"") else {
-            panic!("expected one setting");
+        let Ok(Entities::UserVariables(variables)) = create("\"true\"") else {
+            panic!("expected one user variable");
         };
-        assert_eq!(settings[0].value, Value::String("true".into()));
+        assert_eq!(variables[0].value, Value::String("true".into()));
 
-        let Ok(Entities::Settings(settings)) = create("true") else {
-            panic!("expected one setting");
+        let Ok(Entities::UserVariables(variables)) = create("true") else {
+            panic!("expected one user variable");
         };
-        assert_eq!(settings[0].value, Value::Bool(true));
+        assert_eq!(variables[0].value, Value::Bool(true));
     }
 
     #[test]
@@ -865,7 +873,7 @@ mod tests {
         // text does.
         let source = "user_id,name,value\n0198c0de-0000-7000-8000-000000000001,x,5\n";
         let batches: Vec<_> = entity_batches(
-            EntityTable::Settings,
+            EntityTable::UserVariables,
             source.as_bytes(),
             LoadFormat::Csv,
             None,
@@ -873,10 +881,10 @@ mod tests {
         .expect("a CSV source opens")
         .collect();
 
-        let Ok(Entities::Settings(settings)) = &batches[0] else {
-            panic!("expected settings");
+        let Ok(Entities::UserVariables(variables)) = &batches[0] else {
+            panic!("expected user variables");
         };
-        assert_eq!(settings[0].value, Value::from(5));
+        assert_eq!(variables[0].value, Value::from(5));
     }
 
     #[test]

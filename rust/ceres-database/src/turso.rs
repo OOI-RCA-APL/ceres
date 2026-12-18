@@ -242,6 +242,12 @@ impl TursoBackend {
                 id,
                 admin: flag(row.get_value(0)?)?,
                 disabled: flag(row.get_value(1)?)?,
+                password: match row.get_value(2)? {
+                    Value::Text(password) => password,
+                    other => {
+                        return Err(Error::Decode(format!("{other:?} is not a password hash")));
+                    }
+                },
             }))
         })
         .await
@@ -362,14 +368,9 @@ impl TursoBackend {
             // engine refuses a schema change inside a concurrent transaction.
             self.begin(connection, Writing::Default).await?;
             let ran: Result<(), Error> = async {
-                for statement in sql.split(';') {
-                    if statement.trim().is_empty() {
-                        continue;
-                    }
-
-                    connection.execute(statement, ()).await?;
-                }
-
+                // The engine's own batch parser, since a trigger body holds semicolons of its
+                // own that splitting on them would cut through.
+                connection.execute_batch(sql).await?;
                 Ok(())
             }
             .await;
@@ -594,7 +595,15 @@ async fn decode_entities(
         EntityTable::Variables => collect(rows, &columns, limit)
             .await
             .map(Entities::Variables),
-        EntityTable::Settings => collect(rows, &columns, limit).await.map(Entities::Settings),
+        EntityTable::UserVariables => collect(rows, &columns, limit)
+            .await
+            .map(Entities::UserVariables),
+        EntityTable::UserInvites => collect(rows, &columns, limit)
+            .await
+            .map(Entities::UserInvites),
+        EntityTable::UserPasswordResets => collect(rows, &columns, limit)
+            .await
+            .map(Entities::UserPasswordResets),
         EntityTable::Workspaces => collect(rows, &columns, limit)
             .await
             .map(Entities::Workspaces),
@@ -698,6 +707,15 @@ impl FieldRead for Fields<'_> {
         let naive = NaiveDateTime::parse_from_str(&text, "%Y-%m-%d %H:%M:%S%.f")
             .map_err(|_| Error::Decode(format!("{text:?} is not a timestamp")))?;
         Ok(Timestamp(naive.and_utc()))
+    }
+
+    fn integer(&self, column: &str) -> Result<i64, Error> {
+        match self.value(column)? {
+            Value::Integer(held) => Ok(held),
+            other => Err(Error::Decode(format!(
+                "expected an integer, found {other:?}"
+            ))),
+        }
     }
 
     /// Decode a boolean column, which SQLite stores as an integer.
@@ -814,7 +832,7 @@ mod tests {
 
         let writer = RecordWriter::turso(path, mvcc, Vec::new(), Vec::new());
         writer
-            .upsert(vec![
+            .upsert(&[
                 Records::Particles(vec![first.clone(), second.clone()]),
                 Records::Messages(vec![message.clone()]),
             ])
@@ -864,11 +882,11 @@ mod tests {
             ..entry.clone()
         };
         writer
-            .upsert(vec![Records::LogEntries(vec![entry])])
+            .upsert(&[Records::LogEntries(vec![entry])])
             .await
             .unwrap();
         writer
-            .upsert(vec![Records::LogEntries(vec![revised.clone()])])
+            .upsert(&[Records::LogEntries(vec![revised.clone()])])
             .await
             .unwrap();
         let records = store.fetch(RecordTable::Logs, None, None).await.unwrap();

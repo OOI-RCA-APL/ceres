@@ -15,16 +15,312 @@ written, and the release workflow refuses a version that has no entry here.
   cancellation emits `ProcedureCancelledEvent`. Cancellation does not undo completed side
   effects or interrupt synchronous work. Clients must keep the connection open until the call
   returns to avoid requesting cancellation.
+- Workspaces store each button as a widget of its own, and a "Controls" widget loads as a section
+  laying its buttons out as flex. Charts and meters store data sources. A console older than this
+  release drops the widgets of a flex page and the sources of a chart or meter when it saves the
+  workspace, so reload consoles left open across the upgrade before editing.
+- `POST /api/reload` takes `{dry_run, fingerprint}` and answers the changes it planned or made,
+  with their failures, rather than the scrubbed configuration. A `fingerprint` other than the
+  configuration file's current SHA-256 is refused with `reload-config-changed-error` (409).
+- `ceres reload` exits with a nonzero status when a component, the database or the server fails
+  to come back after the reload.
+- `Node.flush`, and so `Engine.flush`, no longer raises when the database refuses the write. The
+  engine holds the records in its write backlog and writes them once the database takes writes
+  again.
+- The engine's address is `@`, the top of the address tree, in place of `~`. Migration 14 rewrites
+  stored records, variables and workspace placements, which on a large database takes a while.
+  `@:all` selects the engine and every component, `@:descendants` every component, and `@:children`
+  the top-level components. A selector starting with `~` is refused. A `component` permission
+  grant cannot target `@`, which `all` already covers.
+- Settings are user variables. The `settings` table becomes `user_variables` (migration 13), whose
+  names are namespaced with `/`, and the console's open tabs move from `workspaces` to
+  `console/workspaces/open`. `ceres.setting` is `ceres.user_variable` (`UserVariable`,
+  `UserVariableManager` and the rest), `Engine.settings` and `Database.settings` are
+  `user_variables`, `EntityType.SETTING` is `EntityType.USER_VARIABLE` (`user-variable`), and the
+  CLI's `ceres settings` group is `ceres user-variables`. The unemitted `SettingAssignedEvent` is
+  gone.
+- `GET /api/settings/{id}/{name}` and `PUT /api/settings` are replaced by
+  `/api/users/{id}/variables` and `/api/users/{id}/variables/{name}`, which only the user and
+  administrators reach. A write names the revision it read and is refused with
+  `user-variable-changed-error` (409) when another write came first.
+- Pruners, exporters and sieves select records with `where:` conditions in place of `filter:`,
+  which loading refuses. A pruner's `max-age: 30d` becomes `where: {age: {gt: 30d}}`. A
+  dispatch's `alerts:` filter becomes `where:` and its own `limit:`, 1000 when omitted, and
+  `@sieve` takes `where=` in place of `contains=`, `prefix=` and `suffix=`. An exporter's `where`
+  cannot read `age` or take a duration in `after` or `before`.
+- A job names the procedure it calls with `call:` in place of `action:`, which loading refuses, and
+  may call a query as well as an action. `component:` names another component to call, resolved
+  under the job's own when relative. `GET /api/components/{id}/jobs` answers `component` and
+  `call` for each job in place of `action`.
+- Records are filtered by `where` conditions on any field, data fields included, in place of the
+  keys that spelled an operator. `type_prefix`, `connection_suffix`, `data_contains`,
+  `min_level`, `timespan`, `max_age`, `after_hour` and the rest, and the `or` and `and` group keys,
+  are refused, and the CLI's matching flags are gone. `type_prefix: read` becomes
+  `type: {starts-with: read}`, `min_level: warning` becomes `level: {ge: warning}` and
+  `max_age: 1h` becomes `age: {lt: 1h}`. The keys naming a field, `address`, `type`, `level`,
+  `connection`, `direction` and `id`, keep their meaning, and `after` and `before` stay and take a
+  duration counted back from now as well as a time. Order, limit, offset and subsampling are
+  accepted only where a list is read.
+- Python drops keyword filters: `.where(...)` takes conditions built from a record class's fields,
+  such as `LogEntry.level >= Level.WARNING`, functions of the record class, or condition dicts,
+  and keeps only the `after` and `before` keywords. Ordering and paging move to `.order_by(...)`,
+  `.limit(...)` and `.offset(...)`, `where(cls=Reading)` becomes `.of(Reading)`, and a channel's
+  per-item predicate moves from `.where(function)` to `.keep(function)`.
+- A workspace's stored filters read as conditions. A filter matching the whole text of `data` or a
+  time of day has no condition form and is dropped when the workspace loads.
+- Setting a password by any route ends every other session of the account. A token carries a
+  `pwd` claim, a fingerprint of the password it was issued under, and a token without one is
+  refused, so every session signed in before the upgrade signs in again once.
+- `POST /api/auth/change-password` answers the new identity with its token, as login does, in
+  place of the user, and takes `cookie` to assign it. The token that made the request stops
+  working.
 
 **Engine**
 
+- A `where` condition maps fields to criteria: a value, a list of values, or operators `eq`, `ne`,
+  `lt`, `le`, `gt`, `ge`, `contains`, `starts-with`, `ends-with` and `exists`, each text operator
+  with a case-insensitive `i` twin such as `icontains`. `and`, `or` and `not` nest freely. A
+  particle's or alert's data field is written by its path, such as `data.depth` or
+  `data.samples[0]`, and compares by JSON kind, and `age` is the time since `timestamp`. The same
+  tree runs as SQL on SQLite, Turso and PostgreSQL and as the live matcher. The CLI takes
+  repeatable `--where`, one `field operator value` or a YAML tree, and the HTTP API a repeated
+  `where=`.
+- Exporter `fields` reach into particle data by path, such as `temperature:data.celsius`.
+- `ceres.yaml` takes `pruners:`, `exporters:` and `jobs:` at the top level for the whole engine,
+  beside `components:`. They cover every address unless their `where` names one, an engine
+  exporter writes into a mount of `server.files.mounts`, and `ceres reload` applies their changes
+  in place. `Engine.pruners`, `Engine.exporters` and `Engine.jobs` hold them.
+- A migration that fails partway on SQLite leaves none of its statements applied, so rerunning
+  it starts clean. Each script runs in one transaction with foreign keys off across it, and a
+  script leaving a reference to no row is refused.
+- A connection's `reconnect-schedule` takes a bare duration or crontab, as documented, where it
+  refused anything but a mapping.
+- `Engine.reload` takes `dry_run` and `fingerprint` and returns a `ReloadPlan` listing each
+  change to settings, the database, the server and every component, with any failure.
 - `ceres` and `ceres.concurrency` export `CancelledError`, so a component can catch its own
   cancellation without importing `asyncio`.
 - Logging in to a disabled account is refused with `not-permitted-error`, rather than issuing a
   token every later request refuses.
+- A scheduled job, pruner or exporter run that starts late still runs, once, where it used to be
+  skipped when over a second late. `grace` on the item, or `scheduling.grace` on the engine or a
+  component and inherited by its children, sets how late a run may start.
+- Records the database refuses wait in a write backlog rather than growing memory without limit.
+  It retries the oldest records first with backoff, spills to `.ceres/backlog` past
+  `database.backlog.memory` (256 MiB), writes what spilled after a restart, and past
+  `database.backlog.limit` (2 GiB) drops the oldest debug and info log entries first and alerts
+  last. `GET /api/engine` answers its size.
+- The engine measures its own CPU and memory, the machine's, a local PostgreSQL server's, the
+  disks it uses and the database's size every `engine.metrics.every` (5 s), keeps the last hour
+  in memory, and stores each minute's average and maximum in the new `engine_metrics` table for
+  `engine.metrics.keep` (24 h). On PostgreSQL it also measures each table. `GET /api/engine`
+  answers the newest measurement with the Ceres version, the Python build as uv names it and the
+  start time, and `GET /api/engine/metrics` the history, both to every signed-in user.
+- Each record table's count route takes `every=hour|day|month` and answers counts per calendar
+  bucket in UTC, log entries per level. Migration 12 adds the hourly `record_counts` table, which
+  triggers on every record table keep exact per address, connection, level, direction and type,
+  with message payload bytes. A count filtered by nothing but `after`, `before` and `address`
+  reads it rather than scanning every record. Migration 12 fills it from the stored records.
+- `GET /api/{messages,particles,alerts,logs}/aggregate` totals the records a standard filter
+  selects, in one window or per `every` calendar bucket in UTC, split `by` level, direction, type
+  or connection. Each total carries the count, a message total its payload bytes, and with
+  `field` a particle total the count, sum, minimum and maximum of that data field's numbers. Whole
+  hours come from the rollup and a cache the engine checks against each hour's changes, so a long
+  window stays fast whatever the filter, and the partial hours at either edge are read exactly.
+- The engine counts per component what each connection received (bytes, messages, reconnects,
+  last message) and each routine, job and procedure call it ran (runs, failures, durations), and
+  stores the counts with its own metrics. `GET /api/components/{address}/metrics` answers them to
+  anyone with access to the component. A lost connection's event names its connection.
+- `UserVariableManager.assign` writes a user variable only if it is still at the revision the
+  writer read, every write moving the revision, and `UserVariableManager.revisions` reads
+  variables by name or `/` prefix with their revisions.
+- With `server.authentication` set and no users, the engine accepts one first account through
+  `POST /api/auth/setup`, an administrator unless `admin` is false. A request from the engine's own
+  machine needs no proof, one from elsewhere or through a proxy needs the setup code the engine
+  makes at each start and writes to `.ceres/server.json`, never to its logs.
+- An administrator invites a user through `POST /api/users/invite`, which creates them with a
+  random password and answers with a single-use token valid for 7 days, or replaces an existing
+  user's token through `POST /api/users/{id}/invite`. `POST /api/auth/invite/check` names the user a
+  token belongs to, and `POST /api/auth/invite` sets their password and signs them in. Invites are
+  the `UserInvite` entity, stored as a SHA-256 hash in the new `user_invites` table.
+- `email:` names a mail server, and `console.url` the address people reach the console at, which
+  links in mail point at and `email` requires. With mail configured, an invite mails its link and
+  its answer says `mailed`. `ceres check` connects to the mail server, and the engine starts
+  without that check.
+- A user asks for a password reset by mail through `POST /api/auth/reset/request`, which takes a
+  username or an email address, answers 202 at once whether or not an account matches, and mails
+  an account at most once every 5 minutes. An administrator issues a reset through
+  `POST /api/users/{id}/reset`, which answers the token and mails it when it can.
+  `POST /api/auth/reset/check` names the user a token belongs to and `POST /api/auth/reset` sets
+  the password and signs in, refusing a used or expired token with `reset-invalid-error` (410). A
+  token works once and for an hour. Resets are the `UserPasswordReset` entity, stored as a SHA-256
+  hash in the new `user_password_resets` table (migration 16).
+
+**CLI**
+
+- `ceres console url` and `ceres console open` add the setup code to their link while the engine
+  has no users, so a browser on another machine can create the first account.
+- `ceres users invite <username> --email <email>` creates a user and prints their invite link, and
+  with an existing username prints a new link in place of the old one. `ceres user-invites` manages
+  the stored invites like any other table.
+- `ceres users reset <username>` issues a password reset and prints its link, and
+  `ceres user-password-resets` manages the stored resets. `ceres console url` prints `console.url`
+  when it is set.
+- `ceres status` shows the write backlog while it holds records or has dropped any.
+- `ceres reload` prints each change it made as a table and its failures, and `--dry-run` lists
+  the changes a reload would make without making them.
+- `ceres engine` shows the engine's Ceres and Python versions, resources, disks, database and write
+  backlog, and `ceres engine metrics` their history, both with `-f json`.
+- Each record table's `count` takes `--every hour|day|month` to count per calendar bucket.
+- `load --on-conflict update` keeps a row that collides on a table whose columns are all key,
+  such as group memberships, where it failed with `incomplete input`.
 
 **Web Console**
 
+- With no users yet, the login page shows "Create Account" with an "Administrator" switch, on by
+  default. Away from the engine's machine it asks for the setup code, which a `?setup=` link fills
+  in.
+- "Invite User" on the "Users" page creates a user and shows their invite link, "New Invite Link"
+  on a user's page replaces it, and the list marks users "Invited" or "Invite Expired". An invite
+  link opens "Create Account" with the username filled in.
+- With mail configured, the login page offers "Forgot Password?", and a reset link opens "Reset
+  Password". "New Reset Link" on a user's page shows an administrator a reset link, and the invite
+  and reset dialogs say when the link went out by mail. "Change Password" keeps the session that
+  made the change signed in.
+- Every filter in a record view, list widget or data source is a field, an operator and a value,
+  for record fields and data fields alike. "Add Filter" lists the fields each particle type
+  declares, grouped by type, with the operators and value inputs their type takes, and picking one
+  adds the type's own filter. A particle view's "Data Columns" shows chosen data fields as columns.
+
+- The Engine page lists the engine's jobs and exporters under "Maintenance", where an
+  administrator rebuilds an exporter's files.
+- Every choice field shows its values as words, `pan_left`, `pan-left` and `panLeft` all reading
+  "Pan Left". A procedure argument whose schema lists `oneOf` members with a `const` and a `title`
+  shows each title.
+- Opening a workspace stores no draft of it. A row whose stored widths miss the full span is
+  mended while the workspace loads, a flex layout keeps its widgets' widths, a procedures widget
+  shows its first procedure until one is chosen, and the messages widget's command history
+  cursor is no longer saved with the workspace.
+- The drawer lists the workspaces pinned from a tab's menu ("Pin To Drawer") and the five shown
+  last, each with its place, a lock when private and a dot when it holds uncommitted changes, and
+  "All Workspaces" chooses from every one. A click opens the workspace on its own page.
+- Open tabs, pinned and recent workspaces, "Confirm Private Commits" and the statistics
+  "Duration" follow the user to every browser, and two windows changing them at once both keep
+  their change.
+- "Reload Configuration" previews the changes before applying them, then shows what changed and
+  what failed. A file changed after the preview is refused and previewed again.
+- A console tab left open across an engine upgrade shows "Ceres Updated" and asks to reload, and
+  saves no workspace draft from then on. It checks when the page comes back into view and when its
+  streams reconnect.
+- The "Engine" page, open to every signed-in user, charts the engine's CPU and memory, shows its
+  disks and database, and charts the records that arrived. "Reload Configuration" on it stays with
+  administrators. A component's page charts its own records under
+  "Records", and under "Metrics" totals what each connection received and each routine, job and
+  procedure call ran. One span, from the last hour to the last year, covers every one of these
+  statistics, and the console remembers it.
+- A component's page shows its workspace, which scrolls on its own and keeps each tab's place.
+  "Details" opens the component's status, data, controls, storage and setup beside it, so a source
+  is dragged straight onto the workspace, and covers it on a narrow screen. With no workspace
+  open, the details take the page. "Manage Workspaces" in the add menu orders and shares the
+  component's workspaces.
+- "Home" at `/` shows dashboards, one at a time with a switcher when there are several. A tab's
+  menu offers "Set As Global Dashboard" to engine managers, which every user gets, and "Set As
+  Personal Dashboard" to anyone, and "Remove From ..." undoes either. Home reopens on the
+  dashboard viewed last. Signed out, it shows the first global dashboard marked "Show On
+  Workspaces Page". With no dashboard it lists the user's pinned and recent workspaces. Migration
+  17 adds the workspace's `global_dashboard` field.
+- "Workspaces" at `/workspaces` is a workspace browser. Each tab has its own address
+  `/workspaces/<id>`, so back and forward move between tabs and a tab's address is its link. A new
+  tab lists every workspace, searchable and grouped as pinned, recent, global, by component and
+  private. The drawer's "Workspaces" reopens the tab shown last. A new "Components" page, opened
+  from the icon beside the drawer's component filter, reports how many components run, their
+  connections and alerts, each component's status, and the latest alerts.
+  The Engine page opens on its uptime, write backlog, fullest disk and database size. Its
+  "Database" chart compares the kinds of record stored now or stacks them over time, by count or by
+  estimated size from each table's average row, and its "Disks" chart shows each mount's use over
+  time.
+- "Preferences" sets the color mode to "System", "Light" or "Dark" under "Theme", and "Zoom" draws
+  the whole console from 80% to 150% in that browser.
+- The drawer carries the project's name and its own toggle, and each page's bar takes the place of
+  the application bar, with the drawer toggle while the drawer is closed. The drawer slides open and
+  closed. A footer shows the local and UTC time and a menu for the color mode.
+- `console.label` shows as a chip at the right of the console's header, marking a deployment such
+  as `staging` without changing its title.
+- Every "Add Widget" opens one composer, titled with the workspace it adds to. "From Data" builds
+  widgets from any component's connections, particle types and fields, or actions, and "By Type"
+  offers the kinds the target layout holds. A widget built from data arrives configured. "Add
+  Selected" builds from the rows picked out in a component's details.
+- A new workspace row holding only procedures, buttons, sections or tab strips opens sized to
+  its contents. Dragging a row's edge fixes its height, and double-clicking the edge or "Fit Row
+  To Content" sizes it to its contents again. A chart or other filling widget in such a row keeps
+  its opening height.
+- A button is a widget. It is dragged, picked out, copied, grouped and deleted like any other,
+  and pressing it still runs it. A section, tab or carousel slide set to "Arrange: Flex" lays its
+  buttons out side by side at their own sizes, wrapping as needed. Creating buttons for several
+  actions makes such a section. A dragged button moves under the pointer as itself while the
+  buttons around it make room, and dropping it onto or beside another button groups the two in
+  such a section, on the side it was dropped.
+- Dragging from empty space in a workspace, a section's page included, draws a selection box that
+  picks out every widget it touches, and a section only once it is wholly inside. Shift, Command
+  or Control adds to the selection, which may span sections and hold a section with widgets inside
+  it.
+- A widget resizes from its own edges: its bottom edge sets its row's height and its side edges
+  trade width with the widget across the gap. Resizing one of several selected widgets changes
+  every one of them by the same amount.
+- "Settings" on one of several selected widgets of one kind edits them all in one dialog, where a
+  field they disagree on shows "Mixed" until a value is chosen for all of them. Buttons open the
+  same settings dialog as every other widget.
+- Chart and meter settings open with a live preview and share one data picker, with "Manual
+  Entry" for fields a component does not declare, now with a connection for both.
+- Charts, meters and the new "Table" widget read data sources: a particle field, a count of stored
+  messages, particles, alerts or log entries selected by the same filters a list widget takes,
+  message payload bytes or average size, the engine's CPU, memory, disks, database and table sizes,
+  or what a component's connections received and its routines, jobs and procedures ran. The data
+  picker offers all of them under one search, and a chart plots at most two units, one per axis.
+  Particle fields declaring different units with `Unit()` take an axis each, named by the unit.
+  A meter counts over a trailing window such as the last 30 days. A table lists each source's value
+  now beside its average, minimum, maximum or total over a span, opens a row's history, and adds
+  that history as a chart. Saved charts and meters read as sources unchanged.
+- "Show As" turns a chart, a meter or a table into another, keeping the settings each view had,
+  and the switch in a chart's or table's header previews the other view without saving it.
+- "Add To Workspace" on each Engine page card asks for a workspace, opens it and adds the card as
+  a chart or a table there, in the view the card shows. A component's "Metrics" and "Records"
+  sections add theirs to the open workspace.
+- A meter follows a change of its data at once, rather than only after a reload.
+- Right-clicking a value in a record view, such as a type, level, address or data column, offers
+  "Filter To This Value" and "Exclude This Value".
+- The filter bar completes a condition typed out whole, such as `level >= warning`,
+  `time after 2026-12-01` or `depth > 10` for a declared data field, reading any common spelling of
+  an operator (`starts with`, `starts_with`, `starts-with`, `starts`). Typed without a value, it
+  adds the condition with its value input focused.
+- Toasts are compact cards at the bottom center of the page, beside the drawer.
+- A chart, meter or table whose data takes over a moment to load says "Loading" until it arrives,
+  and abandons the request once a newer one replaces it or the widget closes.
+- The data picker lists a type whose records come in on several connections once per connection,
+  by the connection's label, and its search matches every word across component, connection,
+  type and field. A chart or meter built from such an entry reads that connection alone.
+- A meter reading several connections, records naming none counting as one, shows "Choose
+  Connection" with a button per named connection rather than whichever reported last. A viewer's
+  choice holds for that view only.
+- Chart lines and series list entries name a connection by its label. The series list's
+  connection menu is gone, since the picker chooses the connection.
+- A chart carries its range on itself. "Earlier" and "Later" page by the range's length, the
+  range label opens presets from "Last 1 h" to "Last 30 d", a calendar and typed "Start" and
+  "End" times, and "Live" pauses or follows new data. Dragging across the plot zooms to that
+  span and a double click or "Reset Zoom" returns. The range is each viewer's own and never
+  saved, and the chart's settings choose the range it opens with.
+- A chart reloads only the latest range asked for, so paging quickly never shows an earlier
+  page's records under a later range, and a fixed range fetches its window rather than the
+  whole span up to now. A record both loaded and streamed draws once, and a live record from
+  before the window is dropped rather than held on the axis.
+- A chart group reading every connection draws records naming no connection, or a connection
+  found after the chart opened, on lines of their own rather than dropping them.
+- A meter shows the unit its field declares unless "Unit" sets another, colors its value past
+  optional warning and error bounds, and dims once its newest record is older than "Stale
+  After". Its value draws at 24 px unless "Font Size" sets another size, and "Fit To Meter"
+  shrinks it to fit the meter.
+- A chart or meter added to a workspace opens its settings with the data search focused, and an
+  empty one offers "Choose Data".
+- Chart tooltips escape series names and values.
 - Procedure pages offer "Abort" during a call. Leaving the page also aborts the request.
 - A procedure's "Execute" is disabled for a user whose access cannot invoke it.
 - Schema form labels are tied to their fields, so a screen reader announces a field by its

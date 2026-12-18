@@ -3,8 +3,11 @@ import type { DropdownMenuItem } from '@nuxt/ui'
 import { useResizeObserver } from '@vueuse/core'
 import { nextTick, watch } from 'vue'
 
+import { useAccess } from '@/api/access'
+import { engineRoot } from '@/api/address'
 import { useAuth } from '@/api/auth'
 import strip from '@/assets/css/tab-strip.module.css'
+import { useDashboards } from '@/dashboards'
 import { useDialogs } from '@/dialogs'
 import { isWorkspaceFile, useFileDrop } from '@/filedrop'
 import icons from '@/icons'
@@ -20,6 +23,7 @@ import {
   type WorkspaceHeaderActions,
   type WorkspaceHeaderState,
 } from '@/workspace'
+import { useWorkspaceShortcuts } from '@/workspace-shortcuts'
 
 const {
   workspaces,
@@ -29,8 +33,7 @@ const {
   openable = [],
   showPlacement = false,
   bound = false,
-  trailingInset = 0,
-  docked = false,
+  managed = false,
   activeActions,
   activeState,
 } = defineProps<{
@@ -47,18 +50,13 @@ const {
 
   /** Whether this strip belongs to one component.
 
-  "Open all" is only offered on a bound strip since home draws from every workspace the caller
-  can see and opening all of those is never intended.
+  "Open all" is only offered on a bound strip since the Workspaces page draws from every workspace
+  the caller can see and opening all of those is never intended.
   */
   bound?: boolean
 
-  /** Room in pixels the host's own trailing controls take at the strip's right edge, which
-  the anchored picker stays clear of. */
-  trailingInset?: number
-
-  /** Whether the strip is resting at the bottom edge of the screen, where the picker's menu
-  opens upward and its chevron says so. */
-  docked?: boolean
+  /** Whether the add menu offers "Manage Workspaces". */
+  managed?: boolean
 
   activeActions?: WorkspaceHeaderActions
   activeState?: WorkspaceHeaderState
@@ -77,12 +75,19 @@ const emit = defineEmits<{
   share: [ids: string[]]
   create: []
   import: [files: File[]]
+  manage: []
   reorder: [workspaces: Workspace[]]
 }>()
 
 const auth = useAuth()
+const access = useAccess()
+const dashboards = useDashboards()
 const dialogs = useDialogs()
 const workspaceStore = useWorkspaces()
+const shortcuts = useWorkspaceShortcuts()
+
+// The menu says whether each workspace is already a personal dashboard.
+void dashboards.load()
 
 // Dropping an exported workspace file onto the strip adds it to this component, the same as
 // dropping a file onto a browser's tab bar opens it there.
@@ -93,8 +98,8 @@ function isWritable(workspace: Workspace): boolean {
 }
 
 // Tabs reorder by pointer rather than by the HTML5 drag API so they behave the way browser tabs
-// do. The same behavior drives the overview's workspace list, which is why it lives in a shared
-// composable rather than here.
+// do. The same behavior drives the Workspaces page's workspace list, which is why it lives in a
+// shared composable rather than here.
 let rootElement = $ref<HTMLElement | null>(null)
 let scrollerElement = $ref<HTMLElement | null>(null)
 
@@ -316,6 +321,41 @@ function promptDeleteById(workspace: Workspace) {
 
 type MenuItem = DropdownMenuItem
 
+/** Making `workspace` a dashboard for everyone, for engine managers, or for the user alone. A
+global dashboard already shows for the user, so it offers no personal entry. */
+function dashboardItems(workspace: Workspace): MenuItem[] {
+  const items: MenuItem[] = []
+  const isShared = workspace.owner_id == null
+  if (isShared && access.canManage(engineRoot)) {
+    items.push({
+      label: workspace.global_dashboard
+        ? 'Remove From Global Dashboards'
+        : 'Set As Global Dashboard',
+      icon: icons.globalDashboard,
+      onSelect: () => void setGlobalDashboard(workspace, !workspace.global_dashboard),
+    })
+  }
+
+  if (!workspace.global_dashboard) {
+    const isPersonal = dashboards.isPersonal(workspace.id)
+    items.push({
+      label: isPersonal ? 'Remove From Personal Dashboards' : 'Set As Personal Dashboard',
+      icon: icons.personalDashboard,
+      onSelect: () =>
+        void (isPersonal
+          ? dashboards.removePersonal(workspace.id)
+          : dashboards.setPersonal(workspace.id)),
+    })
+  }
+
+  return items
+}
+
+async function setGlobalDashboard(workspace: Workspace, isGlobal: boolean) {
+  await workspaceStore.update(workspace.id, { global_dashboard: isGlobal })
+  await workspaceStore.refresh()
+}
+
 /** The tab's menu, one definition serving the dots dropdown and the right-click context menu. */
 function menuItems(workspace: Workspace): MenuItem[][] {
   const isActive = workspace.id === active && activeActions != null && activeState != null
@@ -345,6 +385,17 @@ function menuItems(workspace: Workspace): MenuItem[][] {
 
   const sharing: MenuItem[] = [
     { label: 'Copy Link', icon: icons.share, onSelect: () => emit('share', [workspace.id]) },
+    shortcuts.isPinned(workspace.id)
+      ? {
+          label: 'Unpin From Drawer',
+          icon: icons.unpin,
+          onSelect: () => void shortcuts.unpin(workspace.id),
+        }
+      : {
+          label: 'Pin To Drawer',
+          icon: icons.pin,
+          onSelect: () => void shortcuts.pin(workspace.id),
+        },
     {
       label: 'Duplicate',
       icon: icons.duplicate,
@@ -360,7 +411,7 @@ function menuItems(workspace: Workspace): MenuItem[][] {
     })
   }
 
-  const groups = [closing, editing, sharing]
+  const groups = [closing, editing, sharing, dashboardItems(workspace)]
 
   const mayDelete = isActive ? activeState?.canManage === true : isWritable(workspace)
   if (mayDelete) {
@@ -495,35 +546,26 @@ grows and the tabs pass beneath it. -->
     </div>
     <!-- The picker sits beside the last tab while there is room for it there, takes the middle of
     an empty strip rather than hugging an edge with nothing next to it, and pins to the trailing
-    edge, beside any overlaid host controls, once the tabs have outgrown the strip and begun to
-    scroll under it. -->
+    edge once the tabs have outgrown the strip and begun to scroll under it. -->
     <c-popover
       v-if="canCreate"
       v-model:open="picking"
-      :content="{ side: docked ? 'top' : 'bottom', align: 'center', sideOffset: 4 }"
+      :content="{ side: 'bottom', align: 'center', sideOffset: 4 }"
     >
       <c-tooltip :disabled="opensPicker" text="Create Workspace">
         <button
-          class="z-[2] flex w-[34px] flex-none items-center justify-center bg-default text-muted hover:text-default"
+          class="z-[2] flex w-[34px] flex-none items-center justify-center bg-shell text-muted hover:text-default"
           :class="[
             workspaces.length === 0 && 'mx-auto',
-            workspaces.length > 0 && overflowing ? 'absolute inset-y-0' : 'ml-1 self-stretch',
+            workspaces.length > 0 && overflowing
+              ? 'absolute inset-y-0 right-0'
+              : 'ml-1 self-stretch',
           ]"
-          :style="
-            trailingInset > 0
-              ? workspaces.length > 0 && overflowing
-                ? { right: `${trailingInset}px` }
-                : { marginRight: `${trailingInset}px` }
-              : undefined
-          "
           type="button"
           @click.capture="onAddClick"
         >
           <!-- The chevron speaks for itself so only the plus that shift turns it into is named. -->
-          <c-icon
-            :name="opensPicker ? (docked ? icons.chevronUp : icons.chevronDown) : icons.add"
-            size="18"
-          />
+          <c-icon :name="opensPicker ? icons.chevronDown : icons.add" size="18" />
         </button>
       </c-tooltip>
       <template #content>
@@ -554,7 +596,7 @@ grows and the tabs pass beneath it. -->
           <div class="py-1">
             <button
               v-if="bound"
-              class="flex w-full items-center gap-2 px-3 py-1.5 text-left hover:bg-elevated disabled:opacity-50"
+              class="flex w-full items-center gap-2 px-3 py-1.5 text-left hover:bg-hover disabled:opacity-50"
               :disabled="openable.length === 0"
               type="button"
               @click="((picking = false), emit('openAll'))"
@@ -565,7 +607,7 @@ grows and the tabs pass beneath it. -->
               </c-text>
             </button>
             <button
-              class="flex w-full items-center gap-2 px-3 py-1.5 text-left hover:bg-elevated disabled:opacity-50"
+              class="flex w-full items-center gap-2 px-3 py-1.5 text-left hover:bg-hover disabled:opacity-50"
               :disabled="workspaces.length === 0"
               type="button"
               @click="((picking = false), emit('closeAll'))"
@@ -580,7 +622,7 @@ grows and the tabs pass beneath it. -->
             <!-- The whole strip rather than one tab so a link hands over the set of workspaces
             being looked at together and opens all of them where it lands. -->
             <button
-              class="flex w-full items-center gap-2 px-3 py-1.5 text-left hover:bg-elevated disabled:opacity-50"
+              class="flex w-full items-center gap-2 px-3 py-1.5 text-left hover:bg-hover disabled:opacity-50"
               :disabled="workspaces.length === 0"
               type="button"
               @click="
@@ -596,6 +638,15 @@ grows and the tabs pass beneath it. -->
                 Copy Link{{ workspaces.length === 1 ? '' : 's' }}
                 <template v-if="workspaces.length > 0">({{ workspaces.length }})</template>
               </c-text>
+            </button>
+            <button
+              v-if="managed"
+              class="flex w-full items-center gap-2 px-3 py-1.5 text-left hover:bg-hover"
+              type="button"
+              @click="((picking = false), emit('manage'))"
+            >
+              <c-icon :name="icons.settings" size="18" />
+              <c-text variant="body2">Manage Workspaces</c-text>
             </button>
           </div>
         </div>

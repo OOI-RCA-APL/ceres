@@ -18,12 +18,16 @@ const ceres = process.env.CERES_BINARY ?? path.resolve(consoleDirectory, '../.ve
 /** The password of every account the tests create. */
 export const password = 'abcdefgh'
 
-/** A workspace on `@device` holding a "Procedures" widget open on `hold`, tall enough to show its
-buttons. */
+/** The console title the fixture project's configuration sets. */
+const defaultTitle = 'End To End'
+
+/** A workspace on `@device` holding a "Procedures" widget open on `hold`, in a row sized to show
+all of it, under it a bar of buttons stored as the "Controls" widget older consoles wrote, under
+that a row of two separate buttons, "Ping" and "Pong", and under that a "Readings" chart. */
 const proceduresWorkspace = {
   layout: [
     {
-      height: 500,
+      height: 'auto',
       widgets: [
         {
           type: 'procedures',
@@ -31,6 +35,43 @@ const proceduresWorkspace = {
           procedureAddress: '@device',
           procedureType: 'action',
           procedureName: 'hold',
+        },
+      ],
+    },
+    {
+      height: 75,
+      widgets: [
+        {
+          type: 'controls',
+          name: 'Controls',
+          buttons: [
+            { label: 'Echo', address: '@device', action: 'echo', locked: true, confirm: false },
+            {
+              label: 'Hold',
+              address: '@device',
+              action: 'hold',
+              arguments: { seconds: 0.1 },
+              locked: true,
+              confirm: false,
+            },
+          ],
+        },
+      ],
+    },
+    {
+      height: 'auto',
+      widgets: [
+        { type: 'button', name: 'Ping', address: '@device', action: 'echo', locked: true },
+        { type: 'button', name: 'Pong', address: '@device', action: 'echo', locked: true },
+      ],
+    },
+    {
+      height: 300,
+      widgets: [
+        {
+          type: 'chart',
+          name: 'Readings',
+          particles: [{ address: '@device', type: 'reading', series: [{ field: 'value' }] }],
         },
       ],
     },
@@ -83,12 +124,28 @@ export class Engine {
   }
 
   /** Copies the fixture project into a scratch directory, sets up its database and the
-  "Procedures" workspace, and runs it on `port`. */
-  static async start(port: number): Promise<Engine> {
+  "Procedures" workspace, and runs it on `port`. With `setup` the engine starts with no user,
+  open for first-account setup, and otherwise with an "owner" account closing it. */
+  static async start(port: number, { setup = false } = {}): Promise<Engine> {
     const directory = await mkdtemp(path.join(tmpdir(), 'ceres-e2e-'))
     await cp(projectSource, directory, { recursive: true })
     await writeFile(path.join(directory, 'ceres.yaml'), configuration(port))
     await command(directory, 'database', 'migrate', '--yes')
+    if (!setup) {
+      await command(
+        directory,
+        'users',
+        'create',
+        '--username',
+        'owner',
+        '--email',
+        'owner@example.com',
+        '--password',
+        password,
+        '--admin',
+      )
+    }
+
     await command(
       directory,
       'workspaces',
@@ -119,6 +176,12 @@ export class Engine {
     return command(this.directory, ...args)
   }
 
+  /** Rewrites the configuration file with `title` as the console title and `label` as its label.
+  The engine keeps what it loaded until a reload. */
+  async retitle(title = defaultTitle, label?: string): Promise<void> {
+    await writeFile(path.join(this.directory, 'ceres.yaml'), configuration(this.port, title, label))
+  }
+
   /** `name` with a fixed-width counter, so no name contains another and a search finds one. */
   private fresh(name: string): string {
     return `${name}-${String(++this.created).padStart(3, '0')}`
@@ -146,7 +209,7 @@ export class Engine {
 
   /** The stored user named `username`, or `null` when there is none. */
   async user(username: string): Promise<EngineUserRecord | null> {
-    return first(await this.ceres('users', 'select', '--username', username, '--format', 'json'))
+    return first(await this.ceres('users', 'select', ...where({ username }), '--format', 'json'))
   }
 
   /** Creates a group named after `name`. */
@@ -164,7 +227,7 @@ export class Engine {
 
   /** The stored group named `name`, or `null` when there is none. */
   async group(name: string): Promise<EngineGroup | null> {
-    return first(await this.ceres('groups', 'select', '--name', name, '--format', 'json'))
+    return first(await this.ceres('groups', 'select', ...where({ name }), '--format', 'json'))
   }
 
   /** Whether `user` is a member of `group`. */
@@ -172,10 +235,7 @@ export class Engine {
     const output = await this.ceres(
       'group-memberships',
       'count',
-      '--user-id',
-      user.id,
-      '--group-id',
-      group.id,
+      ...where({ user_id: user.id, group_id: group.id }),
     )
     return Number(output.trim()) > 0
   }
@@ -200,15 +260,18 @@ export class Engine {
     )
   }
 
+  /** How many workspace drafts `user` has stored. */
+  async edits(user: EngineUser): Promise<number> {
+    const output = await this.ceres('workspace-edits', 'count', ...where({ user_id: user.id }))
+    return Number(output.trim())
+  }
+
   /** The stored logs of `address` whose content contains `text`. */
   async logs(address: string, text: string): Promise<EngineLog[]> {
     const output = await this.ceres(
       'logs',
       'select',
-      '--address',
-      address,
-      '--contains',
-      text,
+      ...where({ address, content: { contains: text } }),
       '--format',
       'json',
     )
@@ -261,7 +324,12 @@ function first<T>(output: string): T | null {
   return line == null ? null : (JSON.parse(line) as T)
 }
 
-function configuration(port: number): string {
+/** A `--where` condition in the tree form, which JSON writes as YAML flow does. */
+function where(condition: Record<string, unknown>): string[] {
+  return ['--where', JSON.stringify(condition)]
+}
+
+function configuration(port: number, title = defaultTitle, label?: string): string {
   return `database:
   type: sqlite
   path: ./database.sqlite
@@ -271,10 +339,24 @@ server:
   authentication:
     secret: an-adequately-long-end-to-end-signing-secret
     allow-impersonate: true
+  files:
+    mounts:
+      archive: ./archive
 console:
-  title: End To End
+  title: ${title}
+  url: http://localhost:${port}
+${label == null ? '' : `  label: ${label}\n`}email:
+  # Nothing listens here, so a mail fails and the console still shows its link.
+  host: 127.0.0.1
+  port: 9
+  security: none
+  sender: ceres@example.com
 components:
   - name: device
     class: device.Device
+jobs:
+  - {name: hourly-echo, component: device, call: echo, schedule: '0 * * * *'}
+exporters:
+  - {name: logs, exports: log-entry, format: jsonl, mount: archive, period: day}
 `
 }

@@ -18,17 +18,21 @@ const connection = $computed(() =>
 </script>
 
 <template>
-  <c-record-view-cell class="w-0 min-w-20" name="connection">
+  <c-record-view-cell
+    class="w-0 min-w-20"
+    :filter="{ field: 'connection', value: name }"
+    name="connection"
+  >
     <c-tooltip
       v-if="connection != null"
       :ui="{ content: 'h-auto flex-col items-start gap-0.5 py-1.5' }"
     >
-      <span class="font-mono text-[10px] whitespace-nowrap">{{ connection.name }}</span>
+      <span class="font-mono text-3xs whitespace-nowrap">{{ connection.name }}</span>
       <template #content>
         <c-text v-if="connection.label" variant="body3">{{ connection.label }}</c-text>
         <c-text variant="description">{{ connection.uri }}</c-text>
       </template>
     </c-tooltip>
-    <span v-else class="font-mono text-[10px] whitespace-nowrap">{{ name ?? '' }}</span>
+    <span v-else class="font-mono text-3xs whitespace-nowrap">{{ name ?? '' }}</span>
   </c-record-view-cell>
 </template>

@@ -2,15 +2,17 @@
 
 """Generated models for the `users` table."""
 
+from collections.abc import Sequence
 from typing import TYPE_CHECKING, ClassVar, Literal, TypedDict
+from uuid import UUID
 
 from ceres.__internal__.entity import (
     BaseUUIDEntityCreate,
     BaseUUIDEntityField,
     BaseUUIDEntityFilter,
-    BaseUUIDEntityFilterArgs,
     BaseUUIDEntityOrder,
 )
+from ceres.condition import Condition, ConditionField, FieldCriteria
 from ceres.data import (
     EmailAddress,
     MaybeSequence,
@@ -27,9 +29,9 @@ __all__ = [
     "UserCreate",
     "UserField",
     "UserFilter",
-    "UserFilterArgs",
     "UserOrder",
     "UserUpdate",
+    "UserWhere",
 ]
 
 
@@ -64,19 +66,21 @@ type UserOrder = (
 """Ordering keys accepted by `User` queries."""
 
 
-class UserFilterArgs(BaseUUIDEntityFilterArgs[UserField, UserOrder], total=False):
-    """Keyword-argument form of `UserFilter` for ergonomic call sites."""
-
-    username: MaybeSequence[str] | None
-    username_contains: MaybeSequence[str] | None
-    username_prefix: MaybeSequence[str] | None
-    username_suffix: MaybeSequence[str] | None
-    email: MaybeSequence[EmailAddress] | None
-    email_contains: MaybeSequence[str] | None
-    email_prefix: MaybeSequence[str] | None
-    email_suffix: MaybeSequence[str] | None
-    admin: bool | None
-    disabled: bool | None
+UserWhere = TypedDict(
+    "UserWhere",
+    {
+        "id": FieldCriteria[UUID],
+        "username": FieldCriteria[str],
+        "email": FieldCriteria[EmailAddress],
+        "admin": FieldCriteria[bool],
+        "disabled": FieldCriteria[bool],
+        "and": Sequence["UserWhere | Condition | ConditionField"],
+        "or": Sequence["UserWhere | Condition | ConditionField"],
+        "not": "UserWhere | Condition | ConditionField",
+    },
+    total=False,
+)
+"""Conditions on `User` fields, all of which must hold."""
 
 
 class UserFilter(BaseUUIDEntityFilter["User", UserField, UserOrder]):
@@ -86,20 +90,8 @@ class UserFilter(BaseUUIDEntityFilter["User", UserField, UserOrder]):
 
     username: MaybeSequence[str] | None = None
     """Filter by `username` being equal to one or more given usernames."""
-    username_contains: MaybeSequence[str] | None = None
-    """Filter by `username` containing one or more given substrings."""
-    username_prefix: MaybeSequence[str] | None = None
-    """Filter by `username` starting with one or more given prefixes."""
-    username_suffix: MaybeSequence[str] | None = None
-    """Filter by `username` ending with one or more given suffixes."""
     email: MaybeSequence[EmailAddress] | None = None
     """Filter by `email` being equal to one or more given email addresses."""
-    email_contains: MaybeSequence[str] | None = None
-    """Filter by `email` containing one or more given substrings."""
-    email_prefix: MaybeSequence[str] | None = None
-    """Filter by `email` starting with one or more given prefixes."""
-    email_suffix: MaybeSequence[str] | None = None
-    """Filter by `email` ending with one or more given suffixes."""
     admin: bool | None = None
     """Filter by `admin` being either `True` or `False`."""
     disabled: bool | None = None
@@ -132,5 +124,5 @@ class UserUpdate(TypedDict, total=False):
 
 
 # Present the models as part of the public module that re-exports them.
-for _model in (UserCreate, UserFilter, UserFilterArgs, UserUpdate):
+for _model in (UserCreate, UserFilter, UserUpdate, UserWhere):
     _model.__module__ = "ceres.user"

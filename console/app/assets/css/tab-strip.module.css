@@ -38,7 +38,7 @@ carries the strip along instead. */
 
 .activeTab {
   opacity: 1;
-  background-color: var(--ui-primary);
+  background-color: var(--color-primary-fill);
   color: #fff;
 }
 

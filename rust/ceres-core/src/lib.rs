@@ -8,6 +8,7 @@
 //! binding surface. The type stubs in `ceres/__internal__/core.pyi` are generated from these
 //! by the `stub_gen` binary. Regenerate them after changing the module's surface.
 
+pub mod backlog;
 pub mod binary;
 pub mod connection;
 pub mod database;
@@ -15,7 +16,9 @@ pub mod entities;
 pub mod filters;
 pub mod interop;
 pub mod logging;
+pub mod mail;
 pub mod media;
+pub mod metrics;
 pub mod migrations;
 pub mod server;
 pub mod store;
@@ -26,8 +29,8 @@ use std::net::IpAddr;
 use std::path::{Path, PathBuf};
 
 use ceres_config::{
-    ByteSize, EngineMount, MaybeSequence, MountAccess, Name, ServerCertificateConfig, TimeDelta,
-    TlsVersion,
+    ByteSize, EmailSecurity, EngineMount, MaybeSequence, MountAccess, Name,
+    ServerCertificateConfig, TimeDelta, TlsVersion,
 };
 use ceres_macros::python_config;
 use pyo3::prelude::*;
@@ -56,8 +59,58 @@ python_config! {
     ConsoleConfig(ceres_config::ConsoleConfig, ceres_config::RawConsoleConfig) {
         /// Title shown in the console's browser tab and header.
         title: Option<String>,
+        /// Short text shown as a chip at the right of the console's header, marking what this
+        /// deployment is, such as `staging` or the branch a development server runs.
+        label: Option<String>,
         /// Path to a favicon image served by the console.
         favicon: Option<PathBuf>,
+        /// Address people reach the console at, such as `https://ceres.example.com`. Links in
+        /// mail point here, and `email` requires it.
+        url: Option<String>,
+    }
+
+    /// The mail server the engine sends password reset and invitation mail through.
+    EmailConfig(ceres_config::EmailConfig, ceres_config::RawEmailConfig) {
+        /// Host name of the mail server.
+        host: String,
+        /// Port of the mail server, 465 for `tls`, 587 for `starttls` and 25 for `none` when
+        /// omitted.
+        port: u16,
+        /// How the connection is secured: `"tls"`, `"starttls"` or `"none"`.
+        #[python(any = "str")]
+        security: EmailSecurity,
+        /// User to sign in to the mail server as.
+        username: Option<String>,
+        /// Password to sign in to the mail server with.
+        password: Option<ceres_config::Secret>,
+        /// Sender of every mail, as `address@example.com` or `Name <address@example.com>`.
+        sender: String,
+    }
+
+    /// How late a scheduled job, pruner, or exporter run may still start.
+    SchedulingConfig(ceres_config::SchedulingConfig, ceres_config::RawSchedulingConfig) {
+        /// How late a scheduled run may start, unset for however late. A later run is skipped,
+        /// and runs missed together start once.
+        grace: Option<TimeDelta>,
+    }
+
+    /// How often the engine measures the resources it uses and how long it keeps their metrics.
+    EngineMetricsConfig(ceres_config::EngineMetricsConfig, ceres_config::RawEngineMetricsConfig) {
+        /// How often to measure. The engine page shows the last hour of metrics at this interval.
+        every: TimeDelta,
+        /// How often to store the average and maximum of the metrics measured since the last
+        /// stored row.
+        stored_every: TimeDelta,
+        /// How long stored rows stay before the engine deletes them.
+        keep: TimeDelta,
+    }
+
+    /// Settings for the engine itself rather than its components.
+    EngineConfig(ceres_config::EngineConfig, ceres_config::RawEngineConfig) {
+        /// How often the engine measures the resources it uses and how long it keeps their
+        /// metrics.
+        #[python(nested = EngineMetricsConfig)]
+        metrics: ceres_config::EngineMetricsConfig,
     }
 
     /// The HTTPS listener of the engine's HTTP server.
@@ -213,6 +266,10 @@ fn ceres_core(module: &Bound<'_, PyModule>) -> PyResult<()> {
     logging::install_logger();
     module.add_class::<ServiceConfig>()?;
     module.add_class::<ConsoleConfig>()?;
+    module.add_class::<EmailConfig>()?;
+    module.add_class::<SchedulingConfig>()?;
+    module.add_class::<EngineMetricsConfig>()?;
+    module.add_class::<EngineConfig>()?;
     module.add_class::<ServerHTTPSConfig>()?;
     module.add_class::<ServerHTTPConfig>()?;
     module.add_class::<ServerAuthenticationConfig>()?;
@@ -223,6 +280,7 @@ fn ceres_core(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_class::<ServerConfig>()?;
     module.add_class::<logging::LoggingConfig>()?;
     module.add_class::<database::DatabaseConfigHooks>()?;
+    module.add_class::<database::DatabaseBacklogConfig>()?;
     module.add_class::<database::BCryptHashingConfig>()?;
     module.add_class::<database::Argon2HashingConfig>()?;
     module.add_class::<database::SQLiteDatabaseConfig>()?;
@@ -235,7 +293,15 @@ fn ceres_core(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_class::<entities::EntityTable>()?;
     module.add_class::<filters::NativeFilter>()?;
     module.add_class::<writer::RecordWriter>()?;
+    module.add_class::<backlog::RecordBacklog>()?;
+    module.add_class::<mail::Mailer>()?;
+    module.add_class::<backlog::RecordBacklogPush>()?;
+    module.add_class::<backlog::RecordBacklogStatus>()?;
+    module.add_class::<metrics::EngineMetricsSampler>()?;
+    module.add_class::<metrics::ComponentMetricsCounter>()?;
     module.add_class::<store::Store>()?;
+    module.add_class::<store::UserVariableWrite>()?;
+    module.add_class::<store::StoredUserVariable>()?;
     module.add_class::<store::RowChunks>()?;
     module.add_class::<media::RtspNotice>()?;
     module.add_class::<media::RtspStream>()?;
@@ -243,6 +309,10 @@ fn ceres_core(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_class::<server::NativeServer>()?;
     module.add_function(pyo3::wrap_pyfunction!(server::openapi_schema, module)?)?;
     module.add_function(pyo3::wrap_pyfunction!(filters::insert_compiled, module)?)?;
+    module.add_function(pyo3::wrap_pyfunction!(
+        filters::canonical_condition,
+        module
+    )?)?;
     module.add_function(pyo3::wrap_pyfunction!(writer::stored_columns, module)?)?;
     module.add_function(pyo3::wrap_pyfunction!(writer::record_filter_keys, module)?)?;
     module.add_function(pyo3::wrap_pyfunction!(writer::entity_filter_keys, module)?)?;

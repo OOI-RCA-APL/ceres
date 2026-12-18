@@ -234,6 +234,95 @@ impl Store {
             store.execute_script(&sql).await.map_err(to_value_error)
         })
     }
+
+    /// Write a user variable only if it is still at `expected`, as an awaitable
+    /// `UserVariableWrite`.
+    ///
+    /// `expected` is the revision the writer read, or `None` when it expects the variable not
+    /// to exist yet. The check and the write are one statement, so of two racing writers only
+    /// one succeeds.
+    #[pyo3(signature = (user_id, name, value, expected))]
+    fn assign_user_variable<'py>(
+        &self,
+        py: Python<'py>,
+        #[gen_stub(override_type(type_repr = "uuid.UUID", imports = ("uuid")))] user_id: uuid::Uuid,
+        name: String,
+        #[gen_stub(override_type(type_repr = "typing.Any"))] value: Bound<'_, PyAny>,
+        expected: Option<i64>,
+    ) -> PyResult<Bound<'py, PyAny>> {
+        let value: serde_json::Value = crate::interop::from_python(&value)?;
+        let store = self.store.clone();
+        pyo3_async_runtimes::tokio::future_into_py(py, async move {
+            let outcome = store
+                .assign_user_variable(user_id, &name, value, expected)
+                .await
+                .map_err(to_value_error)?;
+            Ok(match outcome {
+                ceres_database::UserVariableWrite::Written { revision } => UserVariableWrite {
+                    written: true,
+                    revision: Some(revision),
+                },
+                ceres_database::UserVariableWrite::Conflict { revision } => UserVariableWrite {
+                    written: false,
+                    revision,
+                },
+            })
+        })
+    }
+
+    /// A user's variables named `name`, or under it when `prefix` holds, as an awaitable list
+    /// of `StoredUserVariable` in name order.
+    #[pyo3(signature = (user_id, name, prefix))]
+    fn user_variables<'py>(
+        &self,
+        py: Python<'py>,
+        #[gen_stub(override_type(type_repr = "uuid.UUID", imports = ("uuid")))] user_id: uuid::Uuid,
+        name: String,
+        prefix: bool,
+    ) -> PyResult<Bound<'py, PyAny>> {
+        let store = self.store.clone();
+        pyo3_async_runtimes::tokio::future_into_py(py, async move {
+            let variables = store
+                .user_variables(user_id, &name, prefix)
+                .await
+                .map_err(to_value_error)?;
+            Python::attach(|py| {
+                variables
+                    .into_iter()
+                    .map(|variable| {
+                        Ok(StoredUserVariable {
+                            name: variable.name,
+                            value: crate::interop::to_python(py, &variable.value)?,
+                            revision: variable.revision,
+                        })
+                    })
+                    .collect::<PyResult<Vec<_>>>()
+            })
+        })
+    }
+}
+
+/// What a compare-and-swap write of a user variable did.
+#[gen_stub_pyclass]
+#[pyclass(module = "ceres.__internal__.core", frozen, get_all)]
+pub struct UserVariableWrite {
+    /// Whether the write landed.
+    written: bool,
+    /// The variable's revision now, the new one after a write or the one that beat it after a
+    /// conflict. `None` when the variable the writer expected no longer exists.
+    revision: Option<i64>,
+}
+
+/// One user variable as stored, with the revision a later write compares against.
+#[gen_stub_pyclass]
+#[pyclass(module = "ceres.__internal__.core", frozen, get_all)]
+pub struct StoredUserVariable {
+    /// The variable's name, its namespaces separated by `/`.
+    name: String,
+    /// The stored value.
+    value: Py<PyAny>,
+    /// Counts the writes to the variable.
+    revision: i64,
 }
 
 /// A streamed result, handed over one chunk of rows at a time.

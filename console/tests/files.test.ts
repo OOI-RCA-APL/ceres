@@ -30,7 +30,6 @@ import {
   findFileMount,
   isFileMountUnder,
   formatExactFileSize,
-  formatFileSize,
   highlightLanguageOf,
   fileStatQueryKey,
   isHiddenEntry,
@@ -41,7 +40,7 @@ import {
   previewTarget,
   selectionSummary,
 } from '@/api/files'
-import { copyText, highlight, loadHighlightLanguage } from '@/utilities'
+import { copyText, formatByteSize, highlight, loadHighlightLanguage } from '@/utilities'
 
 function file(name: string, size: number | null = 1): FileEntry {
   return { name, kind: 'file', size, modified: null, created: null }
@@ -83,10 +82,10 @@ describe('previewTarget', () => {
 describe('selectionSummary', () => {
   it('totals the files and says so when folders are among them', () => {
     expect(selectionSummary([file('a', 1024), file('b', 1024)])).toBe(
-      `2 items selected · ${formatFileSize(2048)}`,
+      `2 items selected · ${formatByteSize(2048)}`,
     )
     expect(selectionSummary([file('a', 1024), folder('b')])).toBe(
-      `2 items selected · ${formatFileSize(1024)} in files`,
+      `2 items selected · ${formatByteSize(1024)} in files`,
     )
     expect(selectionSummary([folder('a'), folder('b')])).toBe('2 items selected')
   })
@@ -506,13 +505,13 @@ describe('describeFileWriteStatus', () => {
   })
 })
 
-describe('formatFileSize', () => {
+describe('formatByteSize', () => {
   it('reads out the largest unit that keeps the number at one or more', () => {
-    expect(formatFileSize(null)).toBe('')
-    expect(formatFileSize(0)).toBe('0 B')
-    expect(formatFileSize(1023)).toBe('1023 B')
-    expect(formatFileSize(1536)).toBe('1.5 KiB')
-    expect(formatFileSize(TEXT_PREVIEW_LIMIT)).toBe('1.0 MiB')
+    expect(formatByteSize(null)).toBe('')
+    expect(formatByteSize(0)).toBe('0 B')
+    expect(formatByteSize(1023)).toBe('1023 B')
+    expect(formatByteSize(1536)).toBe('1.5 KiB')
+    expect(formatByteSize(TEXT_PREVIEW_LIMIT)).toBe('1.0 MiB')
   })
 })
 

@@ -28,7 +28,7 @@ async def test_log_level_filtering():
 
 
 async def test_log_content_filtering():
-    await testing.execute_string_filter_test(LogEntry, "content", prefixed=False)
+    await testing.execute_string_filter_test(LogEntry, "content")
 
 
 def test_merging_logging_configs_overlays_only_explicitly_set_fields():

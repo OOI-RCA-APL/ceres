@@ -1,214 +1,176 @@
 <script lang="ts" setup>
-import { useIntervalFn } from '@vueuse/core'
-import { computed, watch, watchEffect } from 'vue'
+import type { TooltipComponentFormatterCallbackParams } from 'echarts'
+import { watch, watchEffect } from 'vue'
 
-import { useClient } from '@/api/client'
-import type { Stream } from '@/api/client'
-import { useEngine } from '@/api/engine'
-import { ParticleModel } from '@/api/particles'
-import type { Particle } from '@/api/particles'
 import { anchoredAtZero, chartPalette } from '@/chart'
-import type { DataValue, Option } from '@/chart'
+import type { Option } from '@/chart'
+import {
+  chartAxisIndexes,
+  chartAxisName,
+  chartSeriesType,
+  chartUnitGroups,
+  formatChartValue,
+} from '@/chart-entries'
 import CChart from '@/components/c-chart.vue'
+import { useDataSeries } from '@/data-loading'
+import { dataSourceName } from '@/data-sources'
+import type { DataEntry } from '@/data-sources'
+import { html, type SafeHtml, trusted } from '@/html'
 import icons from '@/icons'
-import { useDerivedChartUnit } from '@/particle-types'
+import { useParticleHistory } from '@/particle-history'
+import type { ParticleHistoryEntry, ParticlePoint } from '@/particle-history'
+import { useDeclaredUnits } from '@/particle-types'
+import { formatParticleValue } from '@/particle-values'
 import { usePreferences } from '@/preferences'
-import { duration, useTime, utc, parseDuration } from '@/time'
-import { debouncedComputed, formatNumber, toTitle } from '@/utilities'
+import { useTime, utc } from '@/time'
+import { boundsOf, fixedRange, storedRange, type TimeRange, useTimeRangeViews } from '@/time-range'
 import { useWorkspace } from '@/workspace'
-import type {
-  ChartWidget,
-  ChartWidgetParticle,
-  ChartWidgetSeries,
-  ChartWidgetSeriesType,
-} from '@/workspace'
+import type { ChartAxis, ChartWidget, ChartWidgetSeriesType } from '@/workspace'
 
-const { widget } = defineProps<{
+const { widget, preview = false } = defineProps<{
   widget: ChartWidget
+  preview?: boolean
 }>()
 
-const engine = useEngine()
-const client = useClient()
+const emit = defineEmits<{
+  /** The empty chart's "Choose Data" asks for the settings that choose it. */
+  settingsRequested: []
+}>()
+
 const time = useTime()
 const workspace = useWorkspace()
 const preferences = usePreferences()
 
-type DataEntry = [number, DataValue]
-type Data = Record<string, DataEntry[]>
+/** Each entry with its place among the chart's entries, which picks its palette color. */
+const entriesById = $computed(
+  () => new Map(widget.entries.map((entry, index) => [entry.id, { entry, index }])),
+)
+
+const particleEntries = $computed(() =>
+  widget.entries.flatMap((entry): ParticleHistoryEntry[] =>
+    entry.source.kind === 'particle' ? [{ id: entry.id, source: entry.source }] : [],
+  ),
+)
+
+const declared = $(useDeclaredUnits(() => widget.entries, workspace).declared)
+const unitGroups = $computed(() => chartUnitGroups(widget.entries, declared))
+const axisIndexes = $computed(() => chartAxisIndexes(widget.entries, declared))
+
+const axes = $computed((): ChartAxis[] =>
+  unitGroups.length > 1 ? [widget.axis, widget.secondAxis] : [widget.axis],
+)
 
 let instance = $shallowRef<InstanceType<typeof CChart> | null>(null)
 let isInitialized = $ref(false)
-let isLoading = $ref(true)
-let isPaused = $ref(false)
-let frozenXMin = $ref(0)
-let frozenXMax = $ref(0)
-const pending: Data = $ref({})
 
-// What each series holds, owned here rather than read back from the chart, whose own copy an
-// option rebuild replaces. Plain arrays, off the reactive graph, since a record arriving must
-// redraw two lines and not rebuild the option around them.
-const plotted: Data = {}
+const views = useTimeRangeViews()
 
-/** The extent across every plotted series, whatever the legend hides.
+/** The store key of the range this chart shows. A settings preview keeps its own so paging it
+leaves the workspace's chart where it was. */
+const viewId = $computed(() => (preview ? `${widget.id}|preview` : widget.id))
 
-Held rather than derived, the axis asking for it on every render and a full sweep of the
-records being far too much to spend there. Folded forward as records arrive and recomputed
-only where they are replaced or dropped.
-*/
-let allExtent = $shallowRef<{ min: number; max: number } | null>(null)
+// The range starts from the stored default and is the viewer's own from then on, so it lives
+// in a store by widget ID and outlasts the remount a color mode change causes.
+watch(
+  () => `${viewId}|${widget.after ?? ''}|${widget.timespan ?? ''}`,
+  (key) => views.ensure(viewId, key, () => storedRange(widget.after, widget.timespan)),
+  { immediate: true },
+)
 
-function foldExtent(entries: DataEntry[]) {
-  let extent = allExtent
-  for (const [, value] of entries) {
-    const current = Number(value)
-    if (!Number.isFinite(current)) {
-      continue
-    }
+// Set by the watch above before anything reads it.
+const view = $computed(() => views.get(viewId)!)
 
-    extent =
-      extent == null
-        ? { min: current, max: current }
-        : { min: Math.min(extent.min, current), max: Math.max(extent.max, current) }
-  }
+const bounds = $computed(() => boundsOf(view.range, time.now.valueOf()))
 
-  allExtent = extent
+/** Show `range`, a choice made on the range bar, which a later "Reset Zoom" never undoes. */
+function setRange(range: TimeRange) {
+  view.range = range
+  view.zoomedFrom = null
 }
 
-function recomputeExtent() {
-  allExtent = null
-  for (const id in plotted) {
-    foldExtent(plotted[id]!)
+function onZoom(start: number, end: number) {
+  const zoomed = fixedRange(start, end)
+  if (zoomed != null) {
+    view.zoomedFrom ??= view.range
+    view.range = zoomed
   }
 }
 
-/** The connections found producing each undeclared group's type, by `address|type`.
-
-The fallback for a type declaring no connections, where only an unfiltered load reveals
-what its records carry. A type one connection produces is never split and costs no extra
-query.
-*/
-const splitConnections = $ref<Record<string, string[]>>({})
-
-function groupKey(particle: ChartWidgetParticle): string {
-  return `${particle.address?.toString() ?? ''}|${particle.type ?? ''}`
-}
-
-/** The connections the group's type declares its records carry, deciding the split before
-any records load. */
-function declaredConnections(particle: ChartWidgetParticle): string[] {
-  const address = workspace.resolveAddress(particle.address)
-  if (address == null || particle.type == null) {
-    return []
-  }
-
-  return (
-    engine.components.get(address.toString())?.particles.find((type) => type.type === particle.type)
-      ?.connections ?? []
-  )
-}
-
-/** The connections a group draws a line each for, empty where it draws one line for all. */
-function splitFor(particle: ChartWidgetParticle): string[] {
-  if (particle.connection != null) {
-    return []
-  }
-
-  const declared = declaredConnections(particle)
-  const found = declared.length > 0 ? declared : (splitConnections[groupKey(particle)] ?? [])
-  return found.length > 1 ? found : []
-}
-
-/** What one drawn line is keyed by, a split group qualifying its series by connection. */
-function lineId(series: ChartWidgetSeries, connection: string | null): string {
-  return connection == null ? series.id : `${series.id}|${connection}`
-}
-
-/** Every line the chart currently draws, which is what may be written into. */
-const drawnIds = $computed(() => {
-  const ids = new Set<string>()
-  for (const particle of widget.particles) {
-    const connections = splitFor(particle)
-    for (const series of particle.series) {
-      for (const connection of connections.length > 0 ? connections : [null]) {
-        ids.add(lineId(series, connection))
-      }
-    }
-  }
-
-  return ids
-})
-
-function togglePause() {
-  if (!isPaused) {
-    frozenXMin = start.valueOf()
-    frozenXMax = (end ?? time.now).valueOf()
-    isPaused = true
-  } else {
-    isPaused = false
-    applyPending()
+function resetZoom() {
+  if (view.zoomedFrom != null) {
+    view.range = view.zoomedFrom
+    view.zoomedFrom = null
   }
 }
 
-const start = $computed(() => {
-  if (widget.after != null) {
-    return utc(widget.after)
-  }
+/** Draw what `ids` hold, or every particle line when none are given.
 
-  const timespan = parseDuration(widget.timespan ?? '1h')
-  return utc(time.now.valueOf()).subtract(timespan)
-})
-
-const end = $computed(() => {
-  if (widget.after != null) {
-    const timespan = parseDuration(widget.timespan ?? '1h')
-    return utc(widget.after).add(timespan)
-  }
-
-  return null
-})
-
-// Keyed by series ID rather than by the name on screen, two groups of the same type differing
-// only by connection drawing two lines that would otherwise share a name and a bucket.
-function append(seriesId: string, entries: DataEntry[], to: 'pending' | 'instance') {
-  if (entries.length === 0) {
-    return
-  }
-
-  if (to === 'pending') {
-    pending[seriesId] ??= []
-    pending[seriesId].push(...entries)
-    return
-  }
-
-  plotted[seriesId] ??= []
-  plotted[seriesId].push(...entries)
-  foldExtent(entries)
-}
-
-/** Draw what `ids` hold, or every line when none are given.
-
-One partial application per batch, carrying only ids and data, so a tick costs one draw however
+One partial application per batch, carrying only IDs and data, so a tick costs one draw however
 many lines received records, and none of the option around them is rebuilt. Lines the option no
-longer carries are dropped, since a group splitting by connection retires the one it drew for
-all of them and writing into a series that is gone is an error.
+longer carries are dropped, since an entry splitting by connection retires the one line it drew
+and writing into a series that is gone is an error.
 */
 function draw(ids?: string[]) {
-  const series = (ids ?? Object.keys(plotted))
-    .filter((id) => drawnIds.has(id))
-    .map((id) => ({ id, data: plotted[id] ?? [] }))
+  const series = (ids ?? Object.keys(history.plotted))
+    .filter((id) => history.lineIds.value.has(id))
+    .map((id) => ({ id, data: history.plotted[id] ?? [] }))
 
   if (series.length > 0) {
     instance?.setOption({ series })
   }
 }
 
-const xMin = $computed(() => (isPaused ? frozenXMin : start.valueOf()))
-const xMax = $computed(() => (isPaused ? frozenXMax : (end ?? time.now).valueOf()))
+const history = useParticleHistory({
+  entries: () => particleEntries,
+  range: () => view.range,
+  bounds: () => bounds,
+  enabled: () => instance != null && isInitialized,
+  onDraw: draw,
+})
 
-const derivedUnit = $(useDerivedChartUnit(() => widget, workspace).unit)
+const loaded = useDataSeries({
+  entries: () => widget.entries,
+  range: () => view.range,
+  resolveFilter: workspace.resolveFilterAddress,
+  resolveComponent: workspace.resolveComponentAddress,
+})
 
-/** The Y axis unit, from the setting or derived from the plotted fields' declared units. */
-const unit = $computed(() => widget.unit?.trim() || derivedUnit)
+const isLoading = $computed(() => history.isLoading.value || loaded.isLoading.value)
+
+const xMin = $computed(() => bounds.start)
+const xMax = $computed(() => bounds.end)
+
+/** Each axis's name, from its setting or derived from what it plots. */
+const axisNames = $computed(() =>
+  axes.map((axis, index) => axis.unit?.trim() || chartAxisName(unitGroups[index])),
+)
+
+/** The extent the loaded values of the entries on axis `index` reach, which "All Data" fits. */
+function loadedExtent(index: number): { min: number; max: number } | null {
+  let min = Infinity
+  let max = -Infinity
+  for (const [id, series] of loaded.series.value) {
+    if (axisIndexes.get(id) !== index) {
+      continue
+    }
+
+    for (const point of series.points) {
+      min = Math.min(min, point.value)
+      max = Math.max(max, point.value)
+    }
+  }
+
+  const onAxis = new Set(
+    particleEntries.flatMap(({ id }) => (axisIndexes.get(id) === index ? [id] : [])),
+  )
+  const extent = history.extentOf(onAxis)
+  if (extent != null) {
+    min = Math.min(min, extent.min)
+    max = Math.max(max, extent.max)
+  }
+
+  return Number.isFinite(min) ? { min, max } : null
+}
 
 const smoothAnimations = {
   animation: true,
@@ -227,9 +189,7 @@ function animationFor(type: ChartWidgetSeriesType) {
 // The X axis scrolls for the chart rather than for any one series, so one animated series
 // carries it.
 const isAnimated = $computed(() =>
-  widget.particles.some((particle) =>
-    particle.series.some((series) => animatedTypes.includes(series.type)),
-  ),
+  widget.entries.some((entry) => animatedTypes.includes(chartSeriesType(widget, entry))),
 )
 const animation = $computed(() => (isAnimated ? smoothAnimations : { animation: false }))
 
@@ -243,66 +203,82 @@ const axisOption: Option = $computed(() => {
       // Smoothly scroll the X axis as time progresses.
       ...animation,
     },
-    yAxis: {
-      name: unit,
+    yAxis: axes.map((axis, index) => ({
+      name: axisNames[index],
       type: 'value',
+      position: index === 0 ? 'left' : 'right',
       axisLabel: {
-        formatter: (value: number) => formatNumber(value, widget.decimals),
+        formatter: (value: number) => formatChartValue(unitGroups[index], value, axis.decimals),
       },
+      // Lines from the second axis would cross the first's, so only the first draws them.
+      splitLine: { show: index === 0 },
       scale: true,
       // Shown fits whatever the legend leaves on, which is the extent the axis is handed.
       // All reaches past it to the series switched off, holding the axis still as they go.
       min: (value: { min: number }) => {
+        const extent = loadedExtent(index)
         const base =
-          widget.fit === 'all-data' ? Math.min(value.min, allExtent?.min ?? value.min) : value.min
-        return widget.fromZero ? anchoredAtZero(base, 'min') : base
+          widget.fit === 'all-data' ? Math.min(value.min, extent?.min ?? value.min) : value.min
+        return axis.fromZero ? anchoredAtZero(base, 'min') : base
       },
       max: (value: { max: number }) => {
+        const extent = loadedExtent(index)
         const base =
-          widget.fit === 'all-data' ? Math.max(value.max, allExtent?.max ?? value.max) : value.max
-        return widget.fromZero ? anchoredAtZero(base, 'max') : base
+          widget.fit === 'all-data' ? Math.max(value.max, extent?.max ?? value.max) : value.max
+        return axis.fromZero ? anchoredAtZero(base, 'max') : base
       },
-      inverse: widget.flipY,
-    },
+      inverse: axis.flipY,
+    })),
   }
 })
 
-function getSeriesName(series: ChartWidgetSeries, index: number): string {
-  if (series.label) {
-    return series.label
-  }
-  if (series.field) {
-    return toTitle(series.field)
-  }
-
-  return String(index + 1)
+/** The name a line of `entry` takes in the legend and the tooltip. */
+function entryName(entry: DataEntry): string {
+  return entry.label || dataSourceName(entry.source)
 }
 
-/** The color each series is drawn in, in the flat order the chart draws them.
+/** One line the chart draws, a particle line or an entry's loaded values. `split` marks one
+connection's line of an entry that several connections feed. */
+type ChartLine = { id: string; entry: DataEntry; name: string; split?: boolean }
+
+const lines = $computed((): ChartLine[] => {
+  const particleLines = history.lines.value.flatMap((line) => {
+    const found = entriesById.get(line.entry.id)
+    if (found == null) {
+      return []
+    }
+
+    const base = entryName(found.entry)
+    const name = line.connectionLabel == null ? base : `${base} (${line.connectionLabel})`
+    return [{ id: line.id, entry: found.entry, name, split: line.connection != null }]
+  })
+
+  const dataLines = widget.entries.flatMap((entry) =>
+    loaded.series.value.has(entry.id) ? [{ id: entry.id, entry, name: entryName(entry) }] : [],
+  )
+
+  return [...particleLines, ...dataLines]
+})
+
+const linesById = $computed(() => new Map(lines.map((line) => [line.id, line])))
+
+/** The color each line is drawn in, by line ID.
 
 Resolved apart from the data, `chartPalette` reading computed styles and the option around it
-being rebuilt on every record that arrives. A series carries a color only once one has been
+being rebuilt on every record that arrives. An entry carries a color only once one has been
 chosen for it, so the rest follow the color mode rather than whichever mode they were added in.
 */
-const seriesColors = $computed(() => {
+const lineColors = $computed(() => {
   // The palette is read off the document, so the mode is what says to read it again.
-  void preferences.isDarkModeEnabled
+  void preferences.isDark
   const palette = chartPalette().series
 
-  // A chosen color stands for one line, so a split group takes the palette instead rather than
+  // A chosen color stands for one line, so a split entry takes the palette instead rather than
   // drawing every one of its connections in the same color.
   const colors: Record<string, string> = {}
-  let position = 0
-  for (const particle of widget.particles) {
-    const connections = splitFor(particle)
-    for (const series of particle.series) {
-      for (const connection of connections.length > 0 ? connections : [null]) {
-        const fallback = palette[position % palette.length] ?? palette[0]!
-        colors[lineId(series, connection)] =
-          connections.length > 0 ? fallback : (series.color ?? fallback)
-        position += 1
-      }
-    }
+  for (const [position, line] of lines.entries()) {
+    const fallback = palette[position % palette.length] ?? palette[0]!
+    colors[line.id] = (line.split === true ? null : line.entry.color) ?? fallback
   }
 
   return colors
@@ -310,73 +286,80 @@ const seriesColors = $computed(() => {
 
 const baseAxisOption = $computed(() => axisOption)
 
-/** Everything about the series except what they hold.
+/** Everything about the series except what the particle lines hold.
 
-The records belong to the chart, which `load` and the arriving stream write into directly. Naming
-`data` here would carry a copy taken when this was last built, and the option is applied a frame
-later, so each rebuild would put back a list from before the records that arrived in between.
+A particle line's records belong to the particle history, which its loads and the arriving stream
+write into directly. Naming `data` here would carry a copy taken when this was last built, and the
+option is applied a frame later, so each rebuild would put back a list from before the records
+that arrived in between. An entry's loaded values change only with its query, so they are named.
 */
 const baseOption: Option = $computed(() => {
-  const series = widget.particles.flatMap((particle) => {
-    const connections = splitFor(particle)
-    return particle.series.flatMap((series, index) =>
-      (connections.length > 0 ? connections : [null]).map((connection) => {
-        const base = getSeriesName(series, index)
-        const name = connection == null ? base : `${base} (${connection})`
-        const color = seriesColors[lineId(series, connection)]
-        const result = {
-          // The stable ID is what `replaceMerge` matches on, keeping surviving series merged
-          // in place rather than recreated.
-          id: lineId(series, connection),
-          name,
-          type: series.type,
-          itemStyle: { color },
-          lineStyle: { color },
-          ...({ progressive: false } as any),
-          ...animationFor(series.type),
-          showSymbol: false, // Disable showing dots, for performance.
-          symbolSize: 3,
-          emphasis: {
-            scale: false, // Disable showing dot on hover.
-          } as any,
-          large: true, // Enable large data set optimization.
-          largeThreshold: 1,
-          // Drawn at the resolution of the axis rather than of the feed, which at a hundred
-          // records a second puts thousands of them on the same column of pixels. The shape is
-          // kept, peaks included, rather than thinned by taking every nth record.
-          sampling: 'lttb',
-        }
-
-        return result
-      }),
-    )
+  const series = lines.map((line) => {
+    const type = chartSeriesType(widget, line.entry)
+    const color = lineColors[line.id]
+    const values = loaded.series.value.get(line.id)
+    return {
+      // The stable ID is what `replaceMerge` matches on, keeping surviving series merged in
+      // place rather than recreated.
+      id: line.id,
+      name: line.name,
+      type,
+      yAxisIndex: Math.min(axisIndexes.get(line.entry.id) ?? 0, axes.length - 1),
+      itemStyle: { color },
+      lineStyle: { color },
+      ...(values == null
+        ? {}
+        : { data: values.points.map((point): ParticlePoint => [point.start, point.value]) }),
+      ...({ progressive: false } as any),
+      ...animationFor(type),
+      showSymbol: false, // Disable showing dots, for performance.
+      symbolSize: 3,
+      emphasis: {
+        scale: false, // Disable showing dot on hover.
+      } as any,
+      large: true, // Enable large data set optimization.
+      largeThreshold: 1,
+      // Drawn at the resolution of the axis rather than of the feed, which at a hundred records
+      // a second puts thousands of them on the same column of pixels. The shape is kept, peaks
+      // included, rather than thinned by taking every nth record.
+      sampling: 'lttb',
+    }
   })
 
   return {
     tooltip: {
       trigger: 'axis',
       confine: true,
-      formatter(params: any) {
-        if (!Array.isArray(params)) {
-          params = [params]
-        }
-        if (params.length === 0) {
+      formatter(hovered: TooltipComponentFormatterCallbackParams) {
+        const points = Array.isArray(hovered) ? hovered : [hovered]
+        const first = points[0]
+        if (first == null) {
           return ''
         }
 
-        const header = utc(params[0].value[0]).format('YYYY-MM-DD HH:mm:ss.SSS') + ' UTC'
-        const lines = params.map((p: any) => {
-          const value = p.value[1]
-          const read = typeof value === 'number' ? formatNumber(value, widget.decimals) : value
-          return `${p.marker} ${p.seriesName}: <strong>${read}${unit ? ' ' + unit : ''}</strong>`
+        // Every line plots `[time, value]` points, which ECharts hands back as each point's value.
+        const pointOf = (point: typeof first) => point.value as ParticlePoint
+        const header = utc(pointOf(first)[0]).format('YYYY-MM-DD HH:mm:ss.SSS') + ' UTC'
+        const rows = points.map((point) => {
+          const line = linesById.get(String(point.seriesId ?? ''))
+          const index = Math.min(axisIndexes.get(line?.entry.id ?? '') ?? 0, axes.length - 1)
+          const group = unitGroups[index]
+          const value = pointOf(point)[1]
+          const decimals = axes[index]?.decimals ?? 2
+          // A particle value reads as it is stored, with the unit its axis names.
+          const read =
+            group === 'unknown' || group?.startsWith('declared:') || typeof value !== 'number'
+              ? `${formatParticleValue(value, decimals)}${axisNames[index] ? ' ' + axisNames[index] : ''}`
+              : formatChartValue(group, value, decimals)
+          return html`${trusted(String(point.marker ?? ''))} ${point.seriesName}:
+            <strong>${read}</strong>`
         })
-        return `${header}<br/>${lines.join('<br/>')}`
+        return html`${header}${rows.map((row: SafeHtml) => html`<br />${row}`)}`.text
       },
     },
-    // Counted over the lines drawn rather than the series configured, a group split by
-    // connection standing for one series and several lines.
+    // Counted over the lines drawn rather than the entries configured, an entry split by
+    // connection standing for one entry and several lines.
     legend: { show: series.length > 1 },
-    dataZoom: [{ type: 'inside', filterMode: 'none' }],
     series,
     ...baseAxisOption,
   }
@@ -402,8 +385,6 @@ watch([() => instance, () => baseOption], () => {
     })
   } else {
     isInitialized = false
-    // Zoom state belongs to the instance, so losing it also drops the pause.
-    isPaused = false
   }
 })
 
@@ -415,182 +396,6 @@ watch([() => instance, () => axisOption], () => {
   }, 0)
 })
 
-async function fetchParticles(particle: ChartWidgetParticle, connection: string | null) {
-  return await engine.particles.getAll({
-    address: workspace.resolveAddress(particle.address),
-    type: particle.type,
-    connection,
-    after: widget.after,
-    timespan: widget.timespan ?? '1h',
-    // Subsampling buckets by time and keeps one record per bucket, so a query covering several
-    // connections would thin them against each other. One query per drawn line keeps each whole.
-    subsample: 5000,
-    limit: 5000,
-  })
-}
-
-function collect(
-  data: Data,
-  particles: Particle[],
-  group: ChartWidgetParticle,
-  key: string | null,
-) {
-  for (const current of group.series) {
-    const field = current.field
-    if (field == null) {
-      continue
-    }
-
-    for (const particle of particles) {
-      const value = particle.data[field]
-      if (typeof value === 'number' || typeof value === 'string' || typeof value === 'boolean') {
-        const bucket = (data[lineId(current, key)] ??= [])
-        bucket.push([utc(particle.timestamp).valueOf(), value as any])
-      }
-    }
-  }
-}
-
-async function load() {
-  await Promise.all(
-    widget.particles.map(async (group) => {
-      const data = {} as Data
-      if (instance != null) {
-        const known = splitFor(group)
-        if (known.length > 0) {
-          const results = await Promise.all(
-            known.map(async (connection) => [connection, await fetchParticles(group, connection)]),
-          )
-          for (const [connection, particles] of results as [string, Particle[]][]) {
-            collect(data, particles, group, connection)
-          }
-        } else {
-          const particles = await fetchParticles(group, group.connection ?? null)
-
-          // What the records themselves say produced this type, only for a type declaring
-          // nothing, since `splitFor` answers from the declaration otherwise and a split
-          // decided here would draw lines it does not expect.
-          const discovering = group.connection == null && declaredConnections(group).length === 0
-          const found = discovering
-            ? [
-                ...new Set(
-                  particles.map((particle) => particle.connection).filter((name) => name != null),
-                ),
-              ].sort()
-            : []
-
-          if (discovering) {
-            splitConnections[groupKey(group)] = found
-          }
-
-          if (found.length > 1) {
-            // These records came thinned against each other, so they are dropped rather than
-            // drawn, and each connection is asked for on its own.
-            for (const series of group.series) {
-              plotted[series.id] = []
-            }
-
-            const results = await Promise.all(
-              found.map(async (connection) => [
-                connection,
-                await fetchParticles(group, connection),
-              ]),
-            )
-            for (const [connection, records] of results as [string, Particle[]][]) {
-              collect(data, records, group, connection)
-            }
-          } else {
-            collect(data, particles, group, null)
-          }
-        }
-      }
-
-      for (const [id, entries] of Object.entries(data)) {
-        plotted[id] = [...entries]
-      }
-
-      recomputeExtent()
-      draw(Object.keys(data))
-    }),
-  )
-}
-
-function clearPending() {
-  for (const name in pending) {
-    pending[name]!.length = 0
-  }
-}
-
-let lastPendingApplied = $shallowRef(time.now)
-
-function applyPending() {
-  const arrived: string[] = []
-  for (const name in pending) {
-    if (pending[name]!.length > 0) {
-      append(name, pending[name]!, 'instance')
-      arrived.push(name)
-    }
-  }
-
-  clearPending()
-  if (arrived.length > 0) {
-    draw(arrived)
-  }
-
-  lastPendingApplied = time.now
-}
-
-const pendingApplyInterval = duration(0.5, 'seconds')
-
-watch(
-  () => time.now,
-  () => {
-    if (isLoading) {
-      return
-    }
-
-    if (!isPaused && time.now.diff(lastPendingApplied) >= pendingApplyInterval.asMilliseconds()) {
-      applyPending()
-    }
-  },
-)
-
-// Compared as text rather than as a fresh array, which is a new object on every read and so
-// reports a change whenever anything touches the widget, reloading a chart that never moved and
-// discarding the records waiting to be drawn.
-const windowKey = $computed(() => `${widget.after ?? ''}|${widget.timespan ?? ''}`)
-
-watch([() => JSON.stringify(widget.particles), () => windowKey], () => {
-  isLoading = true
-})
-
-watch(
-  [
-    () => instance,
-    () => isInitialized,
-    debouncedComputed(() => JSON.stringify(widget.particles), 1000),
-    debouncedComputed(() => windowKey, 250),
-  ],
-  async () => {
-    // Nothing to load into yet. The flag starts set, and leaving it that way here would hold off
-    // every later batch of records, since applying them waits on the load being finished.
-    if (instance == null || !isInitialized) {
-      isLoading = false
-      return
-    }
-
-    isLoading = true
-    try {
-      clearPending()
-      await load()
-      applyPending()
-    } finally {
-      isLoading = false
-    }
-  },
-  { immediate: true },
-)
-
 // Replace merge leaves null slots where removed series sat, so the list is filtered.
 function getSeries(option: Option) {
   if (option.series == null) {
@@ -600,89 +405,6 @@ function getSeries(option: Option) {
   const list = Array.isArray(option.series) ? option.series : [option.series]
   return list.filter((series) => series != null)
 }
-
-// Records older than the window are dropped rather than left to grow without bound, the chart
-// being open for as long as the workspace is.
-function prune() {
-  const dropped: string[] = []
-  for (const name in plotted) {
-    const data = plotted[name]!
-    let index = 0
-    while (index < data.length && utc(data[index]![0]).isBefore(start)) {
-      index++
-    }
-
-    if (index > 0) {
-      plotted[name] = data.slice(index)
-      dropped.push(name)
-    }
-  }
-
-  if (dropped.length > 0) {
-    recomputeExtent()
-    draw(dropped)
-  }
-}
-
-useIntervalFn(prune, () => duration(1, 'minute').asMilliseconds())
-
-client.useStream({
-  stream: computed(() =>
-    widget.particles.map((particle, i) => ({
-      id: String(i),
-      path: '/api/particles',
-      query: {
-        address: workspace.resolveAddress(particle.address),
-        type: particle.type,
-        connection: particle.connection,
-      },
-    })),
-  ),
-  parse: ParticleModel,
-  onReceive: (particle: Particle, stream: Stream) => {
-    if (instance == null) {
-      return
-    }
-
-    if (
-      utc(particle.timestamp).isBefore(start) ||
-      (end != null && utc(particle.timestamp).isSameOrAfter(end))
-    ) {
-      return
-    }
-
-    const particleIndex = Number(stream.id)
-    const particleDefinition = widget.particles[particleIndex] ?? null
-    if (particleDefinition == null) {
-      return
-    }
-
-    // A split group has a line per connection, so the record joins the one it came in on. Its
-    // own connection is unset only where the group is not split.
-    const connections = splitFor(particleDefinition)
-    const key =
-      connections.length > 0 &&
-      particle.connection != null &&
-      connections.includes(particle.connection)
-        ? particle.connection
-        : null
-    if (connections.length > 0 && key == null) {
-      return
-    }
-
-    for (const series of particleDefinition.series) {
-      if (series.field == null) {
-        continue
-      }
-
-      const value = particle.data[series.field]
-      if (typeof value === 'number' || typeof value === 'string' || typeof value === 'boolean') {
-        const entry: DataEntry = [utc(particle.timestamp).valueOf(), value as any]
-        append(lineId(series, key), [entry], 'pending')
-      }
-    }
-  },
-})
 
 let isJustLoaded = $ref(false)
 watchEffect((cleanup) => {
@@ -701,22 +423,46 @@ watchEffect((cleanup) => {
 </script>
 
 <template>
-  <div class="relative h-25">
-    <c-chart
-      ref="instance"
-      class="h-full w-full"
-      :class="(isLoading || isJustLoaded) && 'pointer-events-none'"
-      height="100%"
-      :loading="isLoading"
-    />
-    <c-button
-      class="absolute top-1 right-0 z-1"
-      color="primary"
-      :icon="isPaused ? icons.start : icons.pause"
-      size="sm"
-      square
-      variant="ghost"
-      @click="togglePause"
-    />
+  <div class="flex h-full min-h-25 flex-col">
+    <c-time-range class="self-end px-1" :model-value="view.range" @update:model-value="setRange">
+      <c-tooltip v-if="view.zoomedFrom != null" text="Reset Zoom">
+        <c-button
+          aria-label="Reset Zoom"
+          color="neutral"
+          :icon="icons.zoomReset"
+          size="xs"
+          square
+          variant="ghost"
+          @click="resetZoom"
+        />
+      </c-tooltip>
+    </c-time-range>
+    <!-- A drag across the plot zooms to its span, and a double click returns to before it. -->
+    <div class="relative min-h-0 grow" @dblclick="resetZoom">
+      <c-chart
+        ref="instance"
+        brush-zoom
+        class="h-full w-full"
+        :class="(isLoading || isJustLoaded) && 'pointer-events-none'"
+        height="100%"
+        :loading="isLoading"
+        @zoom="onZoom"
+      />
+      <c-loading-indicator :loading="isLoading" />
+      <div
+        v-if="widget.entries.length === 0"
+        class="absolute inset-0 flex items-center justify-center"
+      >
+        <c-tooltip text="Choose Data">
+          <c-button
+            aria-label="Choose Data"
+            class="rounded-full"
+            color="primary"
+            :icon="icons.add"
+            @click="emit('settingsRequested')"
+          />
+        </c-tooltip>
+      </div>
+    </div>
   </div>
 </template>

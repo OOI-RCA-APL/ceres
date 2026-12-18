@@ -1,9 +1,10 @@
 //! Record queries and row decoding.
 
 use ceres_entities::{
-    Address, Alert, Level, LogEntry, Message, MessageDirection, Particle, Records, Timestamp,
+    Address, Alert, Level, LogEntry, Message, MessageDirection, Particle, RecordCountBucket,
+    Records, Timestamp,
 };
-use chrono::{DateTime, NaiveDateTime, Utc};
+use chrono::{DateTime, NaiveDateTime, SecondsFormat, SubsecRound, TimeDelta, Utc};
 use sea_query::{Alias, Asterisk, Order, Query, SelectStatement};
 use serde_json::{Map, Value};
 use sqlx::Row;
@@ -11,10 +12,186 @@ use sqlx::postgres::PgRow;
 use sqlx::sqlite::SqliteRow;
 use uuid::Uuid;
 
+use crate::SqlDialect;
+use crate::filter::RecordFilter;
 use crate::store::Error;
 
-/// One of the record tables.
+/// A count query the hourly `record_counts` rollup answers: a time range and an address
+/// selector, nothing more.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct RolledRange {
+    pub after: Option<DateTime<Utc>>,
+    pub before: Option<DateTime<Utc>>,
+    pub address: Option<String>,
+}
+
+impl RolledRange {
+    /// The range `filter` asks for, parsed from `pairs`. `None` when they hold any key but
+    /// `after`, `before`, `address` and `where`, a key twice, a time that is not RFC 3339, or
+    /// `where` conditions on anything but the address and the timestamp.
+    pub fn parse(filter: &RecordFilter, pairs: &[(String, String)]) -> Option<Self> {
+        let moment = |value: &str| {
+            DateTime::parse_from_rfc3339(value)
+                .ok()
+                .map(|moment| moment.with_timezone(&Utc))
+        };
+        let mut range = Self {
+            after: None,
+            before: None,
+            address: None,
+        };
+        let mut has_conditions = false;
+        for (key, value) in pairs {
+            let repeated = match key.as_str() {
+                "after" => range.after.replace(moment(value)?).is_some(),
+                "before" => range.before.replace(moment(value)?).is_some(),
+                "address" => range.address.replace(value.clone()).is_some(),
+                "where" => {
+                    has_conditions = true;
+                    false
+                }
+                _ => return None,
+            };
+            if repeated {
+                return None;
+            }
+        }
+
+        if has_conditions {
+            let now = Utc::now().naive_utc().trunc_subsecs(6);
+            let plan = filter.condition_plan(now)?;
+            if plan.impossible || !plan.rest.is_empty() {
+                return None;
+            }
+
+            if let Some(address) = plan.address_text() {
+                if range.address.is_some() {
+                    return None;
+                }
+
+                range.address = Some(address.to_string());
+            }
+
+            let start = plan.start.map(|start| start.and_utc());
+            let end = plan.end.map(|end| end.and_utc());
+            range.after = range.after.max(start);
+            range.before = match (range.before, end) {
+                (Some(before), Some(end)) => Some(before.min(end)),
+                (before, end) => before.or(end),
+            };
+        }
+
+        Some(range)
+    }
+
+    /// The whole hours inside the range, from the first hour starting after `after` up to the
+    /// start of the hour `before` falls in, each end open when the range leaves it open. `None`
+    /// when the range covers no whole hour.
+    pub fn whole_hours(&self) -> Option<HourSpan> {
+        let first = self
+            .after
+            .map(|after| hour_start(after) + TimeDelta::hours(1));
+        let last = self.before.map(hour_start);
+        if let (Some(first), Some(last)) = (first, last)
+            && first >= last
+        {
+            return None;
+        }
+
+        Some(HourSpan { first, last })
+    }
+
+    /// A filter of this range's records from `after`, included, up to `before`, excluded, the
+    /// window semantics of every record filter.
+    pub fn edge(
+        &self,
+        table: RecordTable,
+        after: DateTime<Utc>,
+        before: DateTime<Utc>,
+    ) -> Result<RecordFilter, Error> {
+        let moment = |moment: DateTime<Utc>| moment.to_rfc3339_opts(SecondsFormat::Micros, true);
+        let mut pairs = vec![
+            ("after".to_string(), moment(after)),
+            ("before".to_string(), moment(before)),
+        ];
+        pairs.extend(
+            self.address
+                .clone()
+                .map(|address| ("address".to_string(), address)),
+        );
+        // The same keys already parsed in the whole query, so a refusal here is a bug.
+        RecordFilter::parse(table, &pairs).map_err(|_| Error::Unsupported)
+    }
+}
+
+/// A run of whole UTC hours, from the start of `first` up to the start of `last`, either end
+/// open when `None`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct HourSpan {
+    pub first: Option<DateTime<Utc>>,
+    pub last: Option<DateTime<Utc>>,
+}
+
+/// The start of the UTC hour `moment` falls in.
+pub(crate) fn hour_start(moment: DateTime<Utc>) -> DateTime<Utc> {
+    let seconds = moment.timestamp();
+    DateTime::from_timestamp(seconds - seconds.rem_euclid(3600), 0).unwrap_or(moment)
+}
+
+/// The SQL literal of the hour starting at `moment` as a rollup `hour` column stores it.
+pub(crate) fn hour_literal(moment: DateTime<Utc>, dialect: SqlDialect) -> String {
+    match dialect {
+        SqlDialect::SqliteText => moment.format("'%Y-%m-%dT%H:00:00Z'").to_string(),
+        SqlDialect::Postgres => moment.format("'%Y-%m-%d %H:00:00'").to_string(),
+    }
+}
+
+/// The column a count reads its bucket from.
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum CountedTime {
+    /// A record's own `timestamp`.
+    Timestamp,
+    /// A `record_counts` row's `hour`, already in UTC.
+    Hour,
+}
+
+/// The start of each row's `bucket`, as ISO 8601 text in UTC so every backend answers the
+/// same value.
+pub(crate) fn bucket_start_sql(
+    bucket: RecordCountBucket,
+    dialect: SqlDialect,
+    time: CountedTime,
+) -> String {
+    match dialect {
+        SqlDialect::SqliteText => {
+            let format = match bucket {
+                RecordCountBucket::Hour => "%Y-%m-%dT%H:00:00Z",
+                RecordCountBucket::Day => "%Y-%m-%dT00:00:00Z",
+                RecordCountBucket::Month => "%Y-%m-01T00:00:00Z",
+            };
+            let column = match time {
+                CountedTime::Timestamp => "timestamp",
+                CountedTime::Hour => "hour",
+            };
+            format!("strftime('{format}', {column})")
+        }
+        SqlDialect::Postgres => {
+            let unit = match bucket {
+                RecordCountBucket::Hour => "hour",
+                RecordCountBucket::Day => "day",
+                RecordCountBucket::Month => "month",
+            };
+            let source = match time {
+                CountedTime::Timestamp => "timestamp AT TIME ZONE 'UTC'",
+                CountedTime::Hour => "hour",
+            };
+            format!("to_char(date_trunc('{unit}', {source}), 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"')")
+        }
+    }
+}
+
+/// One of the record tables.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum RecordTable {
     Messages,
     Particles,
@@ -245,6 +422,8 @@ pub(crate) trait FieldRead {
 
     fn boolean(&self, column: &str) -> Result<bool, Error>;
 
+    fn integer(&self, column: &str) -> Result<i64, Error>;
+
     fn blob(&self, column: &str) -> Result<Vec<u8>, Error>;
 
     /// A column holding arbitrary JSON, which a variable's or a setting's value does.
@@ -373,6 +552,10 @@ impl FieldRead for SqliteRow {
         Ok(self.try_get(column)?)
     }
 
+    fn integer(&self, column: &str) -> Result<i64, Error> {
+        Ok(self.try_get(column)?)
+    }
+
     fn blob(&self, column: &str) -> Result<Vec<u8>, Error> {
         Ok(self.try_get(column)?)
     }
@@ -436,6 +619,10 @@ impl FieldRead for PgRow {
     }
 
     fn boolean(&self, column: &str) -> Result<bool, Error> {
+        Ok(self.try_get(column)?)
+    }
+
+    fn integer(&self, column: &str) -> Result<i64, Error> {
         Ok(self.try_get(column)?)
     }
 

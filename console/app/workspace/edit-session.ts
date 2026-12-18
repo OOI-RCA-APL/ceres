@@ -17,21 +17,22 @@ import {
 import * as z from 'zod'
 
 import { useAccess } from '@/api/access'
-import type { Address } from '@/api/address'
-import { AddressSelector, engineRoot } from '@/api/address'
+import { Address, AddressSelector, engineRoot } from '@/api/address'
 import { useAuth } from '@/api/auth'
 import { useClient, useQuery } from '@/api/client'
+import { useConsoleVersion } from '@/console-version'
 import { Failure } from '@/errors'
 import { createHistory } from '@/history'
 import { useNavigation } from '@/navigation'
 import { useNotify } from '@/notify'
 import { workspaceInjectionKey } from '@/symbols'
-import { workspaceQueryKey } from '@/tabs'
+import { placementPage, workspacePage, workspaceQueryKey } from '@/tabs'
 import { copyText, deepClone, downloadFile, isStructurallyEqual, selectFile } from '@/utilities'
 import { DraftSync } from '@/workspace/draft'
 import {
   collectLayouts,
-  filledWidths,
+  flexPlacement,
+  layoutsWithin,
   planIsCurrent,
   planWidgetsGroup,
   planWidgetsMove,
@@ -63,7 +64,14 @@ import {
   type WorkspaceInput,
   WorkspaceModel,
 } from '@/workspace/models'
-import { createWidget, getWidgetInfo, openedRowFor, widgetMinHeight } from '@/workspace/registry'
+import {
+  arrangeAccepts,
+  createWidget,
+  openedRowFor,
+  openedRowHeight,
+  widgetInfos,
+  widgetMinHeight,
+} from '@/workspace/registry'
 
 export type WorkspaceContext = ReturnType<typeof createWorkspaceContext>
 
@@ -112,10 +120,24 @@ export type Drag = {
   they landed or null when the drag never took hold anywhere. The widgets in hand stand for
   what would be created, so releasing moves nothing itself. */
   drop?: (placement: WidgetPlacement | null) => void
+
+  /** Whether the press landed on what the widget shows, such as a button, rather than on its
+  frame. Such a press picks nothing out unless it travels, so it stays a press. */
+  quiet?: boolean
 }
 
 /** How a widget joins what is already picked out when it is chosen. */
 export type SelectMode = 'replace' | 'toggle' | 'extend'
+
+/** Where the widget composer adds what it builds, set by every "Add" entry. */
+export type WidgetComposition = {
+  /** The workspace it was opened on, which an insert must still be showing. */
+  workspace: string
+  placement: WidgetPlacement
+}
+
+/** What became of widgets handed to the composer's destination. */
+export type WidgetCompositionResult = 'added' | 'refused' | 'stale'
 
 function createWorkspaceContext(workspaceId: MaybeRef<string>) {
   const auth = useAuth()
@@ -156,6 +178,10 @@ function createWorkspaceContext(workspaceId: MaybeRef<string>) {
   // contains every component so a workspace placed there restricts nothing.
   const isBound = $computed(() => scope != null && !scope.isEngine)
 
+  /** The widget just added that asks for its settings, until its card takes the request. Not
+  reactive, since the card reads it once as it mounts. */
+  let settingsRequest: string | null = null
+
   function resolveAddress(
     value: string | AddressSelector | null | undefined,
   ): AddressSelector | null {
@@ -189,6 +215,17 @@ function createWorkspaceContext(workspaceId: MaybeRef<string>) {
     return AddressSelector.parse(value).asAbsolute(scope)
   }
 
+  /** The one component `value` names, relative to this workspace's placement, or null where it
+  names none, such as a selector of several. */
+  function resolveComponentAddress(value: string): Address | null {
+    try {
+      const resolved = resolveAddress(value)
+      return resolved == null ? null : Address.parse(resolved.toString())
+    } catch {
+      return null
+    }
+  }
+
   let data = $ref<WorkspaceData | null>(null)
 
   // The workspace the working copy was seeded from. A switch can outrun a fetch, and without
@@ -210,7 +247,10 @@ function createWorkspaceContext(workspaceId: MaybeRef<string>) {
     }
   }
 
+  // An edit still inside the recording debounce is recorded first, so an undo pressed straight
+  // after it takes back that edit and not the one before.
   function undo() {
+    recordHistory()
     const previous = history.back()
     if (previous != null) {
       data = previous
@@ -218,6 +258,7 @@ function createWorkspaceContext(workspaceId: MaybeRef<string>) {
   }
 
   function redo() {
+    recordHistory()
     const next = history.forward()
     if (next != null) {
       data = next
@@ -235,8 +276,9 @@ function createWorkspaceContext(workspaceId: MaybeRef<string>) {
     }
 
     const written = deepClone(data) as WorkspaceData
-    await workspaces.assignEdit(id, written)
-    draft.agree(written)
+    if ((await workspaces.assignEdit(id, written)) != null) {
+      draft.agree(written)
+    }
   }
 
   /** Takes the draft another tab wrote since this one loaded, unless this tab has an edit of its
@@ -391,10 +433,7 @@ function createWorkspaceContext(workspaceId: MaybeRef<string>) {
   Opening at the default row height would leave a short widget above a band of empty space.
   */
   function openedRow(widgets: Widget[], opening: Widget): WidgetRow {
-    return WidgetRowModel.parse({
-      widgets,
-      height: getWidgetInfo(opening.type).options.initialHeight,
-    })
+    return WidgetRowModel.parse({ widgets, height: openedRowHeight([opening]) })
   }
 
   function insertWidget(
@@ -402,10 +441,15 @@ function createWorkspaceContext(workspaceId: MaybeRef<string>) {
     row: number,
     column: number = 0,
     layoutId: string = rootLayoutId,
-  ) {
+  ): boolean {
     const layout = findLayout(layoutId)
-    if (layout == null) {
-      return
+    if (layout == null || !arrangeAccepts(layout.arrange, [widget])) {
+      return false
+    }
+
+    // A flex layout holds its widgets in its one row.
+    if (layout.arrange === 'flex') {
+      row = 0
     }
 
     const rows = layout.rows
@@ -421,13 +465,16 @@ function createWorkspaceContext(workspaceId: MaybeRef<string>) {
     } else if (rowObject == null) {
       layout.set([...rows, openedRow(widgets, widget)])
     } else {
+      // A row sized to its contents grows to the widget by itself.
       const minHeight = widgetMinHeight(widget)
-      if (rowObject.height < minHeight) {
+      if (rowObject.height !== 'auto' && rowObject.height < minHeight) {
         rowObject.height = minHeight
       }
 
       rowObject.widgets = widgets
     }
+
+    return true
   }
 
   /** Insert widgets arriving from outside the workspace at a drop placement.
@@ -436,8 +483,13 @@ function createWorkspaceContext(workspaceId: MaybeRef<string>) {
   row side by side.
   */
   function insertWidgetsAt(widgets: Widget[], placement: WidgetPlacement) {
-    if (widgets.length === 0) {
+    const layout = findLayout(placement.layout)
+    if (widgets.length === 0 || layout == null || !arrangeAccepts(layout.arrange, widgets)) {
       return
+    }
+
+    if (layout.arrange === 'flex') {
+      placement = flexPlacement(layout.rows, placement)
     }
 
     if (placement.column != null) {
@@ -448,15 +500,16 @@ function createWorkspaceContext(workspaceId: MaybeRef<string>) {
       return
     }
 
-    const layout = findLayout(placement.layout)
-    if (layout == null) {
-      return
-    }
-
     resolveWidgetWidths(widgets)
     const rows = layout.rows
     const index = Math.max(0, Math.min(rows.length, placement.row))
     layout.set([...rows.slice(0, index), openedRowFor(widgets), ...rows.slice(index)])
+  }
+
+  /** Add `widgets` as one new row at the end of the workspace, where nothing it holds moves. */
+  function appendWidgets(widgets: Widget[]) {
+    const rows = findLayout(rootLayoutId)?.rows.length ?? 0
+    insertWidgetsAt(widgets, { layout: rootLayoutId, row: rows, column: null })
   }
 
   function addWidget(
@@ -470,9 +523,68 @@ function createWorkspaceContext(workspaceId: MaybeRef<string>) {
     }
 
     const widget = createWidget(type)
-    insertWidget(widget, row, column, layoutId)
+    if (!insertWidget(widget, row, column, layoutId)) {
+      return null
+    }
+
+    if (widgetInfos[type].options.opensSettingsWhenAdded) {
+      settingsRequest = widget.id
+    }
 
     return widget
+  }
+
+  let composition = $ref<WidgetComposition | null>(null)
+
+  /** Open the widget composer on `placement` in this workspace. */
+  function compose(placement: WidgetPlacement) {
+    composition = { workspace: id, placement }
+  }
+
+  function closeComposer() {
+    composition = null
+  }
+
+  /** Add what the composer built where it was opened.
+
+  Refused, and the composer left open, when the destination layout cannot hold the widgets.
+  Stale, and the composer closed, when the workspace or the layout it was opened on is gone.
+  A widget picked by kind alone asks for its settings, and one built from data arrives
+  configured.
+  */
+  function addComposed(widgets: Widget[], configure: boolean): WidgetCompositionResult {
+    const destination = composition
+    const layout = destination == null ? null : findLayout(destination.placement.layout)
+    if (destination == null || destination.workspace !== id || layout == null) {
+      composition = null
+      return 'stale'
+    }
+
+    if (widgets.length === 0 || !arrangeAccepts(layout.arrange, widgets)) {
+      return 'refused'
+    }
+
+    insertWidgetsAt(widgets, destination.placement)
+    const [only] = widgets
+    if (configure && only != null && widgets.length === 1) {
+      if (widgetInfos[only.type].options.opensSettingsWhenAdded) {
+        settingsRequest = only.id
+      }
+    }
+
+    composition = null
+    return 'added'
+  }
+
+  /** Whether `id` was just added and asks for its settings, answered once so a later remount or a
+  copy of it never opens them again. */
+  function takeSettingsRequest(id: string): boolean {
+    if (settingsRequest !== id) {
+      return false
+    }
+
+    settingsRequest = null
+    return true
   }
 
   function deleteWidgets(ids: string[]) {
@@ -559,11 +671,20 @@ function createWorkspaceContext(workspaceId: MaybeRef<string>) {
       return null
     }
 
-    // A selection never spans layouts so the first layout that produces a plan held the widgets.
+    // Grouping builds one holder in one layout, so widgets from several layouts have none to share.
+    if (!canGroup(ids)) {
+      return null
+    }
+
     for (const layout of layoutRefs()) {
       const plan = planWidgetsGroup(layout.rows, ids, type, split, frameless)
       if (plan == null) {
         continue
+      }
+
+      // The holder takes a share of a row's width, which a flex layout has none of to give.
+      if (!arrangeAccepts(layout.arrange, [plan.holder])) {
+        return null
       }
 
       layout.set(plan.rows)
@@ -602,13 +723,40 @@ function createWorkspaceContext(workspaceId: MaybeRef<string>) {
     }
   }
 
-  function moveWidgets(ids: string[], placement: WidgetPlacement) {
+  function moveWidgets(moved: string[], placement: WidgetPlacement) {
     if (data == null) {
       return
     }
 
+    const ids = outermost(moved)
     const refs = layoutRefs()
     const layouts = new Map(refs.map((layout) => [layout.id, layout.rows]))
+    const widgets = widgetsIn(layouts)
+    const destination = refs.find((layout) => layout.id === placement.layout) ?? null
+    if (destination == null) {
+      return
+    }
+
+    const moving = ids.map((id) => widgets.get(id)).filter((widget) => widget != null)
+    if (!arrangeAccepts(destination.arrange, moving)) {
+      return
+    }
+
+    // A group drop builds a section in place of a widget, which takes a share of a row's width.
+    if (placement.group != null && destination.arrange !== 'rows') {
+      return
+    }
+
+    if (destination.arrange === 'flex') {
+      placement = flexPlacement(
+        destination.rows.map((row) => ({
+          ...row,
+          widgets: row.widgets.filter((widget) => !ids.includes(widget.id)),
+        })),
+        placement,
+      )
+    }
+
     const plan = planWidgetsMove(layouts, ids, placement)
     if (plan == null) {
       return
@@ -620,13 +768,15 @@ function createWorkspaceContext(workspaceId: MaybeRef<string>) {
       return
     }
 
-    const widgets = widgetsIn(layouts)
-
     for (const [widgetId, width] of Object.entries(plan.widths)) {
       const widget = widgets.get(widgetId)
       if (widget != null) {
         widget.width = width
       }
+    }
+
+    for (const created of plan.created ?? []) {
+      widgets.set(created.id, created)
     }
 
     // The selection moves with the widgets so a widget dragged into a slide stays selected.
@@ -649,10 +799,12 @@ function createWorkspaceContext(workspaceId: MaybeRef<string>) {
     }
   }
 
-  // The selected widgets, held as IDs so a layout rebuilt underneath them keeps the selection.
+  // The selected widgets, held as IDs so a layout rebuilt underneath them keeps the selection. They
+  // may come from several layouts, a holder together with what it holds included.
   let selection = $ref<string[]>([])
 
-  // The layout the selection was made in. A selection belongs to one layout at a time.
+  // The layout being worked in, where a paste lands and a range extends. The last widget chosen on
+  // its own sets it.
   let selectionLayout = $ref<string>(rootLayoutId)
 
   // The widget a range extends from, whichever one was last chosen on its own.
@@ -662,6 +814,44 @@ function createWorkspaceContext(workspaceId: MaybeRef<string>) {
     const rows = layoutMap().get(layoutId) ?? []
 
     return rows.flatMap((row) => row.widgets.map((widget) => widget.id))
+  }
+
+  /** The layout holding each widget, by widget ID, in layout order. */
+  function widgetLayouts(): Map<string, string> {
+    return new Map(
+      layoutRefs().flatMap((layout) =>
+        layout.rows.flatMap((row) => row.widgets.map((widget) => [widget.id, layout.id] as const)),
+      ),
+    )
+  }
+
+  /** `ids` without any widget another of them holds, since moving or copying the holder already
+  takes it along. */
+  function outermost(ids: string[]): string[] {
+    const layouts = widgetLayouts()
+    const widgets = widgetsIn(layoutMap())
+    const inside = layoutsWithin(
+      ids.map((id) => widgets.get(id)).filter((widget) => widget != null),
+    )
+
+    return ids.filter((id) => {
+      const layout = layouts.get(id)
+      return layout != null && !inside.has(layout)
+    })
+  }
+
+  /** Whether `ids` can be grouped: all in one layout, since a holder stands in one place. */
+  function canGroup(ids: string[]): boolean {
+    const layouts = widgetLayouts()
+    return new Set(ids.map((id) => layouts.get(id))).size === 1
+  }
+
+  /** The rows holding a selected widget, across every layout, which a resize of one of them
+  carries to the rest. */
+  function selectedRows(): WidgetRow[] {
+    return layoutRefs()
+      .flatMap((layout) => layout.rows)
+      .filter((row) => row.widgets.some((widget) => isSelected(widget.id)))
   }
 
   function isSelected(id: string) {
@@ -684,18 +874,18 @@ function createWorkspaceContext(workspaceId: MaybeRef<string>) {
   }
 
   function selectWidget(id: string, mode: SelectMode = 'replace', layoutId: string = rootLayoutId) {
-    // Selecting in another layout drops the previous selection so there is nothing to extend
-    // from or toggle against.
-    if (layoutId !== selectionLayout) {
+    if (mode === 'toggle') {
+      selection = isSelected(id)
+        ? selection.filter((current) => current !== id)
+        : [...selection, id]
       selectionLayout = layoutId
-      selection = [id]
       selectionAnchor = id
       return
     }
 
-    const order = widgetOrder(layoutId)
-
-    if (mode === 'extend' && selectionAnchor != null) {
+    // A range runs through one layout's order, so extending into another starts over there.
+    if (mode === 'extend' && selectionAnchor != null && layoutId === selectionLayout) {
+      const order = widgetOrder(layoutId)
       const from = order.indexOf(selectionAnchor)
       const to = order.indexOf(id)
       if (from !== -1 && to !== -1) {
@@ -704,27 +894,34 @@ function createWorkspaceContext(workspaceId: MaybeRef<string>) {
       }
     }
 
-    if (mode === 'toggle') {
-      selection = isSelected(id)
-        ? selection.filter((current) => current !== id)
-        : [...selection, id]
-      selectionAnchor = id
-      return
-    }
-
+    selectionLayout = layoutId
     selection = [id]
     selectionAnchor = id
   }
 
-  /** The selection as text for the system clipboard, or null when nothing is selected. */
+  /** Select `ids` in place of the selection. */
+  function selectWidgets(ids: string[]) {
+    selection = [...new Set(ids)]
+
+    const last = selection[selection.length - 1]
+    if (last != null) {
+      selectionLayout = widgetLayouts().get(last) ?? selectionLayout
+    }
+
+    selectionAnchor = last ?? null
+  }
+  /** The selection as text for the system clipboard, or null when nothing is selected. Widgets
+  from several layouts come out as their rows in layout order. */
   function copySelection(): string | null {
-    const layout = findLayout(selectionLayout)
-    if (layout == null || selection.length === 0) {
+    if (selection.length === 0) {
       return null
     }
 
-    const rows = layout.rows
-      .map((row) => ({ ...row, widgets: row.widgets.filter((widget) => isSelected(widget.id)) }))
+    // A selected holder carries what it holds, which would otherwise be pasted twice.
+    const copied = new Set(outermost(selection))
+    const rows = layoutRefs()
+      .flatMap((layout) => layout.rows)
+      .map((row) => ({ ...row, widgets: row.widgets.filter((widget) => copied.has(widget.id)) }))
       .filter((row) => row.widgets.length > 0)
 
     return JSON.stringify({ ceres: 'widgets', rows } satisfies WidgetClipboard, null, 2)
@@ -769,21 +966,34 @@ function createWorkspaceContext(workspaceId: MaybeRef<string>) {
       return 0
     }
 
-    // Landing under the selection puts a paste beside its source rather than at the end of the
-    // workspace.
-    let after = layout.rows.length
-    for (const [index, row] of layout.rows.entries()) {
-      if (row.widgets.some((widget) => isSelected(widget.id))) {
-        after = index + 1
-      }
+    const widgets = pasted.flatMap((row) => row.widgets)
+    if (!arrangeAccepts(layout.arrange, widgets)) {
+      return 0
     }
 
-    const rows = [...layout.rows]
-    rows.splice(after, 0, ...pasted)
-    layout.set(rows)
+    if (layout.arrange === 'flex') {
+      // A flex layout's one row takes the paste after the last widget picked out in it.
+      const row = layout.rows[0]
+      const selected = row?.widgets.findLastIndex((widget) => isSelected(widget.id)) ?? -1
+      const at = selected >= 0 ? selected + 1 : (row?.widgets.length ?? 0)
+      insertWidgetsAt(widgets, { layout: layout.id, row: 0, column: row == null ? null : at })
+    } else {
+      // Landing under the selection puts a paste beside its source rather than at the end of the
+      // workspace.
+      let after = layout.rows.length
+      for (const [index, row] of layout.rows.entries()) {
+        if (row.widgets.some((widget) => isSelected(widget.id))) {
+          after = index + 1
+        }
+      }
+
+      const rows = [...layout.rows]
+      rows.splice(after, 0, ...pasted)
+      layout.set(rows)
+    }
 
     selectionLayout = layout.id
-    selection = pasted.flatMap((row) => row.widgets.map((widget) => widget.id))
+    selection = widgets.map((widget) => widget.id)
     selectionAnchor = selection[selection.length - 1] ?? null
 
     return selection.length
@@ -792,7 +1002,7 @@ function createWorkspaceContext(workspaceId: MaybeRef<string>) {
   // The selection follows what the layouts actually hold since deletion or undo can remove
   // selected widgets or the layout they were in.
   watchEffect(() => {
-    const present = new Set(widgetOrder(selectionLayout))
+    const present = widgetLayouts()
     const kept = selection.filter((id) => present.has(id))
     if (kept.length !== selection.length) {
       selection = kept
@@ -868,26 +1078,6 @@ function createWorkspaceContext(workspaceId: MaybeRef<string>) {
     }
   })
 
-  // A stored width can be broken, negative or with a total drifted off the row's span. Broken
-  // rows are spread back over the full span so they never draw wider than the workspace.
-  watchEffect(() => {
-    for (const layout of layoutRefs()) {
-      for (const row of layout.rows) {
-        const widths = row.widgets.map((widget) => widget.width)
-        const total = widths.reduce((sum, current) => sum + current, 0)
-        if (
-          widths.length > 0 &&
-          (total !== widgetWidthSubdivisions || widths.some((width) => width <= 0))
-        ) {
-          const fixed = filledWidths(widths)
-          for (const [index, widget] of row.widgets.entries()) {
-            widget.width = fixed[index] ?? widget.width
-          }
-        }
-      }
-    }
-  })
-
   async function afterFetch() {
     if (data == null) {
       // A switch can outrun the fetch, and seeding from the previous workspace here would
@@ -906,6 +1096,12 @@ function createWorkspaceContext(workspaceId: MaybeRef<string>) {
       }
 
       if (edit != null && workspace != null && workspace.id !== id) {
+        return
+      }
+
+      // `load` and the workspace watcher can both start a seeding for one fetch. Whichever lands
+      // second would put the loaded copy over any edit made after the first.
+      if (data != null) {
         return
       }
 
@@ -944,6 +1140,7 @@ function createWorkspaceContext(workspaceId: MaybeRef<string>) {
       loading = true
       data = null
       dataId = null
+      composition = null
       draft.agree(null)
       history.clear()
       await query.promise.value
@@ -973,6 +1170,7 @@ function createWorkspaceContext(workspaceId: MaybeRef<string>) {
     name: computed(() => workspace?.name ?? null),
     scope: computed(() => scope),
     resolveAddress,
+    resolveComponentAddress,
     resolveFilterAddress,
     isWithinScope,
     isBound: computed(() => isBound),
@@ -996,11 +1194,21 @@ function createWorkspaceContext(workspaceId: MaybeRef<string>) {
     layouts: computed(() => layoutRefs()),
     insertWidget,
     insertWidgetsAt,
+    appendWidgets,
     addWidget,
+    takeSettingsRequest,
+    composition: computed(() => composition),
+    compositionArrange: computed(() =>
+      composition == null ? null : (findLayout(composition.placement.layout)?.arrange ?? null),
+    ),
+    compose,
+    closeComposer,
+    addComposed,
     deleteWidget,
     deleteWidgets,
     moveWidgets,
     duplicateWidgets,
+    positionOf,
     requestReload,
     reloadStamp,
     replaceWidget,
@@ -1009,13 +1217,20 @@ function createWorkspaceContext(workspaceId: MaybeRef<string>) {
     drag: null as Drag | null,
     selection: computed(() => selection),
     selectionLayout: computed(() => selectionLayout),
+    /** The selected widgets a drag carries: those no other selected widget holds, since a holder
+    carries what it holds along. */
     selectedWidgets: computed(() => {
-      const rows = layoutMap().get(selectionLayout) ?? []
+      const carried = new Set(outermost(selection))
 
-      return rows.flatMap((row) => row.widgets).filter((widget) => isSelected(widget.id))
+      return layoutRefs()
+        .flatMap((layout) => layout.rows.flatMap((row) => row.widgets))
+        .filter((widget) => carried.has(widget.id))
     }),
     isSelected,
+    canGroup,
+    selectedRows,
     selectWidget,
+    selectWidgets,
     clearSelection,
     focusLayout,
     copySelection,
@@ -1055,6 +1270,7 @@ export function useWorkspace() {
 export const useWorkspaces = defineStore('workspaces', () => {
   const navigation = useNavigation()
   const client = useClient()
+  const consoleVersion = useConsoleVersion()
   const auth = useAuth()
   const notify = useNotify()
 
@@ -1091,6 +1307,8 @@ export const useWorkspaces = defineStore('workspaces', () => {
 
   const query = useQuery({
     queryKey: computed(() => ['workspaces', auth.user?.id]),
+    // Lets `load` await `query.promise`, which otherwise never settles.
+    experimental_prefetchInRender: true,
     queryFn: async () => {
       return { all: await getAll() }
     },
@@ -1135,23 +1353,24 @@ export const useWorkspaces = defineStore('workspaces', () => {
     return await update(id, { name })
   }
 
-  /** Show a workspace on home by naming it in the query.
-
-  Home reads the query and adds the workspace to its strip so a link, a sidebar click, and an
-  action all arrive the same way. The workspace keeps its placement.
-  */
+  /** Show a workspace in the workspace browser, whose tabs open it. The workspace keeps its
+  placement. */
   async function open(id: string) {
-    await navigation.push({ path: '/', query: { [workspaceQueryKey]: id } })
+    await navigation.push(workspacePage(id))
   }
 
   /** Copy a link that opens workspaces on the page a placement belongs to.
 
-  The query is read on arrival and removed from the bar so a shareable link exists only through
-  this.
+  One workspace in the browser has an address of its own. Several, or a component's, travel in the
+  query, which the page reads on arrival and removes from the bar.
   */
   async function copyLink(placement: string, ids: string[]) {
-    const path = placement === engineRoot ? '/' : `/components/${placement}`
-    await copyText(navigation.link({ path, query: { [workspaceQueryKey]: ids } }))
+    const [only] = ids
+    const link =
+      placement === engineRoot && only != null && ids.length === 1
+        ? navigation.link(workspacePage(only))
+        : navigation.link({ path: placementPage(placement), query: { [workspaceQueryKey]: ids } })
+    await copyText(link)
     notify.success(ids.length > 1 ? 'Links copied to clipboard.' : 'Link copied to clipboard.')
   }
 
@@ -1187,16 +1406,20 @@ export const useWorkspaces = defineStore('workspaces', () => {
     }
   }
 
+  /** Write this user's draft of `workspaceId`, unless the engine is known to serve a newer
+  console, whose workspace data this page could save only in part. Answers null when skipped. */
   async function assignEdit(workspaceId: string, data: WorkspaceData) {
-    return await client.put(`/api/users/${getUserId()}/workspace-edits/${workspaceId}`, {
-      data: {
-        // `meta` is shared so an edit carries content only. Committing an edit must not restore
-        // the tab order that was in force when the edit began.
-        data: withoutMeta(data),
-      },
-      parse: WorkspaceEditModel,
-      timeout: saveTimeoutMs,
-    })
+    return await consoleVersion.unlessOutdated(() =>
+      client.put(`/api/users/${getUserId()}/workspace-edits/${workspaceId}`, {
+        data: {
+          // `meta` is shared so an edit carries content only. Committing an edit must not restore
+          // the tab order that was in force when the edit began.
+          data: withoutMeta(data),
+        },
+        parse: WorkspaceEditModel,
+        timeout: saveTimeoutMs,
+      }),
+    )
   }
 
   // Lets the component-scoped tab strip learn which workspaces still have unsaved edits

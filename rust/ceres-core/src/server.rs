@@ -17,11 +17,13 @@ use std::time::Duration;
 
 use ceres_config::{Level, ServerWebrtcConfig};
 use ceres_database::{RecordFilter, RecordStore, RecordTable};
+use ceres_entities::{RecordAggregateRequest, RecordCountBucket};
 use ceres_server::axum::Router;
 use ceres_server::{
     Answer, AppConfig, AuthSettings, Authority, BoundServer, CertificateStatus, ConsolePaths,
-    GateUser, Host, HostError, LiveSource, Notice, Report, Served, Stopper, StreamClose,
-    UserRecord, WebrtcServer, apply_compression, apply_cors, build_router, redirect_router,
+    GateUser, Host, HostError, LiveSource, Notice, PasswordFingerprint, Report, Served, SetupCode,
+    Stopper, StreamClose, UserRecord, WebrtcServer, apply_compression, apply_cors, build_router,
+    redirect_router,
 };
 use pyo3::exceptions::{PyRuntimeError, PyValueError};
 use pyo3::prelude::*;
@@ -184,6 +186,71 @@ impl Host for PyHost {
         host_call!(self, "verify_login", (username, password))
     }
 
+    async fn has_users(&self) -> Result<bool, HostError> {
+        let envelope = self
+            .call("has_users", ())
+            .await
+            .map_err(HostError::Internal)?;
+        Envelope::parse(&envelope)
+            .map_err(HostError::Internal)?
+            .into_flag()
+    }
+
+    async fn create_first_user(
+        &self,
+        username: String,
+        email: String,
+        password: String,
+        admin: bool,
+    ) -> Result<Option<UserRecord>, HostError> {
+        host_call!(
+            self,
+            "create_first_user",
+            (username, email, password, admin)
+        )
+    }
+
+    async fn invited_user(&self, token: String) -> Result<Option<UserRecord>, HostError> {
+        host_call!(self, "invited_user", (token))
+    }
+
+    async fn accept_invite(
+        &self,
+        token: String,
+        password: String,
+    ) -> Result<Option<UserRecord>, HostError> {
+        host_call!(self, "accept_invite", (token, password))
+    }
+
+    async fn password_resets(&self) -> Result<bool, HostError> {
+        let envelope = self
+            .call("password_resets", ())
+            .await
+            .map_err(HostError::Internal)?;
+        Envelope::parse(&envelope)
+            .map_err(HostError::Internal)?
+            .into_flag()
+    }
+
+    async fn request_password_reset(&self, login: String) -> Result<(), HostError> {
+        self.call("request_password_reset", (login,))
+            .await
+            .map(|_| ())
+            .map_err(HostError::Internal)
+    }
+
+    async fn reset_user(&self, token: String) -> Result<Option<UserRecord>, HostError> {
+        host_call!(self, "reset_user", (token))
+    }
+
+    async fn accept_reset(
+        &self,
+        token: String,
+        password: String,
+    ) -> Result<Option<UserRecord>, HostError> {
+        host_call!(self, "accept_reset", (token, password))
+    }
+
     async fn change_password(
         &self,
         user: Uuid,
@@ -257,6 +324,7 @@ impl Host for PyHost {
                 id: gate.id,
                 admin: gate.admin,
                 disabled: gate.disabled,
+                password: PasswordFingerprint::of(&gate.password),
             })),
             // A store failure falls back to the full lookup rather than erroring.
             Err(_) => None,
@@ -280,6 +348,35 @@ impl Host for PyHost {
         let filter = RecordFilter::parse(table, pairs).ok()?;
         let count = store.count_filter(&filter).await.ok()?;
         Some(count.to_string())
+    }
+
+    async fn native_record_counts(
+        &self,
+        table: &str,
+        pairs: &[(String, String)],
+        bucket: RecordCountBucket,
+    ) -> Option<String> {
+        let store = self.store.as_ref()?;
+        let table = RecordTable::parse(table).ok()?;
+        let filter = RecordFilter::parse(table, pairs).ok()?;
+        let counts = store.count_by(&filter, pairs, bucket).await.ok()?;
+        serde_json::to_string(&counts).ok()
+    }
+
+    async fn native_record_aggregate(
+        &self,
+        table: &str,
+        pairs: &[(String, String)],
+        request: &RecordAggregateRequest,
+    ) -> Option<String> {
+        let store = self.store.as_ref()?;
+        let table = RecordTable::parse(table).ok()?;
+        RecordFilter::parse(table, pairs).ok()?;
+        let aggregate = store
+            .aggregate(table, pairs, request.clone(), chrono::Utc::now())
+            .await
+            .ok()?;
+        serde_json::to_string(&aggregate).ok()
     }
 
     async fn native_record(&self, table: &str, id: Uuid) -> Option<String> {
@@ -379,6 +476,8 @@ struct RecordFields {
     admin: bool,
     #[serde(default)]
     disabled: bool,
+    /// The stored password hash, fingerprinted here so it never reaches a response.
+    password: String,
     #[serde(default)]
     payload: Value,
 }
@@ -434,6 +533,17 @@ impl<'a> Envelope<'a> {
         ))
     }
 
+    /// The boolean a question's envelope carries.
+    fn into_flag(self) -> Result<bool, HostError> {
+        if let Some(error) = self.typed_error() {
+            return Err(error);
+        }
+
+        let answer = self.ok.map_or("null", |answer| answer.get());
+        serde_json::from_str(answer)
+            .map_err(|error| HostError::Internal(format!("malformed host answer. {error}")))
+    }
+
     /// The user record a lookup envelope carries, `None` when it names nobody.
     fn into_user_record(self) -> Result<Option<UserRecord>, HostError> {
         if let Some(error) = self.typed_error() {
@@ -450,6 +560,7 @@ impl<'a> Envelope<'a> {
             id: fields.id,
             admin: fields.admin,
             disabled: fields.disabled,
+            password: PasswordFingerprint::of(&fields.password),
             payload: fields.payload,
         }))
     }
@@ -577,6 +688,7 @@ impl NativeServer {
         port: u16,
         console: Option<ConsolePaths>,
         cli_token: Option<String>,
+        setup_code: Option<SetupCode>,
         authority: Option<Authority>,
         webrtc: Option<Arc<WebrtcServer>>,
         tls: Option<&ceres_config::ServerHttpsConfig>,
@@ -602,6 +714,7 @@ impl NativeServer {
             webrtc,
             console,
             cli_token,
+            setup_code,
             version: env!("CARGO_PKG_VERSION").to_string(),
             auth,
             host: Arc::new(PyHost {
@@ -649,8 +762,12 @@ impl NativeServer {
     ///
     /// While the listener serves, the native crates' log records at `log_level` and above go
     /// to `log` too, until `stop`.
+    ///
+    /// `setup_code` admits first-account setup from another machine while no user
+    /// exists, written `XXXX-XXXX` in Crockford's base32. Raises `ValueError` when it is
+    /// malformed.
     #[staticmethod]
-    #[pyo3(signature = (host, config, console_directory, favicon_ico, favicon_png, favicon_svg, *, tls, records=None, log=None, log_level=None))]
+    #[pyo3(signature = (host, config, console_directory, favicon_ico, favicon_png, favicon_svg, *, tls, records=None, log=None, log_level=None, setup_code=None))]
     #[allow(clippy::too_many_arguments)]
     fn web(
         #[gen_stub(override_type(type_repr = "typing.Any"))] host: Py<PyAny>,
@@ -663,7 +780,14 @@ impl NativeServer {
         records: Option<&crate::store::Store>,
         #[gen_stub(override_type(type_repr = "typing.Any"))] log: Option<Py<PyAny>>,
         log_level: Option<LevelInput>,
+        setup_code: Option<&str>,
     ) -> PyResult<Self> {
+        let setup_code = setup_code
+            .map(|code| {
+                SetupCode::parse(code)
+                    .ok_or_else(|| PyValueError::new_err(format!("malformed setup code {code:?}")))
+            })
+            .transpose()?;
         let config = &config.inner;
         let locals = Arc::new(OnceLock::new());
         // Held from before the WebRTC server binds, so the port it binds reaches the log.
@@ -683,6 +807,7 @@ impl NativeServer {
             },
             tls,
             records,
+            setup_code,
             locals,
             sink.clone(),
         );
@@ -727,6 +852,7 @@ impl NativeServer {
         console: ConsolePaths,
         tls: bool,
         records: Option<&crate::store::Store>,
+        setup_code: Option<SetupCode>,
         locals: Arc<OnceLock<pyo3_async_runtimes::TaskLocals>>,
         sink: Option<Arc<LogSink>>,
     ) -> PyResult<Self> {
@@ -752,6 +878,7 @@ impl NativeServer {
             port,
             Some(console),
             None,
+            setup_code,
             config.https.as_ref().and_then(Authority::of),
             webrtc,
             tls,
@@ -806,6 +933,7 @@ impl NativeServer {
             0,
             None,
             Some(token),
+            None,
             None,
             None,
             None,

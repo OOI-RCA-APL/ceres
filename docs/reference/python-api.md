@@ -209,6 +209,10 @@ from the package, `from ceres import Component`.
     options:
       heading_level: 3
 
+::: ceres.particle.ParticleWhere
+    options:
+      heading_level: 3
+
 ::: ceres.particle.RegexParticle
     options:
       heading_level: 3
@@ -287,7 +291,7 @@ from the package, `from ceres import Component`.
     options:
       heading_level: 3
 
-::: ceres.setting.Setting
+::: ceres.user_variable.UserVariable
     options:
       heading_level: 3
 
@@ -310,11 +314,23 @@ from the package, `from ceres import Component`.
     options:
       heading_level: 3
 
+::: ceres.message.MessageWhere
+    options:
+      heading_level: 3
+
 ::: ceres.alert.Alert
     options:
       heading_level: 3
 
+::: ceres.alert.AlertWhere
+    options:
+      heading_level: 3
+
 ::: ceres.logs.LogEntry
+    options:
+      heading_level: 3
+
+::: ceres.logs.LogEntryWhere
     options:
       heading_level: 3
 
@@ -365,6 +381,14 @@ from the package, `from ceres import Component`.
     options:
       heading_level: 3
 
+::: ceres.user_invite.UserInvite
+    options:
+      heading_level: 3
+
+::: ceres.user_password_reset.UserPasswordReset
+    options:
+      heading_level: 3
+
 ::: ceres.group.Group
     options:
       heading_level: 3
@@ -397,6 +421,10 @@ from the package, `from ceres import Component`.
       heading_level: 3
 
 ::: ceres.database.DatabaseType
+    options:
+      heading_level: 3
+
+::: ceres.condition.Condition
     options:
       heading_level: 3
 
@@ -505,7 +533,7 @@ Type alias accepting either a raw JSON object or a typed `ParticleData` instance
 
 ### `Entity`
 
-`Message`, `Particle`, `Alert`, `LogEntry`, `User`, `Variable`, `Setting`, `Workspace`, `WorkspaceEdit`, `Group`, `GroupMembership`, `UserPermission`, `GroupPermission`
+`Message`, `Particle`, `Alert`, `LogEntry`, `User`, `Variable`, `UserVariable`, `UserInvite`, `UserPasswordReset`, `Workspace`, `WorkspaceEdit`, `Group`, `GroupMembership`, `UserPermission`, `GroupPermission`
 
 ### `ExportKey`
 

@@ -55,9 +55,7 @@ function onClear() {
         :search-input="{ placeholder: 'Filter...' }"
         :size="form.embedded ? 'xs' : 'sm'"
         :ui="{
-          base: form.embedded
-            ? 'font-mono text-[10px] md:text-[10px] px-0 py-0'
-            : 'font-mono text-xs',
+          base: form.embedded ? 'font-mono text-3xs md:text-3xs px-0 py-0' : 'font-mono text-xs',
           content: form.embedded ? 'w-auto min-w-fit' : undefined,
         }"
         :variant="form.embedded ? 'none' : undefined"
@@ -85,7 +83,7 @@ function onClear() {
     </div>
     <c-description
       v-if="description && !form.embedded"
-      class="mt-1 ml-3 pb-1 text-[11px] text-muted"
+      class="mt-1 ml-3 pb-1 text-2xs text-muted"
       :text="description"
     />
   </div>

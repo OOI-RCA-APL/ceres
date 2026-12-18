@@ -41,7 +41,10 @@ async def test_updating_a_binary_column_keeps_every_byte() -> None:
         )
 
         assert (
-            await database.messages.where(id=created.id).update({"data": b"\xff\xfe\x00\x7f"}) == 1
+            await database.messages.where(Message.id == created.id).update(
+                {"data": b"\xff\xfe\x00\x7f"}
+            )
+            == 1
         )
 
         again = await database.messages.get(created.id)
@@ -65,14 +68,18 @@ async def test_a_document_column_stores_a_null_as_a_value() -> None:
         )
         assert created.value is None
 
-        stored = await database.variables.where(address=Address("@sensor"), name="reading").first()
+        stored = await database.variables.where(
+            Variable.address == Address("@sensor"), Variable.name == "reading"
+        ).first()
         assert stored is not None and stored.value is None
 
         # And the same on the way through an update, which encodes by the same rule.
-        assert await database.variables.where(name="reading").update({"value": 1}) == 1
-        assert await database.variables.where(name="reading").update({"value": None}) == 1
+        assert await database.variables.where(Variable.name == "reading").update({"value": 1}) == 1
+        assert (
+            await database.variables.where(Variable.name == "reading").update({"value": None}) == 1
+        )
 
-        cleared = await database.variables.where(name="reading").first()
+        cleared = await database.variables.where(Variable.name == "reading").first()
         assert cleared is not None and cleared.value is None
     finally:
         await database.dispose()
@@ -82,9 +89,7 @@ async def test_a_document_column_keeps_the_key_order_it_was_given() -> None:
     """A stored document reads back as the text it was written as.
 
     PostgreSQL's `json` keeps what it was given while its `jsonb` normalizes, sorting keys
-    on the way in. `data_contains` matches against that stored text, so a document written
-    as `jsonb` would be searched in an order nobody wrote, and a substring spanning two
-    keys would miss the very row that had just been stored.
+    on the way in, so a document written as `jsonb` would read back in an order nobody wrote.
     """
     database = await _database()
     try:
@@ -95,7 +100,7 @@ async def test_a_document_column_keeps_the_key_order_it_was_given() -> None:
         )
         assert list(created.data) == ["number", "name"]
 
-        found = await database.alerts.where(data_contains='"number"').all()
+        found = await database.alerts.where({"data": {"number": 123}}).all()
         assert [alert.id for alert in found] == [created.id]
         assert list(found[0].data) == ["number", "name"]
     finally:
@@ -111,12 +116,12 @@ async def test_an_update_reports_only_the_rows_its_filter_matched() -> None:
                 Variable.Create(address=Address("@sensor"), name=name, value=0)
             )
 
-        assert await database.variables.where(name="second").update({"value": 42}) == 1
+        assert await database.variables.where(Variable.name == "second").update({"value": 42}) == 1
 
-        second = await database.variables.where(name="second").first()
+        second = await database.variables.where(Variable.name == "second").first()
         assert second is not None and second.value == 42
 
-        first = await database.variables.where(name="first").first()
+        first = await database.variables.where(Variable.name == "first").first()
         assert first is not None and first.value == 0
     finally:
         await database.dispose()
@@ -131,10 +136,10 @@ async def test_a_delete_removes_only_what_its_filter_matched() -> None:
                 Variable.Create(address=Address("@sensor"), name=name, value=0)
             )
 
-        assert await database.variables.where(name="second").delete() == 1
+        assert await database.variables.where(Variable.name == "second").delete() == 1
 
-        assert await database.variables.where(name="second").any() is False
-        assert await database.variables.where(address=Address("@sensor")).count() == 2
+        assert await database.variables.where(Variable.name == "second").any() is False
+        assert await database.variables.where(Variable.address == Address("@sensor")).count() == 2
     finally:
         await database.dispose()
 
@@ -148,7 +153,10 @@ async def test_a_paged_write_touches_only_its_page() -> None:
                 Variable.Create(address=Address("@sensor"), name=name, value=0)
             )
 
-        assert await database.variables.where(address=Address("@sensor")).limit(2).delete() == 2
-        assert await database.variables.where(address=Address("@sensor")).count() == 1
+        assert (
+            await database.variables.where(Variable.address == Address("@sensor")).limit(2).delete()
+            == 2
+        )
+        assert await database.variables.where(Variable.address == Address("@sensor")).count() == 1
     finally:
         await database.dispose()

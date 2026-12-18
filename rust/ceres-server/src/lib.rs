@@ -15,21 +15,25 @@ mod cookie;
 mod error;
 mod host;
 mod layers;
+mod mail;
 mod redirect;
 mod scrub;
 mod serve;
+mod setup;
 mod tls;
 mod trust;
 
 pub use api::schema::document as openapi_document;
 pub use app::{AppConfig, ConsolePaths, build_router};
-pub use auth::AuthSettings;
+pub use auth::{AuthSettings, PasswordFingerprint};
 pub use axum;
 pub use ceres_webrtc::{LiveSource, WebrtcServer};
 pub use host::{Answer, GateUser, Host, HostError, Served, StreamClose, UserRecord};
 pub use layers::{apply_compression, apply_cors};
+pub use mail::Mailer;
 pub use redirect::redirect_router;
 pub use serve::{BoundServer, Stopper};
+pub use setup::SetupCode;
 pub use tls::{
     Error as TlsError, Managed, Notice, RENEWAL_INTERVAL, Renewal, Report,
     Status as CertificateStatus, SubjectName, fingerprint, hostname, write_pair,
@@ -40,10 +44,12 @@ pub use trust::Authority;
 mod tests {
     use axum::body::Body;
     use axum::http::{Request, StatusCode, header};
+    use ceres_entities::{RecordAggregateRequest, RecordCountBucket};
     use http_body_util::BodyExt;
     use tower::ServiceExt;
 
     use super::*;
+    use crate::api::auth::account_name;
     use crate::host::NoHost;
 
     /// Send one request through a router and return the response.
@@ -79,6 +85,7 @@ mod tests {
         build_router(AppConfig {
             authority: None,
             webrtc: None,
+            setup_code: None,
             console: Some(ConsolePaths {
                 directory: directory.to_path_buf(),
                 favicon_ico: directory.join("favicon.ico"),
@@ -155,6 +162,7 @@ mod tests {
         let app = build_router(AppConfig {
             authority: None,
             webrtc: None,
+            setup_code: None,
             console: Some(ConsolePaths {
                 directory: directory.path().to_path_buf(),
                 favicon_ico: directory.path().join("favicon.ico"),
@@ -196,6 +204,11 @@ mod tests {
 
     const PASSWORD: &str = "pw12345";
 
+    /// The fingerprint every test user's password carries.
+    fn password() -> PasswordFingerprint {
+        PasswordFingerprint::of(PASSWORD)
+    }
+
     /// A host holding a fixed set of users sharing one password.
     #[derive(Default)]
     struct TestHost {
@@ -212,6 +225,7 @@ mod tests {
                 id,
                 admin,
                 disabled: self.disabled.contains(&id),
+                password: password(),
                 payload: serde_json::json!({"id": id.to_string(), "username": username}),
             }
         }
@@ -289,13 +303,38 @@ mod tests {
             self.streams.lock().unwrap().remove(&handle);
         }
 
+        async fn native_record_counts(
+            &self,
+            table: &str,
+            pairs: &[(String, String)],
+            bucket: RecordCountBucket,
+        ) -> Option<String> {
+            Some(
+                serde_json::json!({"table": table, "bucket": bucket, "pairs": pairs.len()})
+                    .to_string(),
+            )
+        }
+
+        async fn native_record_aggregate(
+            &self,
+            table: &str,
+            pairs: &[(String, String)],
+            request: &RecordAggregateRequest,
+        ) -> Option<String> {
+            Some(
+                serde_json::json!({"table": table, "request": request, "pairs": pairs.len()})
+                    .to_string(),
+            )
+        }
+
         async fn operate(
             &self,
             operation: &str,
-            _arguments: serde_json::Value,
+            arguments: serde_json::Value,
         ) -> Result<Answer, HostError> {
             let payload = serde_json::json!({
                 "section": operation,
+                "body": arguments["body"],
                 "authentication": {"secret": "the-signing-secret", "duration": 1800},
             });
             Ok(Answer::Payload(payload.to_string()))
@@ -318,6 +357,7 @@ mod tests {
         build_router(AppConfig {
             authority: None,
             webrtc: None,
+            setup_code: None,
             console: None,
             cli_token: None,
             auth: Some(settings(allow_impersonate)),
@@ -333,6 +373,7 @@ mod tests {
         build_router(AppConfig {
             authority: None,
             webrtc: None,
+            setup_code: None,
             console: None,
             cli_token: None,
             auth: Some(settings(allow_impersonate)),
@@ -372,7 +413,7 @@ mod tests {
             br#"{"__error__":true,"type":"not-authenticated-error"}"#
         );
 
-        let minted = settings(false).mint(user, None).unwrap();
+        let minted = settings(false).mint(user, password(), None).unwrap();
         let response = assert_response!(
             request!(app, get "/api/auth/me", header::AUTHORIZATION => format!("Bearer {}", minted.token)),
             OK
@@ -384,7 +425,17 @@ mod tests {
         assert_eq!(body["impersonated_by"], serde_json::Value::Null);
 
         // A token naming an unknown user resolves to anonymous.
-        let minted = settings(false).mint(uuid::Uuid::new_v4(), None).unwrap();
+        let minted = settings(false)
+            .mint(uuid::Uuid::new_v4(), password(), None)
+            .unwrap();
+        assert_response!(
+            request!(app, get "/api/auth/me", header::AUTHORIZATION => format!("Bearer {}", minted.token)),
+            UNAUTHORIZED
+        );
+
+        // So does a token minted before the user's password changed.
+        let stale = PasswordFingerprint::of("an older password");
+        let minted = settings(false).mint(user, stale, None).unwrap();
         assert_response!(
             request!(app, get "/api/auth/me", header::AUTHORIZATION => format!("Bearer {}", minted.token)),
             UNAUTHORIZED
@@ -426,6 +477,7 @@ mod tests {
         let disabled = build_router(AppConfig {
             authority: None,
             webrtc: None,
+            setup_code: None,
             console: None,
             cli_token: None,
             auth: None,
@@ -449,6 +501,7 @@ mod tests {
         let app = build_router(AppConfig {
             authority: None,
             webrtc: None,
+            setup_code: None,
             console: None,
             cli_token: None,
             auth: Some(settings(false)),
@@ -487,6 +540,174 @@ mod tests {
         );
     }
 
+    /// A host with no users until setup creates the first.
+    #[derive(Default)]
+    struct EmptyHost {
+        created: std::sync::Mutex<Option<(uuid::Uuid, String)>>,
+    }
+
+    impl EmptyHost {
+        fn record(id: uuid::Uuid, username: &str) -> UserRecord {
+            UserRecord {
+                id,
+                admin: true,
+                disabled: false,
+                password: password(),
+                payload: serde_json::json!({"id": id.to_string(), "username": username}),
+            }
+        }
+    }
+
+    #[async_trait::async_trait]
+    impl Host for EmptyHost {
+        async fn user(&self, id: uuid::Uuid) -> Result<Option<UserRecord>, HostError> {
+            let created = self.created.lock().unwrap();
+            Ok(created
+                .as_ref()
+                .filter(|(created, _)| *created == id)
+                .map(|(id, username)| Self::record(*id, username)))
+        }
+
+        async fn verify_login(
+            &self,
+            _username: String,
+            _password: String,
+        ) -> Result<Option<UserRecord>, HostError> {
+            Ok(None)
+        }
+
+        async fn change_password(
+            &self,
+            _user: uuid::Uuid,
+            _old_password: String,
+            _new_password: String,
+        ) -> Result<Option<UserRecord>, HostError> {
+            Ok(None)
+        }
+
+        async fn has_users(&self) -> Result<bool, HostError> {
+            Ok(self.created.lock().unwrap().is_some())
+        }
+
+        async fn create_first_user(
+            &self,
+            username: String,
+            _email: String,
+            _password: String,
+            _admin: bool,
+        ) -> Result<Option<UserRecord>, HostError> {
+            let mut created = self.created.lock().unwrap();
+            if created.is_some() {
+                return Ok(None);
+            }
+
+            let id = uuid::Uuid::new_v4();
+            let user = Self::record(id, &username);
+            *created = Some((id, username));
+            Ok(Some(user))
+        }
+    }
+
+    const SETUP_CODE: &str = "K7QM-2X9T";
+
+    fn setup_app() -> axum::Router {
+        build_router(AppConfig {
+            authority: None,
+            webrtc: None,
+            setup_code: SetupCode::parse(SETUP_CODE),
+            console: None,
+            cli_token: None,
+            auth: Some(settings(false)),
+            host: std::sync::Arc::new(EmptyHost::default()),
+            version: "0.0.0".to_string(),
+        })
+    }
+
+    /// Send one request from this machine's loopback address, as a browser on the engine's
+    /// own machine does.
+    async fn send_locally(
+        app: &axum::Router,
+        request: axum::http::request::Builder,
+        body: serde_json::Value,
+    ) -> axum::response::Response {
+        let peer = std::net::SocketAddr::from(([127, 0, 0, 1], 50000));
+        let request = request
+            .header(header::CONTENT_TYPE, "application/json")
+            .extension(axum::extract::ConnectInfo(peer))
+            .body(Body::from(serde_json::to_vec(&body).unwrap()))
+            .unwrap();
+        app.clone().oneshot(request).await.unwrap()
+    }
+
+    fn administrator() -> serde_json::Value {
+        serde_json::json!({"username": "first", "email": "first@example.com", "password": PASSWORD})
+    }
+
+    #[tokio::test]
+    async fn setup_creates_the_first_account_from_this_machine_once() {
+        let app = setup_app();
+
+        let features = send_locally(
+            &app,
+            Request::get("/api/auth/features"),
+            serde_json::json!(null),
+        )
+        .await;
+        let setup = &json_of(features).await["setup"];
+        assert_eq!(setup["code"], false);
+        assert_eq!(setup["username"].as_str(), account_name().as_deref());
+
+        let response = send_locally(&app, Request::post("/api/auth/setup"), administrator()).await;
+        let body = json_of(assert_response!(response, OK)).await;
+        assert_eq!(body["user"]["username"], "first");
+        assert!(body["token"].is_string());
+
+        let features = send_locally(
+            &app,
+            Request::get("/api/auth/features"),
+            serde_json::json!(null),
+        )
+        .await;
+        assert_eq!(json_of(features).await["setup"], serde_json::Value::Null);
+
+        assert_response!(
+            send_locally(&app, Request::post("/api/auth/setup"), administrator()).await,
+            CONFLICT,
+            br#"{"__error__":true,"type":"setup-closed-error"}"#
+        );
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn setup_from_another_machine_needs_the_setup_code() {
+        let app = setup_app();
+        let features = json_of(request!(app, get "/api/auth/features")).await;
+        assert_eq!(
+            features["setup"],
+            serde_json::json!({"code": true, "username": null})
+        );
+
+        let mut wrong = administrator();
+        wrong["code"] = "K7QM-2X9V".into();
+        for body in [administrator(), wrong] {
+            assert_response!(
+                request_json!(app, post "/api/auth/setup", body),
+                UNAUTHORIZED,
+                br#"{"__error__":true,"type":"bad-credentials-error"}"#
+            );
+        }
+
+        // A proxy on this machine connects from loopback, so its forwarding header counts.
+        let forwarded = Request::post("/api/auth/setup").header("x-forwarded-for", "203.0.113.7");
+        assert_response!(
+            send_locally(&app, forwarded, administrator()).await,
+            UNAUTHORIZED
+        );
+
+        let mut right = administrator();
+        right["code"] = "k7qm 2x9t".into();
+        assert_response!(request_json!(app, post "/api/auth/setup", right), OK);
+    }
+
     #[tokio::test]
     async fn refresh_reissues_without_the_impersonation_marker() {
         let admin = uuid::Uuid::new_v4();
@@ -495,7 +716,9 @@ mod tests {
 
         // The refreshed identity is the viewer's own even when the presented token was
         // impersonated.
-        let impersonated = settings(true).mint(viewer, Some(admin)).unwrap();
+        let impersonated = settings(true)
+            .mint(viewer, password(), Some(admin))
+            .unwrap();
         let response = request_json!(
             app, post "/api/auth/refresh", serde_json::json!({}),
             header::AUTHORIZATION => format!("Bearer {}", impersonated.token)
@@ -513,7 +736,7 @@ mod tests {
     async fn logout_deletes_the_cookie_and_returns_the_identity() {
         let user = uuid::Uuid::new_v4();
         let app = authenticated_app(user, false);
-        let minted = settings(false).mint(user, None).unwrap();
+        let minted = settings(false).mint(user, password(), None).unwrap();
 
         let response = request_json!(
             app, post "/api/auth/logout", serde_json::json!({}),
@@ -542,8 +765,8 @@ mod tests {
     async fn impersonation_gates_run_in_order() {
         let admin = uuid::Uuid::new_v4();
         let viewer = uuid::Uuid::new_v4();
-        let admin_token = settings(true).mint(admin, None).unwrap().token;
-        let viewer_token = settings(true).mint(viewer, None).unwrap().token;
+        let admin_token = settings(true).mint(admin, password(), None).unwrap().token;
+        let viewer_token = settings(true).mint(viewer, password(), None).unwrap().token;
         let body = serde_json::json!({"user_id": viewer.to_string()});
 
         // Off means absent, the route reports itself missing rather than forbidden.
@@ -602,7 +825,7 @@ mod tests {
     async fn password_changes_gate_then_verify() {
         let user = uuid::Uuid::new_v4();
         let app = authenticated_app(user, false);
-        let token = settings(false).mint(user, None).unwrap().token;
+        let token = settings(false).mint(user, password(), None).unwrap().token;
 
         let response = request_json!(
             app, post "/api/auth/change-password",
@@ -610,7 +833,8 @@ mod tests {
             header::AUTHORIZATION => format!("Bearer {token}")
         );
         let body = json_of(assert_response!(response, OK)).await;
-        assert_eq!(body["id"], user.to_string());
+        assert_eq!(body["user"]["id"], user.to_string());
+        assert!(body["token"].is_string());
 
         // Anonymous callers refuse at the authenticated gate, in the typed shape.
         let response = request_json!(
@@ -627,6 +851,7 @@ mod tests {
         let unrestricted = build_router(AppConfig {
             authority: None,
             webrtc: None,
+            setup_code: None,
             console: None,
             cli_token: None,
             auth: None,
@@ -649,8 +874,11 @@ mod tests {
         let admin = uuid::Uuid::new_v4();
         let viewer = uuid::Uuid::new_v4();
         let app = two_user_app(admin, viewer, false);
-        let admin_token = settings(false).mint(admin, None).unwrap().token;
-        let viewer_token = settings(false).mint(viewer, None).unwrap().token;
+        let admin_token = settings(false).mint(admin, password(), None).unwrap().token;
+        let viewer_token = settings(false)
+            .mint(viewer, password(), None)
+            .unwrap()
+            .token;
 
         assert_response!(request!(app, get "/api/config"), UNAUTHORIZED);
         assert_response!(
@@ -680,32 +908,48 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn reloading_scrubs_the_configuration_it_answers_with() {
-        // Reloading returns the whole configuration so it drops credentials the way
-        // the configuration routes do.
+    async fn reloading_forwards_its_request() {
         let admin = uuid::Uuid::new_v4();
         let viewer = uuid::Uuid::new_v4();
         let app = two_user_app(admin, viewer, false);
-        let token = settings(false).mint(admin, None).unwrap().token;
+        let token = settings(false).mint(admin, password(), None).unwrap().token;
 
-        assert_response!(request!(app, post "/api/reload"), UNAUTHORIZED);
-
-        let response = request!(
-            app, post "/api/reload",
+        let response = request_json!(
+            app, post "/api/reload", serde_json::json!({"dry_run": true}),
             header::AUTHORIZATION => format!("Bearer {token}")
         );
         let body = json_of(assert_response!(response, OK)).await;
 
         assert_eq!(body["section"], "engine.reload");
-        assert_eq!(body["authentication"]["duration"], 1800);
-        assert!(body["authentication"].get("secret").is_none());
+        assert_eq!(body["body"], serde_json::json!({"dry_run": true}));
+    }
+
+    #[tokio::test]
+    async fn the_engine_routes_are_for_signed_in_users() {
+        let user = uuid::Uuid::new_v4();
+        let app = authenticated_app(user, false);
+        let token = settings(false).mint(user, password(), None).unwrap().token;
+
+        for (path, section) in [
+            ("/api/engine", "engine.get"),
+            ("/api/engine/metrics", "engine.metrics"),
+        ] {
+            assert_response!(request!(app, get path), UNAUTHORIZED);
+            let response = request!(
+                app, get path,
+                header::AUTHORIZATION => format!("Bearer {token}")
+            );
+            let body = json_of(assert_response!(response, OK)).await;
+
+            assert_eq!(body["section"], section);
+        }
     }
 
     #[tokio::test]
     async fn record_routes_gate_and_dispatch() {
         let user = uuid::Uuid::new_v4();
         let app = authenticated_app(user, false);
-        let token = settings(false).mint(user, None).unwrap().token;
+        let token = settings(false).mint(user, password(), None).unwrap().token;
 
         assert_response!(request!(app, get "/api/particles"), UNAUTHORIZED);
 
@@ -723,6 +967,55 @@ mod tests {
         let body = json_of(assert_response!(response, OK)).await;
         assert_eq!(body["section"], "records.count");
 
+        let response = request!(
+            app, get "/api/logs/count?every=day&level=info",
+            header::AUTHORIZATION => format!("Bearer {token}")
+        );
+        let body = json_of(assert_response!(response, OK)).await;
+        assert_eq!(
+            body,
+            serde_json::json!({"table": "logs", "bucket": "day", "pairs": 1})
+        );
+
+        let response = request!(
+            app, get "/api/logs/count?every=week",
+            header::AUTHORIZATION => format!("Bearer {token}")
+        );
+        let body = json_of(assert_response!(response, UNPROCESSABLE_ENTITY)).await;
+        assert_eq!(
+            body["problems"][0]["location"],
+            serde_json::json!(["query", "every"])
+        );
+
+        let response = request!(
+            app, get "/api/messages/aggregate?every=hour&by=direction&by=direction&address=@a",
+            header::AUTHORIZATION => format!("Bearer {token}")
+        );
+        let body = json_of(assert_response!(response, OK)).await;
+        assert_eq!(
+            body,
+            serde_json::json!({
+                "table": "messages",
+                "request": {"every": "hour", "by": ["direction"], "field": null},
+                "pairs": 1,
+            })
+        );
+
+        for refused in [
+            "/api/logs/aggregate?by=direction",
+            "/api/logs/aggregate?field=value",
+            "/api/particles/aggregate?field=a..b",
+            "/api/logs/aggregate?limit=5",
+            "/api/logs/count?order=timestamp",
+            "/api/logs/count?every=day&subsample=10",
+        ] {
+            let response = request!(
+                app, get refused,
+                header::AUTHORIZATION => format!("Bearer {token}")
+            );
+            assert_response!(response, UNPROCESSABLE_ENTITY);
+        }
+
         // A non-UUID path segment never matched the route so it stays a plain 404.
         assert_response!(
             request!(
@@ -739,8 +1032,11 @@ mod tests {
         let admin = uuid::Uuid::new_v4();
         let viewer = uuid::Uuid::new_v4();
         let app = two_user_app(admin, viewer, false);
-        let admin_token = settings(false).mint(admin, None).unwrap().token;
-        let viewer_token = settings(false).mint(viewer, None).unwrap().token;
+        let admin_token = settings(false).mint(admin, password(), None).unwrap().token;
+        let viewer_token = settings(false)
+            .mint(viewer, password(), None)
+            .unwrap()
+            .token;
 
         // Reloading requires an administrator.
         assert_response!(request!(app, post "/api/reload"), UNAUTHORIZED);
@@ -819,7 +1115,7 @@ mod tests {
     #[tokio::test]
     async fn record_streams_share_their_listing_paths() {
         let user = uuid::Uuid::new_v4();
-        let token = settings(false).mint(user, None).unwrap().token;
+        let token = settings(false).mint(user, password(), None).unwrap().token;
         let (port, stopper, serving) = served(authenticated_app(user, false)).await;
 
         // The same path serves a listing without an upgrade.
@@ -843,7 +1139,7 @@ mod tests {
     #[tokio::test]
     async fn status_and_procedure_streams_serve() {
         let user = uuid::Uuid::new_v4();
-        let token = settings(false).mint(user, None).unwrap().token;
+        let token = settings(false).mint(user, password(), None).unwrap().token;
         let (port, stopper, serving) = served(authenticated_app(user, false)).await;
 
         let messages = read_socket(port, "/api/statuses", Some(&token)).await;
@@ -1013,6 +1309,7 @@ mod tests {
         let app = build_router(AppConfig {
             authority: None,
             webrtc: None,
+            setup_code: None,
             console: None,
             cli_token: None,
             auth: None,
@@ -1055,12 +1352,12 @@ mod tests {
         assert_response!(
             request!(authenticated_app(user, true), get "/api/auth/features"),
             OK,
-            br#"{"impersonate":true,"authority":null}"#
+            br#"{"impersonate":true,"authority":null,"setup":null,"reset":false}"#
         );
         assert_response!(
             request!(authenticated_app(user, false), get "/api/auth/features"),
             OK,
-            br#"{"impersonate":false,"authority":null}"#
+            br#"{"impersonate":false,"authority":null,"setup":null,"reset":false}"#
         );
     }
 
@@ -1069,6 +1366,7 @@ mod tests {
         let app = build_router(AppConfig {
             authority: None,
             webrtc: None,
+            setup_code: None,
             console: None,
             cli_token: Some("cli-test-token".to_string()),
             auth: None,

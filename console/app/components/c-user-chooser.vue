@@ -32,14 +32,7 @@ let search = $ref('')
 const query = useQuery({
   queryKey: debouncedComputed(() => ['user-chooser', search], 100),
   queryFn: async () => {
-    const text = search.trim()
-
-    const users = await engine.users.getAll({
-      and: [
-        ...(filter != null ? [filter] : []),
-        { or: [{ username_contains: text }, { email_contains: text }] },
-      ],
-    })
+    const users = await engine.users.getAll(filter, search)
 
     return omit == null ? users : users.filter((user) => !omit(user))
   },

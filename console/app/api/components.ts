@@ -5,6 +5,7 @@ import * as z from 'zod'
 import { type Address, AddressModel } from '@/api/address'
 import { useAuth } from '@/api/auth'
 import { useClient, useQuery } from '@/api/client'
+import { type ComponentMetricsHistory, ComponentMetricsHistoryModel } from '@/api/component-metrics'
 import {
   type ExportRunRequest,
   type ExporterInfo,
@@ -142,7 +143,8 @@ export const ConnectionStateInfoModel = z.object({
 export type JobInfo = z.infer<typeof JobInfoModel>
 export const JobInfoModel = z.object({
   name: z.string(),
-  action: z.string(),
+  component: z.string(),
+  call: z.string(),
   schedule: z.string(),
   next_run: z.string().nullable(),
 })
@@ -214,6 +216,15 @@ export const useComponents = defineStore('components', () => {
   async function getJobs(address: Address): Promise<JobInfo[]> {
     return await client.get(`/api/components/${address}/jobs`, {
       parse: z.array(JobInfoModel),
+    })
+  }
+
+  /** Fetch what a component's connections received and what it ran from `after` on. Rejects for
+  callers with no access to the component. */
+  async function getMetrics(address: Address, after: string): Promise<ComponentMetricsHistory> {
+    return await client.get(`/api/components/${address}/metrics`, {
+      query: { after },
+      parse: ComponentMetricsHistoryModel,
     })
   }
 
@@ -386,6 +397,7 @@ export const useComponents = defineStore('components', () => {
     getAction,
     getConfig,
     getJobs,
+    getMetrics,
     getExporters,
     startExportRun,
     getPlaybacks,

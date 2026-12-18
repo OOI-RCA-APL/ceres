@@ -7,7 +7,7 @@ from ceres.__internal__.app.shared import (
 )
 from ceres.__internal__.workspace_redaction import merge_redacted_widgets, redact_workspace_data
 from ceres.data import DataObject, JSONSerializableDict, construct, to_dict
-from ceres.workspace import WorkspaceEdit, WorkspaceEditCreate, WorkspaceEditFilter
+from ceres.workspace import Workspace, WorkspaceEdit, WorkspaceEditCreate, WorkspaceEditFilter
 
 if TYPE_CHECKING:
     from uuid import UUID
@@ -28,7 +28,7 @@ async def _redact_edit(
     if actor.admin or actor.user is None:
         return edit
 
-    workspace = await engine.workspaces.where(id=edit.workspace_id).first()
+    workspace = await engine.workspaces.where(Workspace.id == edit.workspace_id).first()
     scope: Address | None = workspace.scope if workspace is not None else None
 
     can_view = await build_can_view(engine, actor.user)
@@ -58,7 +58,7 @@ async def get_workspace_edits(
     filter: WorkspaceEditFilter,
 ) -> list[WorkspaceEdit]:
     """Return workspace edits for the given user, filtered and capped at 1000 results."""
-    results = await engine.workspace_edits.where(user_id=user_id, and__=filter)
+    results = await engine.workspace_edits.where(filter, WorkspaceEdit.user_id == user_id)
     return [await _redact_edit(engine, actor, edit) for edit in results]
 
 
@@ -129,8 +129,8 @@ async def delete_workspace_edit(
     """
     return assert_found(
         await engine.workspace_edits.where(
-            user_id=user_id,
-            workspace_id=workspace_id,
+            WorkspaceEdit.user_id == user_id,
+            WorkspaceEdit.workspace_id == workspace_id,
         )
         .delete()
         .first()
