@@ -1,5 +1,5 @@
 import { defineStore } from 'pinia'
-import { computed, type MaybeRefOrGetter, reactive, toValue } from 'vue'
+import { computed, type MaybeRefOrGetter, reactive, toRefs, toValue } from 'vue'
 import type { Router } from 'vue-router'
 import * as z from 'zod'
 
@@ -89,11 +89,16 @@ export function resolveTabs<T>(
   return [...opened, ...remaining]
 }
 
+// `toRefs` keeps the store writing through to the persisted object, which Pinia would otherwise
+// copy into state of its own that never reaches storage.
 const useLastWorkspaces = defineStore('last-workspaces', () =>
-  usePersisted({
-    schema: ({ object, record, string }) => object({ ids: record(string(), string()).default({}) }),
-    methods: [{ type: 'local-storage' as const, key: 'workspace-tabs-last' }],
-  }),
+  toRefs(
+    usePersisted({
+      schema: ({ object, record, string }) =>
+        object({ ids: record(string(), string()).default({}) }),
+      methods: [{ type: 'local-storage' as const, key: 'workspace-tabs-last' }],
+    }),
+  ),
 )
 
 /** The workspace last shown on `placement`'s tabs, which its page reopens on.
