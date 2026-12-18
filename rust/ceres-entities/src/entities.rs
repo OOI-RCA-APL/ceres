@@ -170,6 +170,8 @@ pub struct Workspace {
     pub owner_id: Option<Uuid>,
     /// Whether this workspace is part of the set an unauthenticated visitor sees.
     pub show_when_logged_out: bool,
+    /// Whether this workspace is one of the global dashboards every user gets on Home.
+    pub global_dashboard: bool,
     /// Free-form structured payload attached to the workspace.
     #[filterable(skip)]
     pub data: Map<String, Value>,
@@ -380,7 +382,14 @@ mod tests {
         assert_eq!(keys::<UserVariable>(), vec!["user_id", "name"]);
         assert_eq!(
             keys::<Workspace>(),
-            vec!["id", "name", "scope", "owner_id", "show_when_logged_out"]
+            vec![
+                "id",
+                "name",
+                "scope",
+                "owner_id",
+                "show_when_logged_out",
+                "global_dashboard"
+            ]
         );
     }
 
@@ -464,19 +473,21 @@ mod tests {
             scope: Address::parse("@").unwrap(),
             owner_id: None,
             show_when_logged_out: false,
+            global_dashboard: false,
             data: Map::new(),
         };
         assert_eq!(
             serde_json::to_string(&workspace).unwrap(),
             "{\"id\":\"0198c0de-0000-7000-8000-000000000001\",\"name\":\"console\",\
-             \"scope\":\"@\",\"owner_id\":null,\"show_when_logged_out\":false,\"data\":{}}"
+             \"scope\":\"@\",\"owner_id\":null,\"show_when_logged_out\":false,\
+             \"global_dashboard\":false,\"data\":{}}"
         );
         // A null owner renders as an empty cell, a boolean as its JSON text, and the
         // payload as its own JSON.
         assert_eq!(
             crate::records::to_csv_lines(&[workspace], true).unwrap(),
-            "id,name,scope,owner_id,show_when_logged_out,data\n\
-             0198c0de-0000-7000-8000-000000000001,console,@,,false,{}\n"
+            "id,name,scope,owner_id,show_when_logged_out,global_dashboard,data\n\
+             0198c0de-0000-7000-8000-000000000001,console,@,,false,false,{}\n"
         );
     }
 

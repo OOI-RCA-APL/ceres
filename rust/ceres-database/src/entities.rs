@@ -378,6 +378,7 @@ impl FromRow for Workspace {
             scope: Address::trusted(row.text("scope")?),
             owner_id: row.optional_uuid("owner_id")?,
             show_when_logged_out: row.boolean("show_when_logged_out")?,
+            global_dashboard: row.boolean("global_dashboard")?,
             data: row.object("data", "a workspace's data")?,
         })
     }

@@ -113,6 +113,7 @@ type WorkspaceField = (
         "scope",
         "owner_id",
         "show_when_logged_out",
+        "global_dashboard",
         "data",
     ]
 )
@@ -133,6 +134,9 @@ type WorkspaceOrder = (
         "show_when_logged_out",
         "show_when_logged_out:asc",
         "show_when_logged_out:desc",
+        "global_dashboard",
+        "global_dashboard:asc",
+        "global_dashboard:desc",
     ]
 )
 """Ordering keys accepted by `Workspace` queries."""
@@ -146,6 +150,7 @@ WorkspaceWhere = TypedDict(
         "scope": FieldCriteria[Address],
         "owner_id": FieldCriteria[UUID],
         "show_when_logged_out": FieldCriteria[bool],
+        "global_dashboard": FieldCriteria[bool],
         "placed_on_engine": bool,
         "owned": bool,
         "and": Sequence["WorkspaceWhere | Condition | ConditionField"],
@@ -170,6 +175,8 @@ class WorkspaceFilter(BaseUUIDEntityFilter["Workspace", WorkspaceField, Workspac
     """Filter by `owner_id` being equal to one or more given UUIDs."""
     show_when_logged_out: bool | None = None
     """Filter by `show_when_logged_out` being either `True` or `False`."""
+    global_dashboard: bool | None = None
+    """Filter by `global_dashboard` being either `True` or `False`."""
     placed_on_engine: bool | None = None
     """Filter by whether the workspace is placed on the engine root rather than a component."""
     owned: bool | None = None
@@ -187,6 +194,8 @@ class WorkspaceCreate(BaseUUIDEntityCreate, slots=True):
     """Owning user when this workspace is private, `None` when it is shared."""
     show_when_logged_out: bool = False
     """Whether this workspace is part of the set an unauthenticated visitor sees."""
+    global_dashboard: bool = False
+    """Whether this workspace is one of the global dashboards every user gets on Home."""
     data: JSONSerializableDict = Field(default_factory=dict)
     """Free-form structured payload attached to the workspace."""
 
@@ -198,6 +207,7 @@ class WorkspaceUpdate(TypedDict, total=False):
     scope: Address
     owner_id: UUID | None
     show_when_logged_out: bool
+    global_dashboard: bool
     data: JSONSerializableDict
 
 

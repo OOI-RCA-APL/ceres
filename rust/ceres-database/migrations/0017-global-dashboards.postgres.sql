@@ -1,0 +1,1 @@
+ALTER TABLE workspaces ADD COLUMN global_dashboard BOOLEAN DEFAULT FALSE NOT NULL;

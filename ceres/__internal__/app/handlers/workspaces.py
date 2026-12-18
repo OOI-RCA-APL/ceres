@@ -305,7 +305,7 @@ async def create_workspace(
         # A caller may only claim ownership for themselves.
         raise NotPermittedError()
 
-    if workspace.show_when_logged_out:
+    if workspace.show_when_logged_out or workspace.global_dashboard:
         await require_engine_manage(engine, actor, user)
 
     created = await engine.workspaces.create(workspace)
@@ -330,8 +330,9 @@ async def update_workspace(
     creating it there would take: view for a private workspace, manage for a shared one. Its
     relative widget addresses are pinned to the old placement so its widgets keep their components.
 
-    Writing a workspace is not enough to change what a logged-out visitor sees, so the logged-out
-    marker takes manage on the engine root on top of whatever the workspace itself requires.
+    Writing a workspace is not enough to change what a logged-out visitor sees or what every user
+    gets on Home, so the logged-out marker and the global dashboard marker take manage on the
+    engine root on top of whatever the workspace itself requires.
 
     Raises:
         NotFoundError: If the workspace does not exist or is not visible to the caller.
@@ -355,10 +356,14 @@ async def update_workspace(
             engine, actor, user, workspace.scope, ComponentAccessLevel.MANAGE
         )
 
-    if (
+    changes_logged_out = (
         "show_when_logged_out" in update
         and update["show_when_logged_out"] != workspace.show_when_logged_out
-    ):
+    )
+    changes_dashboard = (
+        "global_dashboard" in update and update["global_dashboard"] != workspace.global_dashboard
+    )
+    if changes_logged_out or changes_dashboard:
         await require_engine_manage(engine, actor, user)
 
     if "scope" in update and update["scope"] != workspace.scope:
@@ -386,10 +391,12 @@ async def update_workspace(
             update["show_when_logged_out"] = False
 
     # Nobody else can see a private workspace, so it can never be one of the workspaces a
-    # logged-out visitor lands on. Taking one private clears the marker rather than refusing,
-    # since the caller already holds the manage that setting it took.
+    # logged-out visitor lands on or a dashboard every user gets. Taking one private clears both
+    # markers rather than refusing, since the caller already holds the manage that setting them
+    # took.
     if update.get("owner_id") is not None:
         update["show_when_logged_out"] = False
+        update["global_dashboard"] = False
 
     updated = assert_found(await engine.workspaces.where(Workspace.id == id).update(update).first())
     return await redact_workspace(engine, actor, user, updated)

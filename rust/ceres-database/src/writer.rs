@@ -343,6 +343,7 @@ impl RowValues for Workspace {
                 None => SimpleExpr::Keyword(sea_query::Keyword::Null),
             },
             self.show_when_logged_out.into(),
+            self.global_dashboard.into(),
             json_value(&self.data, dialect),
         ]
     }

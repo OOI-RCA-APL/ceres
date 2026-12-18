@@ -467,7 +467,7 @@ impl EntityTable {
             }
             (Self::Workspaces, "scope") => Some(ColumnDefault::Literal("@".into())),
             (Self::Workspaces, "owner_id") => Some(ColumnDefault::Literal(Value::Null)),
-            (Self::Workspaces, "show_when_logged_out") => {
+            (Self::Workspaces, "show_when_logged_out" | "global_dashboard") => {
                 Some(ColumnDefault::Literal(false.into()))
             }
             (Self::Workspaces, "data") => Some(ColumnDefault::Literal(Value::Object(Map::new()))),

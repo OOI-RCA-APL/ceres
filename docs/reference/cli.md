@@ -1315,6 +1315,7 @@ Create a workspace.
 | `--scope` `VALUE` |  | The workspace's scope. |
 | `--owner-id` `VALUE` |  | The workspace's owner-id. |
 | `--show-when-logged-out` `BOOL` |  | Mark the workspace show-when-logged-out. Pass `--no-show-when-logged-out` for the opposite. |
+| `--global-dashboard` `BOOL` |  | Mark the workspace global-dashboard. Pass `--no-global-dashboard` for the opposite. |
 | `--data` `VALUE` |  | The workspace's data. |
 
 #### `ceres workspaces update`

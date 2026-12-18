@@ -283,7 +283,7 @@ async def test_a_workspace_cannot_be_given_to_somebody_else() -> None:
     await engine.database.dispose()
 
 
-async def test_taking_a_workspace_private_clears_the_logged_out_marker() -> None:
+async def test_taking_a_workspace_private_clears_the_logged_out_and_dashboard_markers() -> None:
     engine = await _build_engine()
     manager = await _create_user(engine, "manager")
     await engine.database.user_permissions.create(
@@ -296,7 +296,7 @@ async def test_taking_a_workspace_private_clears_the_logged_out_marker() -> None
     )
 
     shared = await engine.workspaces.create(
-        Workspace.Create(name="landing", show_when_logged_out=True)
+        Workspace.Create(name="landing", show_when_logged_out=True, global_dashboard=True)
     )
 
     updated = await update_workspace(
@@ -309,6 +309,7 @@ async def test_taking_a_workspace_private_clears_the_logged_out_marker() -> None
 
     assert updated.owner_id == manager.id
     assert updated.show_when_logged_out is False
+    assert updated.global_dashboard is False
 
     await engine.database.dispose()
 
@@ -727,5 +728,50 @@ async def test_engine_manager_sets_the_logged_out_marker() -> None:
     )
 
     assert updated.show_when_logged_out is True
+
+    await engine.database.dispose()
+
+
+async def test_setting_a_global_dashboard_requires_engine_manage() -> None:
+    """Managing one component's workspace is not enough to put it on everyone's Home."""
+    engine = await _build_engine()
+    manager = await _create_user(engine, "manager")
+    await _grant(engine, manager, "@rig", ComponentAccessLevel.MANAGE)
+    shared = await engine.workspaces.create(Workspace.Create(name="dash", scope=Address("@rig")))
+
+    with pytest.raises(NotPermittedError):
+        await update_workspace(
+            engine=engine,
+            actor=Actor(user=manager, unrestricted=False),
+            user=manager,
+            id=shared.id,
+            update={"global_dashboard": True},
+        )
+
+    with pytest.raises(NotPermittedError):
+        await create_workspace(
+            engine=engine,
+            actor=Actor(user=manager, unrestricted=False),
+            user=manager,
+            workspace=Workspace.Create(name="other", scope=Address("@rig"), global_dashboard=True),
+        )
+
+    await engine.database.dispose()
+
+
+async def test_engine_manager_sets_a_global_dashboard() -> None:
+    engine = await _build_engine()
+    manager = await _engine_manager(engine)
+    shared = await engine.workspaces.create(Workspace.Create(name="dash", scope=Address("@rig")))
+
+    updated = await update_workspace(
+        engine=engine,
+        actor=Actor(user=manager, unrestricted=False),
+        user=manager,
+        id=shared.id,
+        update={"global_dashboard": True},
+    )
+
+    assert updated.global_dashboard is True
 
     await engine.database.dispose()

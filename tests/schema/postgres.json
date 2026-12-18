@@ -728,6 +728,12 @@
         "name": "show_when_logged_out",
         "nullable": false,
         "type": "boolean"
+      },
+      {
+        "default": "false",
+        "name": "global_dashboard",
+        "nullable": false,
+        "type": "boolean"
       }
     ],
     "constraints": [
