@@ -26,7 +26,7 @@ import { createHistory } from '@/history'
 import { useNavigation } from '@/navigation'
 import { useNotify } from '@/notify'
 import { workspaceInjectionKey } from '@/symbols'
-import { workspaceQueryKey } from '@/tabs'
+import { placementPage, workspacePage, workspaceQueryKey } from '@/tabs'
 import { copyText, deepClone, downloadFile, isStructurallyEqual, selectFile } from '@/utilities'
 import { DraftSync } from '@/workspace/draft'
 import {
@@ -1307,6 +1307,8 @@ export const useWorkspaces = defineStore('workspaces', () => {
 
   const query = useQuery({
     queryKey: computed(() => ['workspaces', auth.user?.id]),
+    // Lets `load` await `query.promise`, which otherwise never settles.
+    experimental_prefetchInRender: true,
     queryFn: async () => {
       return { all: await getAll() }
     },
@@ -1351,23 +1353,24 @@ export const useWorkspaces = defineStore('workspaces', () => {
     return await update(id, { name })
   }
 
-  /** Show a workspace on the Workspaces page by naming it in the query.
-
-  The Workspaces page reads the query and adds the workspace to its strip so a link, a sidebar
-  click, and an action all arrive the same way. The workspace keeps its placement.
-  */
+  /** Show a workspace in the workspace browser, whose tabs open it. The workspace keeps its
+  placement. */
   async function open(id: string) {
-    await navigation.push({ path: '/', query: { [workspaceQueryKey]: id } })
+    await navigation.push(workspacePage(id))
   }
 
   /** Copy a link that opens workspaces on the page a placement belongs to.
 
-  The query is read on arrival and removed from the bar so a shareable link exists only through
-  this.
+  One workspace in the browser has an address of its own. Several, or a component's, travel in the
+  query, which the page reads on arrival and removes from the bar.
   */
   async function copyLink(placement: string, ids: string[]) {
-    const path = placement === engineRoot ? '/' : `/components/${placement}`
-    await copyText(navigation.link({ path, query: { [workspaceQueryKey]: ids } }))
+    const [only] = ids
+    const link =
+      placement === engineRoot && only != null && ids.length === 1
+        ? navigation.link(workspacePage(only))
+        : navigation.link({ path: placementPage(placement), query: { [workspaceQueryKey]: ids } })
+    await copyText(link)
     notify.success(ids.length > 1 ? 'Links copied to clipboard.' : 'Link copied to clipboard.')
   }
 

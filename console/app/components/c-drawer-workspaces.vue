@@ -1,10 +1,12 @@
 <script lang="ts" setup>
 import { computed, watch } from 'vue'
 
+import { engineRoot } from '@/api/address'
 import { useQuery } from '@/api/client'
 import { useEngine } from '@/api/engine'
 import icons from '@/icons'
 import { usePersisted } from '@/persistence'
+import { useLastWorkspace, workspacePage, workspacesPage } from '@/tabs'
 import type { Workspace } from '@/workspace'
 import { useWorkspaceShortcuts } from '@/workspace-shortcuts'
 
@@ -15,6 +17,13 @@ const { rowClass } = defineProps<{
 
 const engine = useEngine()
 const shortcuts = useWorkspaceShortcuts()
+
+// Returning to the workspace browser lands on the tab last shown, the way reopening a web browser
+// does. Its bare address is the new-tab listing.
+const lastWorkspace = useLastWorkspace(engineRoot)
+const browserLink = $computed(() =>
+  lastWorkspace.id == null ? workspacesPage : workspacePage(lastWorkspace.id),
+)
 
 const group = usePersisted({
   schema: ({ object, boolean }) => object({ expanded: boolean().default(true) }),
@@ -75,10 +84,10 @@ async function choose(workspace: Workspace) {
     <!-- A workspace row dropped here is made global, the same as one dropped on a component
     below is associated with it. -->
     <nuxt-link
+      active-class="bg-selected text-primary"
       :class="rowClass"
       data-workspace-drop-placement="@"
-      exact-active-class="bg-selected text-primary"
-      to="/"
+      :to="browserLink"
     >
       <c-icon class="size-5" :name="icons.workspace" />
       <span class="grow">Workspaces</span>

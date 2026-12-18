@@ -9,6 +9,7 @@ import icons from '@/icons'
 import { useNavigation } from '@/navigation'
 import { useNotify } from '@/notify'
 import { usePreferences } from '@/preferences'
+import { workspacesPage } from '@/tabs'
 import { deepClone } from '@/utilities'
 import { provideWidgetDrop } from '@/widget-drop'
 import {
@@ -392,7 +393,7 @@ function promptDelete() {
       if (scope != null && !scope.isEngine) {
         await navigation.replace(`/components/${scope}`)
       } else {
-        await navigation.go('/')
+        await navigation.go(workspacesPage)
       }
     })
 }

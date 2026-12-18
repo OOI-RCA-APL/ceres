@@ -4,7 +4,7 @@ import * as z from 'zod'
 
 import { useUserVariables } from '@/api/user-variables'
 import { useNavigation } from '@/navigation'
-import { workspaceQueryKey } from '@/tabs'
+import { placementPage, workspacePage, workspaceQueryKey } from '@/tabs'
 import type { Workspace } from '@/workspace'
 
 /** How many workspaces the drawer remembers as recently shown, beside the pinned ones. */
@@ -90,10 +90,20 @@ export const useWorkspaceShortcuts = defineStore('workspace-shortcuts', () => {
       )) ?? recent
   }
 
+  /** Where `workspace` shows: its own address in the browser, or its component's page asking for
+  it. */
+  function link(workspace: Workspace): string {
+    if (workspace.scope.isEngine) {
+      return workspacePage(workspace.id)
+    }
+
+    const query = new URLSearchParams({ [workspaceQueryKey]: workspace.id })
+    return `${placementPage(workspace.scope.toString())}?${query}`
+  }
+
   /** Show `workspace` on the page of its placement, the strip there opening it. */
   async function show(workspace: Workspace) {
-    const path = workspace.scope.isEngine ? '/' : `/components/${workspace.scope.toString()}`
-    await navigation.push({ path, query: { [workspaceQueryKey]: [workspace.id] } })
+    await navigation.push(link(workspace))
   }
 
   return {
@@ -102,6 +112,7 @@ export const useWorkspaceShortcuts = defineStore('workspace-shortcuts', () => {
     unpin,
     reorderPinned,
     touch,
+    link,
     show,
     isPinned: (id: string) => pinned.includes(id),
     pinned: computed(() => pinned),

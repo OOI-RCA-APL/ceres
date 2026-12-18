@@ -6,7 +6,7 @@ import type { WorkspaceMove } from '@/components/c-workspace-move-dialog.vue'
 import { useDialogs } from '@/dialogs'
 import { useNavigation } from '@/navigation'
 import { useNotify } from '@/notify'
-import { workspaceQueryKey } from '@/tabs'
+import { placementPage, workspacePage, workspaceQueryKey, workspacesPage } from '@/tabs'
 import { useWorkspaces, type Workspace, type WorkspaceData } from '@/workspace'
 import { pinWidgetAddresses } from '@/workspace/association'
 
@@ -17,10 +17,6 @@ export const useWorkspaceMove = defineStore('workspace-move', () => {
   const navigation = useNavigation()
   const notify = useNotify()
   const workspaces = useWorkspaces()
-
-  function pageOf(location: string) {
-    return location === engineRoot ? '/' : `/components/${location}`
-  }
 
   async function apply({ workspace, destination, copy, isPrivate }: WorkspaceMove) {
     const scope = Address.parse(destination)
@@ -49,7 +45,8 @@ export const useWorkspaceMove = defineStore('workspace-move', () => {
 
     // Landing anywhere but the page being viewed takes it out of sight, so the notice offers the
     // way to it.
-    const here = navigation.component ?? (navigation.route.path === '/' ? engineRoot : null)
+    const isBrowsing = navigation.route.path.startsWith(workspacesPage)
+    const here = navigation.component ?? (isBrowsing ? engineRoot : null)
     if (here === destination) {
       notify.success(message)
       return
@@ -61,10 +58,11 @@ export const useWorkspaceMove = defineStore('workspace-move', () => {
         {
           label: 'Open',
           onClick: () =>
-            void navigation.go({
-              path: pageOf(destination),
-              query: { [workspaceQueryKey]: id },
-            }),
+            void navigation.go(
+              destination === engineRoot
+                ? workspacePage(id)
+                : { path: placementPage(destination), query: { [workspaceQueryKey]: id } },
+            ),
         },
       ],
     })

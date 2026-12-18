@@ -22,6 +22,7 @@ const {
   showPlacement = false,
   managed = false,
   refresh = null,
+  addressed = false,
 } = defineProps<{
   /** The address the tabs are kept under, and the scroll memory's key. */
   placement: string
@@ -52,6 +53,10 @@ const {
   /** Refetches the page's placed workspaces, awaited before a copy joins the tabs so they can
   resolve it. Pages whose lists follow the store need none. */
   refresh?: (() => Promise<void>) | null
+
+  /** Whether the page's address names the showing workspace through `active`. An address with
+  none shows the empty state, so the host never falls back to the workspace it last showed. */
+  addressed?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -85,9 +90,10 @@ const height = `calc(
 
 const lastWorkspace = useLastWorkspace(() => placement)
 
-// Held here rather than read from the address. The address asks for a workspace and is cleared
-// once it has been given one so what is showing is this host's own state from then on.
-let activeWorkspaceId = $ref<string | null>(null)
+/** The workspace showing. A page whose address names it binds this, and the host keeps it
+otherwise. Either way the address's `workspace` request is cleared once given so a stale address
+never contradicts the tabs. */
+let activeWorkspaceId = $(defineModel<string | null>('active', { default: null }))
 
 // What the address is currently asking for, which the fallback below waits for rather than
 // choosing a workspace that is about to be replaced.
@@ -184,9 +190,7 @@ async function close(id: string) {
   }
 
   activeWorkspaceId = remaining[0]?.id ?? null
-  if (activeWorkspaceId != null) {
-    lastWorkspace.id = activeWorkspaceId
-  }
+  lastWorkspace.id = activeWorkspaceId
 }
 
 // Closing the rest leaves the kept one showing, whether or not it was the one being looked at.
@@ -205,6 +209,7 @@ async function closeAll() {
     workspaces.map((workspace) => workspace.id),
   )
   activeWorkspaceId = null
+  lastWorkspace.id = null
 }
 
 // Opening the rest keeps whatever was already showing since opening tabs is not a request to
@@ -256,7 +261,7 @@ watch(
 watch(
   () => [activeWorkspaceId, workspaces, requestedIds] as const,
   ([active, listed, pending]) => {
-    if (active != null || listed.length === 0 || pending.length > 0) {
+    if (addressed || active != null || listed.length === 0 || pending.length > 0) {
       return
     }
 
@@ -266,6 +271,30 @@ watch(
 
     const remembered = listed.find((workspace) => workspace.id === lastWorkspace.id)
     showWorkspace((remembered ?? (listed[0] as Workspace)).id)
+  },
+  { immediate: true },
+)
+
+// An address naming a workspace off the tab row opens it as a tab, the way a pasted link opens
+// one. One that names nothing the user can see shows the empty state once the list has landed.
+watch(
+  () => [activeWorkspaceId, adoptable] as const,
+  ([active, known]) => {
+    if (!addressed || active == null || known.length === 0) {
+      return
+    }
+
+    if (workspaces.some((workspace) => workspace.id === active)) {
+      lastWorkspace.id = active
+      return
+    }
+
+    if (!known.some((workspace) => workspace.id === active)) {
+      activeWorkspaceId = null
+      return
+    }
+
+    void open(active)
   },
   { immediate: true },
 )

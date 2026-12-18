@@ -1,8 +1,9 @@
 import { defineStore } from 'pinia'
-import { computed, type MaybeRefOrGetter, toValue } from 'vue'
+import { computed, type MaybeRefOrGetter, reactive, toValue } from 'vue'
 import type { Router } from 'vue-router'
 import * as z from 'zod'
 
+import { engineRoot } from '@/api/address'
 import { useUserVariables } from '@/api/user-variables'
 import { usePersisted } from '@/persistence'
 
@@ -43,6 +44,19 @@ export function useRequestedWorkspaces(router: Router) {
   })
 }
 
+/** The workspace browser, which hosts the tabs of the workspaces placed on the engine. */
+export const workspacesPage = '/workspaces'
+
+/** The address of the workspace browser showing workspace `id`. */
+export function workspacePage(id: string): string {
+  return `${workspacesPage}/${id}`
+}
+
+/** The page whose tabs hold the workspaces placed on `placement`. */
+export function placementPage(placement: string): string {
+  return placement === engineRoot ? workspacesPage : `/components/${placement}`
+}
+
 /** Resolve a strip's effective tabs from its defaults and the user's set.
 
 The result is `(defaults - closed) + open`, ordered by `open` first and then by whatever defaults
@@ -75,20 +89,32 @@ export function resolveTabs<T>(
   return [...opened, ...remaining]
 }
 
-/** Remember which workspace a strip last showed so returning to it lands where it was left.
+const useLastWorkspaces = defineStore('last-workspaces', () =>
+  usePersisted({
+    schema: ({ object, record, string }) => object({ ids: record(string(), string()).default({}) }),
+    methods: [{ type: 'local-storage' as const, key: 'workspace-tabs-last' }],
+  }),
+)
+
+/** The workspace last shown on `placement`'s tabs, which its page reopens on.
 
 Held per device rather than in the tab set because which tab you were last on is a browsing
-position rather than a preference, so it belongs with the rest of the local view state.
+position rather than a preference, so it belongs with the rest of the local view state. One store
+holds every placement's, so a link elsewhere, such as the drawer's, follows each change.
 
 An identifier is remembered rather than a position so a workspace that moves in the strip is
 still the one that reopens, and one that is closed or lost falls back to the first tab.
 */
 export function useLastWorkspace(placement: MaybeRefOrGetter<string>) {
-  return usePersisted({
-    schema: ({ object, string }) => object({ id: string().nullable().default(null) }),
-    methods: computed(() => [
-      { type: 'local-storage' as const, key: ['workspace-tabs-last', toValue(placement)] },
-    ]),
+  const last = useLastWorkspaces()
+  return reactive({
+    id: computed({
+      get: (): string | null => last.ids[toValue(placement)] ?? null,
+      set: (id: string | null) => {
+        const { [toValue(placement)]: _replaced, ...others } = last.ids
+        last.ids = id == null ? others : { ...others, [toValue(placement)]: id }
+      },
+    }),
   })
 }
 

@@ -100,7 +100,7 @@ test.describe('engine page', () => {
     await cpu.getByRole('button', { name: 'Add To Workspace' }).click()
     await page.getByRole('dialog', { name: 'Add "CPU" to Workspace' }).getByText('Wall').click()
 
-    await expect(page).toHaveURL(/\/$|\/\?/)
+    await expect(page).toHaveURL(/\/workspaces\/[^/]+$/)
     await expect(page.getByRole('tab', { name: /Wall/ })).toHaveAttribute('aria-selected', 'true')
     const copy = page.locator('[data-widget-id]').filter({ hasText: 'CPU' })
     await expect(copy.locator('.echarts, canvas').first()).toBeVisible()

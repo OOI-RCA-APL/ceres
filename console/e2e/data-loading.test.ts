@@ -36,7 +36,7 @@ async function heldMeter(page: Page, engine: Engine) {
     JSON.stringify({ layout: [{ height: 120, widgets: [meter] }], meta: {} }),
   )
   await login(page, await engine.createUser('viewer', { admin: true }))
-  await page.goto('/')
+  await page.goto('/workspaces')
   await page.getByRole('main').getByText(name, { exact: true }).click()
   await expect.poll(() => held.length).toBeGreaterThan(0)
 

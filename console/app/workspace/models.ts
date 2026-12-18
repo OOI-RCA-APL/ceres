@@ -913,6 +913,7 @@ export const WorkspaceModel = z.object({
   scope: AddressModel.catch(() => Address.parse(engineRoot)),
   owner_id: z.string().nullish().catch(null),
   show_when_logged_out: z.boolean().catch(false),
+  global_dashboard: z.boolean().catch(false),
   data: WorkspaceDataModel.catch(() => WorkspaceDataModel.parse({})),
 })
 
