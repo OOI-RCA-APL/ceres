@@ -197,6 +197,12 @@ ceres console open    # Open in browser.
 ceres console url     # Print the URL.
 ```
 
+#### Dashboards
+
+The console opens on "Home", which shows a dashboard. A dashboard is an ordinary workspace: a user who manages the engine picks "Set As Global Dashboard" from a workspace tab's menu to give it to every user, and any user picks "Set As Personal Dashboard" to add one for themselves. With several, Home shows a switcher and reopens on the one viewed last. Visitors who are not signed in see the first global dashboard that is also marked "Show On Workspaces Page". Without a dashboard, Home lists the user's pinned and recent workspaces.
+
+"Workspaces" is the workspace browser. Each tab has its own address, `/workspaces/<id>`, which serves as its link, and a new tab lists every workspace the user can see.
+
 #### The First Account
 
 With `server.authentication` set and no users yet, the console's login page shows "Create Account" instead of signing in. The first account is an administrator unless its "Administrator" switch is turned off. Once any user exists, the page goes back to signing in and the server refuses to create another account this way.

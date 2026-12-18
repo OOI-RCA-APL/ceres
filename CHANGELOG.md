@@ -200,7 +200,7 @@ written, and the release workflow refuses a version that has no entry here.
   mended while the workspace loads, a flex layout keeps its widgets' widths, a procedures widget
   shows its first procedure until one is chosen, and the messages widget's command history
   cursor is no longer saved with the workspace.
-- The drawer lists the workspaces pinned from a tab's menu ("Pin to Drawer") and the five shown
+- The drawer lists the workspaces pinned from a tab's menu ("Pin To Drawer") and the five shown
   last, each with its place, a lock when private and a dot when it holds uncommitted changes, and
   "All Workspaces" chooses from every one. A click opens the workspace on its own page.
 - Open tabs, pinned and recent workspaces, "Confirm Private Commits" and the statistics
@@ -222,10 +222,18 @@ written, and the release workflow refuses a version that has no entry here.
   is dragged straight onto the workspace, and covers it on a narrow screen. With no workspace
   open, the details take the page. "Manage Workspaces" in the add menu orders and shares the
   component's workspaces.
-- "Home" is now "Workspaces", which opens on the last workspace shown and lists the deployment's
-  workspaces while none is open. "Show On Home" is now "Show On Workspaces Page". A new
-  "Components" page, opened from the icon beside the drawer's component filter, reports how many
-  components run, their connections and alerts, each component's status, and the latest alerts.
+- "Home" at `/` shows dashboards, one at a time with a switcher when there are several. A tab's
+  menu offers "Set As Global Dashboard" to engine managers, which every user gets, and "Set As
+  Personal Dashboard" to anyone, and "Remove From ..." undoes either. Home reopens on the
+  dashboard viewed last. Signed out, it shows the first global dashboard marked "Show On
+  Workspaces Page". With no dashboard it lists the user's pinned and recent workspaces. Migration
+  17 adds the workspace's `global_dashboard` field.
+- "Workspaces" at `/workspaces` is a workspace browser. Each tab has its own address
+  `/workspaces/<id>`, so back and forward move between tabs and a tab's address is its link. A new
+  tab lists every workspace, searchable and grouped as pinned, recent, global, by component and
+  private. The drawer's "Workspaces" reopens the tab shown last. A new "Components" page, opened
+  from the icon beside the drawer's component filter, reports how many components run, their
+  connections and alerts, each component's status, and the latest alerts.
   The Engine page opens on its uptime, write backlog, fullest disk and database size. Its
   "Database" chart compares the kinds of record stored now or stacks them over time, by count or by
   estimated size from each table's average row, and its "Disks" chart shows each mount's use over
