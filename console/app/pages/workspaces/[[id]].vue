@@ -155,22 +155,11 @@ watch(
       @manage="managing = true"
       @share="share"
     >
-      <!-- With no tab open the page lists the deployment's workspaces to open one from. -->
+      <!-- A new tab, or no tab open, lists every workspace to open one from, like a browser's new
+      tab page. -->
       <template #empty>
         <div class="mx-auto w-full max-w-2xl p-4">
-          <c-panel title="Workspaces">
-            <c-component-workspaces-section
-              :can-manage="canManage"
-              :framed="false"
-              :open-ids="tabWorkspaces.map((workspace) => workspace.id)"
-              :placement="placement"
-              :workspaces="placedWorkspaces"
-              @close="(id: string) => hostRef?.close(id)"
-              @open="(id: string) => hostRef?.showWorkspace(id)"
-              @open-beside="(afterId: string, id: string) => hostRef?.openBeside(afterId, id)"
-              @share="share"
-            />
-          </c-panel>
+          <c-workspace-listing :workspaces="workspaces.all as Workspace[]" />
         </div>
       </template>
     </c-workspace-host>

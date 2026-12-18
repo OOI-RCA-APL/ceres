@@ -109,6 +109,21 @@ test.describe('the Workspaces page', () => {
     await page.reload()
     await expect(board).toHaveAttribute('aria-selected', 'true')
   })
+
+  test('lists workspaces by placement on a new tab, searched and pinned there', async ({
+    engine,
+    page,
+  }) => {
+    await engine.ceres('workspaces', 'create', '--name', 'Listing Board', '--scope', '@')
+    await login(page, await engine.createUser('lister', { admin: true }))
+    await page.goto('/workspaces')
+    const main = page.getByRole('main')
+
+    await main.getByRole('textbox', { name: 'Search Workspaces' }).fill('listing')
+    await expect(main.locator('[data-listed-workspace]')).toHaveCount(1)
+    await main.getByRole('button', { name: 'Pin To Drawer' }).click()
+    await expect(main.getByRole('heading', { name: 'Pinned' })).toBeVisible()
+  })
 })
 
 test.describe('the Components page', () => {

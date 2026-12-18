@@ -4,6 +4,7 @@
   "scope": "@",
   "owner_id": null,
   "show_when_logged_out": true,
+  "global_dashboard": true,
   "data": {
     "meta": { "order": 0 },
     "layout": [
